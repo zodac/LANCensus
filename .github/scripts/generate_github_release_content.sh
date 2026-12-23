@@ -17,13 +17,11 @@ PREV_TAG="${2:-}"
         echo "---"
         echo
     fi
-    if [[ "${VERSION}" == 0.* ]]; then
-        echo "A development version, with no Docker image: those start at 1.0.0."
-    else
+    if [[ "${VERSION}" != 0.* ]]; then
         echo "Docker image pushed to Docker Hub:"
         echo "[docker pull zodac/lancensus:${VERSION}](https://hub.docker.com/r/zodac/lancensus/tags)"
+        echo
     fi
-    echo
     echo "## Changes${PREV_TAG:+ since ${PREV_TAG}}:"
     echo
     echo "${CHANGELOG_CONTENT:-No categorised changes}"
