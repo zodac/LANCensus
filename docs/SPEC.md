@@ -240,7 +240,7 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 | `GET /api/status`, `POST /api/scan` | Version, targets and last scan; scan now |
 | `GET /api/backup`, `POST /api/restore` | Download a backup; restore the one in the body, and count the devices added and updated |
 | `POST /api/notifications/test` | Send a test |
-| `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout`, `GET /api/me` | Sign-in; whether sign-in is on, who is signed in, and their role |
+| `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout`, `POST /auth/password`, `GET /api/me` | Sign-in; which ways of signing in are on, who is signed in, and their role |
 
 ## Security
 
@@ -254,20 +254,25 @@ A port scan answers with a line of JSON for each open port as it is found, then 
    user info, in the claim `OIDC_GROUPS_CLAIM`.
 4. **It fails closed.** With OIDC enabled and the provider unreachable, nobody new signs in, and it is tried again at each sign-in. A missing OIDC
    setting stops startup.
-5. With `OIDC_ENABLED=false` everybody who can reach the port is an administrator. Say so in a warning at each startup.
-6. The session cookie is random, `HttpOnly`, `SameSite=Lax`, and `Secure` when `APP_URL` is `https`. Only its hash is stored.
-   A session lasts 7 days, and a changed group counts from the next sign-in.
-7. State-changing requests are refused from other origins (`http.CrossOriginProtection`).
-8. Send a content security policy that allows only the app's own files. Names, DNS names and vendors are untrusted text.
-9. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
-10. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
+5. **A password** can be used instead of OIDC, or beside it: `PASSWORD_AUTH_ENABLED` lets the one administrator in the settings in. Beside OIDC it
+   is also the way in when the provider is down, so it works over plain http at the machine's own address too, as the reverse proxy may be down as
+   well. After 10 wrong passwords in a minute, everybody waits. Changing the username or password ends its sessions.
+6. The login page offers what is enabled. With only OIDC it goes straight to the provider, except after a failure or logging out. With neither
+   enabled, everybody who can reach the port is an administrator, and each startup warns of it.
+   When a session ends while the app is open, a dialog that can't be dismissed covers it, with a link to log in again.
+7. The session cookie is random, `HttpOnly`, `SameSite=Lax`, and `Secure` when `APP_URL` is `https`. Only its hash is stored.
+   A session lasts `SESSION_LENGTH`, and a changed group counts from the next sign-in. The provider can't set it, as OpenID Connect has no field
+   for it: the expiry of an ID token is about the token.
+8. State-changing requests are refused from other origins (`http.CrossOriginProtection`).
+9. Send a content security policy that allows only the app's own files. Names, DNS names and vendors are untrusted text.
+10. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
+11. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
     dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` must therefore stay off.
 
 ## Settings
 
 Startup checks all of them and stops with one clear message that lists everything wrong. Secrets, marked †, also accept a `_FILE` variant naming a
-file,
-and setting both is an error. Unquoted numbers and booleans in a Compose file must work.
+file, and setting both is an error. Unquoted numbers and booleans in a Compose file must work.
 
 | Variable | Purpose | Default |
 | -------- | ------- | ------- |
@@ -283,12 +288,15 @@ and setting both is an error. Unquoted numbers and booleans in a Compose file mu
 | `OWNERS` | Seeded owners, separated by commas | None |
 | `APPRISE_URL` † | Full notify address, such as `http://127.0.0.1:8000/notify/lancensus` | None (off) |
 | `APPRISE_TAG` | Which of Apprise's services to use | None (untagged ones) |
-| `OIDC_ENABLED` | Require sign-in | `false` |
+| `OIDC_ENABLED` | Let people log in with an OpenID Connect provider | `false` |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` † | The provider's exact issuer, and the client registered there | Required with OIDC |
 | `OIDC_USER_GROUP`, `OIDC_ADMIN_GROUP` | Who may view, and who may edit | Admin group required with OIDC |
 | `OIDC_GROUPS_CLAIM` | The claim that holds the groups. Dots reach inside another claim, as in Keycloak's `realm_access.roles` | `groups` |
 | `OIDC_SCOPES` | Scopes to request. `openid` is always added | `email,groups,profile` |
-| `OIDC_PROVIDER_NAME`, `OIDC_LOGOUT_URL` | Sign-in button text; where signing out goes | None |
+| `OIDC_PROVIDER_NAME`, `OIDC_LOGOUT_URL` | The provider's name, for the button "Log in with …"; where logging out goes | `OpenID Connect`; the login page |
+| `PASSWORD_AUTH_ENABLED` | Let an administrator log in with a password, with or without OIDC | `false` |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` † | That administrator. The password has at least 12 characters | Required with it |
+| `SESSION_LENGTH` | How long a login lasts, from `5m` to `365d`: a number with `m`, `h` or `d` | `7d` |
 | `APP_URL` | Public address, for the OIDC callback and links in notifications | Required with OIDC |
 | `APP_TITLE`, `APP_LOGO`, `APP_FAVICON` | Branding. **Proposed:** images are mounted files, not remote addresses | Built in |
 
@@ -303,8 +311,8 @@ Each was found in the old app, and each needs a test here.
 | ------------- | ---------- |
 | A failed scan marked every device offline | Scanning 4 |
 | A rescan started a second loop beside the first, sharing state without locks | Scanning 1 |
-| Editing and deleting were unauthenticated `GET`s | Security 1 and 7 |
-| Scan options went to a command run as root, and could write files | Security 9 |
+| Editing and deleting were unauthenticated `GET`s | Security 1 and 8 |
+| Scan options went to a command run as root, and could write files | Security 10 |
 | The API returned the notification address, password included | About page |
 | Settings saved in the UI were overridden by the environment at restart | Principles |
 | `port: 8840` without quotes crashed the app | Settings |
@@ -352,7 +360,7 @@ Finishing a step raises the minor version.
 | 3. Core | Scanner, devices, presence and coverage, API, Apprise, network tools | Everything under Behaviour works through the API, except uptime percentages and branding |
 | 4. Interface | Device list, device page, categories, owners, merge and split, About | It matches the Interface section, and works offline, on a phone, in light and dark. A laptop's Wi-Fi and Ethernet show as one device |
 | 5. Backup | Backup and restore of devices, categories and owners. It replaces an import from WatchYourLAN, which isn't needed | A fresh system that restores a backup gives the same backup again |
-| 6. Sign-in | OIDC with any provider that sends groups, roles, a README example of the client | The route test passes, against a fake issuer |
+| 6. Sign-in | OIDC with any provider that sends groups, roles, a password, a README example of the client | The route test passes, against a fake issuer |
 | 7. Uptime | Percentages, timeline, retention, offline notifications | A 30-day figure survives a restart and a scanner outage |
 | 8. Finish | Branding settings, README, screenshots | 1.0.0 |
 

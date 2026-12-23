@@ -242,8 +242,8 @@ test("a phone never scrolls sideways, and has a menu", async ({ page, request })
     await expect(link).toBeHidden()
 })
 
-async function pretendToBe(page: Page, user: object | null): Promise<void> {
-    await page.route("**/api/me", route => route.fulfill({ json: { signIn: true, provider: "Authelia", user } }))
+async function pretendToBe(page: Page, user: object | null, ways: object = {}): Promise<void> {
+    await page.route("**/api/me", route => route.fulfill({ json: { signIn: true, oidc: true, provider: "Authelia", password: true, ...ways, user } }))
 }
 
 test("a stranger sees only the sign-in page", async ({ page }) => {
@@ -252,9 +252,50 @@ test("a stranger sees only the sign-in page", async ({ page }) => {
     await pretendToBe(page, null)
     await page.goto("/devices/1?sign-in=denied")
     await expect(page.getByRole("alert")).toHaveText("Your account isn't in a group that may use LANCensus.")
-    await expect(page.getByRole("link", { name: "Sign in with Authelia" })).toHaveAttribute("href", "/auth/login?to=%2Fdevices%2F1")
+    await expect(page.getByRole("link", { name: "Log in with Authelia" })).toHaveAttribute("href", "/auth/login?to=%2Fdevices%2F1")
     await expect(page.getByRole("navigation")).toHaveCount(0)
     expect(asked.filter(path => path.startsWith("/api/"))).toEqual(["/api/me"])
+})
+
+test("a password logs in without the provider", async ({ page }) => {
+    await pretendToBe(page, null, { oidc: false, provider: "" })
+    await page.route("**/auth/password", async route => {
+        const right = (route.request().postDataJSON() as { password: string }).password === "twelve chars"
+        if (right) {
+            await pretendToBe(page, { name: "boss", role: "admin" })
+        }
+        await route.fulfill(right ? { status: 204 } : { status: 403, json: { error: "that username or password is wrong" } })
+    })
+    await page.goto("/about?sign-in=out")
+    await expect(page.getByText("You are logged out.")).toBeVisible()
+    await expect(page.getByRole("link")).toHaveCount(0)
+    await page.getByLabel("Username").fill("boss")
+    await page.getByLabel("Password").fill("wrong")
+    await page.keyboard.press("Enter")
+    await expect(page.getByRole("alert")).toHaveText("That username or password is wrong")
+    problems.length = 0 // the browser itself reports the refusal
+    await page.getByLabel("Password").fill("twelve chars")
+    await page.keyboard.press("Enter")
+    await expect(page.locator("h1")).toHaveText("About")
+    await expect(page.getByLabel("Logged in as boss")).toBeVisible()
+    await expect(page).toHaveURL("/about")
+})
+
+test("both ways in are offered, and a provider alone is gone to directly", async ({ page }) => {
+    await page.route("**/auth/login?*", route => route.fulfill({ contentType: "text/html", body: "<title>The provider</title>" }))
+    await pretendToBe(page, null)
+    await page.goto("/about")
+    await expect(page.getByRole("button", { name: "Log in" })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Log in with Authelia" })).toBeVisible()
+    await pretendToBe(page, null, { password: false })
+    await page.goto("/about")
+    await expect(page).toHaveURL("/auth/login?to=%2Fabout")
+    // Otherwise logging out, or a failure, would lead straight back in
+    for (const result of ["out", "denied"]) {
+        await page.goto(`/?sign-in=${result}`)
+        await expect(page.getByRole("link", { name: "Log in with Authelia" })).toBeVisible()
+        await expect(page.getByLabel("Password")).toHaveCount(0)
+    }
 })
 
 test("a viewer finds nothing that changes anything", async ({ page, request }) => {
@@ -270,22 +311,34 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
         }
         await expect(page.getByRole("checkbox")).toHaveCount(0)
     }
-    await page.getByLabel("Signed in as Zoë").click()
+    await page.getByLabel("Logged in as Zoë").click()
     await expect(page.getByText("Viewer: may look")).toBeVisible()
-    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Log out" })).toBeVisible()
 })
 
-test("an edit survives the end of a sign-in", async ({ page, request }) => {
+test("an expired session blocks everything until the next login", async ({ page, request }) => {
     const [first] = await devices(request)
     await pretendToBe(page, { name: "Zoë", role: "admin" })
     await page.goto(`/devices/${String(first?.id)}`)
     await page.getByRole("button", { name: "Edit" }).click()
     await page.getByLabel("Notes").fill("Typed for a long time")
-    await page.route(/\/api\/(devices|status|categories|owners)/, route => route.fulfill({ status: 401, json: { error: "no" } }))
+    const everything = /\/api\/(devices|status|categories|owners)/
+    await page.route(everything, route => route.fulfill({ status: 401, json: { error: "no" } }))
     await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByRole("alert")).toHaveText("You are signed out")
+    const expired = page.getByRole("alertdialog", { name: "Your session has expired" })
+    await expect(expired).toBeVisible()
+    await expect(expired.getByRole("link", { name: "Log in" })).toHaveAttribute("href", `/devices/${String(first?.id)}`)
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("Escape")
+    await expect(expired).toBeVisible()
+    await expect(page.getByRole("button", { name: "Save" }).click({ timeout: 500 })).rejects.toThrow()
+    problems.length = 0 // the browser itself reports the refusals
+
+    // Logged in again in another tab: the edit is still there
+    await page.unroute(everything)
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+    await expect(expired).toHaveCount(0)
     await expect(page.getByLabel("Notes")).toHaveValue("Typed for a long time")
-    problems.length = 0 // the browser itself reports the refusal
 })
 
 test("the theme follows the browser", async ({ page }) => {

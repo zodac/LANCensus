@@ -1,4 +1,5 @@
-// Package auth signs people in with an OpenID Connect provider. It uses only what the standard has, so any provider will do.
+// Package auth signs people in with an OpenID Connect provider, a password, or either. Of OpenID Connect it uses only what the
+// standard has, so any provider will do.
 package auth
 
 import (
@@ -46,7 +47,6 @@ type Sessions interface {
 }
 
 const (
-	sessionLength = 7 * 24 * time.Hour
 	attemptLength = 10 * time.Minute // to sign in at the provider
 	longestReturn = 500
 
@@ -59,29 +59,40 @@ const (
 	denied      = "denied" // signed in, but in neither group
 	unreachable = "unreachable"
 	expired     = "expired" // took too long, or came from another browser
+	signedOut   = "out"     // not a failure, but it stops the page from going straight back to the provider
 )
 
 // Auth signs people in and out, and knows who they are.
 type Auth struct {
-	provider  *provider
+	provider  *provider // nil: off
 	sessions  Sessions
 	appURL    string
 	name      string
 	logoutURL string
-	secure    bool // the app is reached over https
+	length    time.Duration // of a session
+	secure    bool          // the app is reached over https
+	password  *password     // nil: off
 }
 
-// New returns an Auth for the settings, which must have sign-in enabled.
-func New(settings config.OIDC, appURL string, sessions Sessions) *Auth {
-	return &Auth{
-		provider:  newProvider(settings, appURL+callbackPath),
+// New returns an Auth for the settings, which must have at least one way to sign in enabled.
+func New(settings config.OIDC, admin config.Password, appURL string, length time.Duration, sessions Sessions) *Auth {
+	a := &Auth{
 		sessions:  sessions,
 		appURL:    appURL,
 		name:      settings.ProviderName,
 		logoutURL: settings.LogoutURL,
+		length:    length,
 		secure:    strings.HasPrefix(strings.ToLower(appURL), "https://"),
+		password:  newPassword(admin),
 	}
+	if settings.Enabled {
+		a.provider = newProvider(settings, appURL+callbackPath)
+	}
+	return a
 }
+
+// HasProvider tells whether people can sign in with an OIDC provider.
+func (a *Auth) HasProvider() bool { return a.provider != nil }
 
 // ProviderName is the provider's name for people, or empty.
 func (a *Auth) ProviderName() string { return a.name }
@@ -89,7 +100,7 @@ func (a *Auth) ProviderName() string { return a.name }
 // Check logs whether the provider can be reached. The app starts either way, as the provider may only be starting too.
 func (a *Auth) Check() {
 	if _, err := a.provider.discover(); err != nil {
-		slog.Error("Nobody can sign in, as the OIDC provider can't be used. It is tried again at each sign-in", "error", err)
+		slog.Error("Nobody can sign in with the OIDC provider, as it can't be used. It is tried again at each sign-in", "error", err)
 		return
 	}
 	slog.Info("The OIDC provider is ready", "issuer", a.provider.settings.IssuerURL)
@@ -97,11 +108,13 @@ func (a *Auth) Check() {
 
 // Session returns who sent a request, or nil if they aren't signed in.
 func (a *Auth) Session(r *http.Request) (*Session, error) {
-	cookie, err := r.Cookie(a.cookieName("session"))
-	if err != nil {
-		return nil, nil //nolint:nilerr,nilnil // no cookie: not signed in
+	if cookie, err := r.Cookie(a.cookieName("session")); err == nil && a.provider != nil {
+		session, err := a.sessions.Session(r.Context(), hash(cookie.Value), a.provider.settings.IssuerURL, time.Now())
+		if session != nil || err != nil {
+			return session, err
+		}
 	}
-	return a.sessions.Session(r.Context(), hash(cookie.Value), a.provider.settings.IssuerURL, time.Now())
+	return a.passwordSession(r)
 }
 
 // attempt is a sign-in that has begun. The browser keeps it, which also proves that the same browser finishes it.
@@ -175,20 +188,20 @@ func (a *Auth) Finish(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Auth) start(w http.ResponseWriter, r *http.Request, session Session) error {
-	if err := a.forget(r); err != nil {
+	if err := a.forget(r, a.cookieName("session")); err != nil {
 		return err
 	}
 	now, value := time.Now(), rand.Text()
-	session.ExpiresAt = now.Add(sessionLength)
+	session.ExpiresAt = now.Add(a.length)
 	if err := a.sessions.SaveSession(r.Context(), hash(value), session, now); err != nil {
 		return err
 	}
-	a.setCookie(w, "session", value, sessionLength)
+	a.setCookie(w, "session", value, a.length)
 	return nil
 }
 
-func (a *Auth) forget(r *http.Request) error {
-	cookie, err := r.Cookie(a.cookieName("session"))
+func (a *Auth) forget(r *http.Request, name string) error {
+	cookie, err := r.Cookie(name)
 	if err != nil {
 		return nil //nolint:nilerr // there is no session to end
 	}
@@ -197,14 +210,23 @@ func (a *Auth) forget(r *http.Request) error {
 
 // SignOut ends the session, and returns where the browser should go.
 func (a *Auth) SignOut(w http.ResponseWriter, r *http.Request) (string, error) {
-	if err := a.forget(r); err != nil {
+	session, err := a.Session(r)
+	if err != nil {
 		return "", err
 	}
+	for _, name := range []string{a.cookieName("session"), passwordCookie} {
+		if err := a.forget(r, name); err != nil {
+			return "", err
+		}
+	}
 	a.setCookie(w, "session", "", -1)
-	if a.logoutURL != "" {
+	setPasswordCookie(w, r, "", -1)
+	// The provider knows nothing of a sign-in with a password
+	withPassword := session != nil && a.password != nil && session.Issuer == a.password.issuer
+	if a.provider != nil && a.logoutURL != "" && !withPassword {
 		return a.logoutURL, nil
 	}
-	return "/", nil
+	return "/?sign-in=" + signedOut, nil
 }
 
 func (*Auth) giveUp(w http.ResponseWriter, r *http.Request, why string) {

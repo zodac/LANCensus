@@ -154,12 +154,12 @@ func newApp(t *testing.T, issuerURL string, change func(*config.OIDC)) *app {
 	t.Cleanup(a.server.Close)
 	settings := config.OIDC{
 		IssuerURL: issuerURL, ClientID: testClient, ClientSecret: testSecret, UserGroup: "users", AdminGroup: "admins",
-		Scopes: []string{"openid", "profile"}, GroupsClaim: "groups",
+		Scopes: []string{"openid", "profile"}, GroupsClaim: "groups", Enabled: true,
 	}
 	if change != nil {
 		change(&settings)
 	}
-	a.Auth = New(settings, a.server.URL, a.sessions)
+	a.Auth = New(settings, config.Password{}, a.server.URL, 12*time.Hour, a.sessions)
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +205,7 @@ func TestSignIn(t *testing.T) {
 		t.Fatalf("ended at %s", got)
 	}
 	s := a.only()
-	if s.Issuer != i.server.URL || s.Subject != "42" || s.Name != "Zoë" || s.Role != Admin || time.Until(s.ExpiresAt) < 6*24*time.Hour {
+	if s.Issuer != i.server.URL || s.Subject != "42" || s.Name != "Zoë" || s.Role != Admin || time.Until(s.ExpiresAt).Round(time.Minute) != 12*time.Hour {
 		t.Errorf("got %+v", s)
 	}
 
@@ -225,7 +225,7 @@ func TestSignIn(t *testing.T) {
 	a.only()
 
 	recorder := httptest.NewRecorder()
-	if to, err := a.SignOut(recorder, request); err != nil || to != "/" {
+	if to, err := a.SignOut(recorder, request); err != nil || to != "/?sign-in=out" {
 		t.Errorf("got %q, error %v", to, err)
 	}
 	if got := recorder.Header().Get("Set-Cookie"); !strings.Contains(got, "Max-Age=0") {
@@ -338,7 +338,7 @@ func TestCookies(t *testing.T) {
 		"http://lan.example":  "lancensus-session=x; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax",
 	} {
 		recorder := httptest.NewRecorder()
-		New(config.OIDC{}, address, memory{}).setCookie(recorder, "session", "x", time.Hour)
+		New(config.OIDC{}, config.Password{}, address, time.Hour, memory{}).setCookie(recorder, "session", "x", time.Hour)
 		if got := recorder.Header().Get("Set-Cookie"); got != want {
 			t.Errorf("%s: got %s", address, got)
 		}

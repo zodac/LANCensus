@@ -181,3 +181,34 @@ func TestSignInNeedsItsSettings(t *testing.T) {
 		t.Errorf("got %+v, %s", c.OIDC, c.AppURL)
 	}
 }
+
+func TestSessionLength(t *testing.T) {
+	for value, want := range map[string]time.Duration{
+		"": 7 * 24 * time.Hour, "5m": 5 * time.Minute, "12h": 12 * time.Hour, "365d": 365 * 24 * time.Hour,
+	} {
+		if c, err := loadWith("SESSION_LENGTH", value); err != nil || c.SessionLength != want {
+			t.Errorf("%q: got %s, error %v", value, c.SessionLength, err)
+		}
+	}
+	for _, value := range []string{"7", "0d", "4m", "366d", "-7d", "1.5h", "7 d", "7D", "1h30m", "99999d"} {
+		if _, err := loadWith("SESSION_LENGTH", value); err == nil || !strings.Contains(err.Error(), "SESSION_LENGTH must") {
+			t.Errorf("%q: got %v", value, err)
+		}
+	}
+}
+
+func TestPassword(t *testing.T) {
+	// It needs no OIDC
+	c, err := loadWith("PASSWORD_AUTH_ENABLED", "true", "ADMIN_USERNAME", "boss", "ADMIN_PASSWORD", "twelve chars")
+	if err != nil || c.Password != (Password{true, "boss", "twelve chars"}) || c.OIDC.Enabled {
+		t.Errorf("got %+v, error %v", c.Password, err)
+	}
+	_, err = loadWith("PASSWORD_AUTH_ENABLED", "true", "ADMIN_PASSWORD", "hunter2")
+	if err == nil || !strings.Contains(err.Error(), "ADMIN_USERNAME is required") ||
+		!strings.Contains(err.Error(), "at least 12") || strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("got %v", err)
+	}
+	if c, err = loadWith("ADMIN_USERNAME", "boss", "ADMIN_PASSWORD", ""); err != nil || c.Password.Enabled {
+		t.Errorf("while it is off: got %+v, error %v", c.Password, err)
+	}
+}

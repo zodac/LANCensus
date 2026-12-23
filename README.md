@@ -35,22 +35,33 @@ npm run dev
 
 ## Sign-in
 
-LANCensus signs people in with OpenID Connect. Any provider works that sends the groups somebody is in, such as Authelia, Authentik or Keycloak.
-Register LANCensus there as a confidential client, with `https://YOUR_ADDRESS/auth/callback` as its redirect address, and then set:
+There are two ways to log in, and you can enable either or both. With neither, everybody who can reach LANCensus is an administrator. Their settings
+are in `docker-compose.yml`, switched off. A login lasts 7 days, unless `SESSION_LENGTH` says otherwise.
 
-```yaml
-APP_URL: https://lancensus.example.com # how your browser reaches LANCensus
-OIDC_ENABLED: true
-OIDC_ISSUER_URL: https://auth.example.com # exactly as the provider writes it, with or without a slash at the end
-OIDC_CLIENT_ID: lancensus
-OIDC_CLIENT_SECRET: a-long-secret # or OIDC_CLIENT_SECRET_FILE
-OIDC_ADMIN_GROUP: lancensus-admins # may do everything
-OIDC_USER_GROUP: lancensus-users # may only look. Optional
-OIDC_PROVIDER_NAME: Authelia # for the button. Optional
-OIDC_LOGOUT_URL: https://auth.example.com/logout # to sign out there too. Optional
+### With a password
+
+This gives one administrator. Set `PASSWORD_AUTH_ENABLED: true` and `ADMIN_USERNAME` in `docker-compose.yml`, and the password in `.env`, with at
+least 12 characters. The single quotes keep a `$` as it is:
+
+```sh
+ADMIN_PASSWORD='a long password'
 ```
 
-Somebody in neither group can't get in. A sign-in lasts 7 days, and a change of groups counts from the next one.
+Beside OpenID Connect, this is also the way in when the provider is down. If the reverse proxy is down too, open LANCensus at the machine's own
+address, such as `http://192.168.1.5:8282`. With `HOST: 127.0.0.1` that works only on the machine itself.
+
+### With OpenID Connect
+
+Any provider works that sends the groups somebody is in, such as Authelia, Authentik or Keycloak. Register LANCensus there as a confidential client,
+with `https://YOUR_ADDRESS/auth/callback` as its redirect address. Then set `OIDC_ENABLED: true`, `APP_URL` and the other `OIDC_` settings in
+`docker-compose.yml`, and the client's secret in `.env`:
+
+```sh
+OIDC_CLIENT_SECRET='a-long-secret'
+```
+
+Members of `OIDC_ADMIN_GROUP` may do everything, and those of `OIDC_USER_GROUP` may only look. Somebody in neither can't get in. A change of groups
+counts from the next login. If this is the only way to log in, LANCensus goes straight to the provider.
 
 | If the provider | Set |
 | --------------- | --- |

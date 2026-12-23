@@ -1,4 +1,5 @@
 // The requests of docs/SPEC.md's API section, and what they answer.
+import { createSignal } from "solid-js"
 
 export type Status = "online" | "offline" | "unknown"
 
@@ -60,7 +61,9 @@ export interface Target {
 
 export interface Me {
     signIn: boolean // people have to sign in
-    provider: string
+    oidc: boolean // with a provider
+    provider: string // its name, which may be empty
+    password: boolean // with a password
     user: { name: string, role: "viewer" | "admin" } | null
 }
 
@@ -72,9 +75,13 @@ export interface AppStatus {
     targets: Target[]
 }
 
+// The login ended while the app was open. Any refused request notices it, and the next refresh that works clears it, such as
+// after logging in again in another tab.
+export const [signedOut, setSignedOut] = createSignal(false)
+
 export class SignedOutError extends Error {
     constructor() {
-        super("You are signed out")
+        super("You are logged out")
     }
 }
 
@@ -96,6 +103,7 @@ async function send(method: Method, path: string, body?: object, signal?: AbortS
         throw new Error("LANCensus can't be reached", { cause: error })
     }
     if (response.status === 401) {
+        setSignedOut(true)
         throw new SignedOutError()
     }
     if (!response.ok) {

@@ -15,7 +15,25 @@ services:
       TZ: Etc/UTC
       HOST: 0.0.0.0 # 127.0.0.1 if a reverse proxy on this machine is the only way in
       PORT: 8282
-      OIDC_ENABLED: false # true asks people to sign in: see the README for the settings it needs
+      APP_URL: "" # how your browser reaches LANCensus, such as https://lancensus.example.com. OIDC needs it
+
+      SESSION_LENGTH: 7d # how long a login lasts, such as 30m, 12h or 7d
+
+      # Signing in: enable either or both. With neither, everybody who can reach LANCensus is an administrator
+      PASSWORD_AUTH_ENABLED: false
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-} # set it in .env, with at least 12 characters
+
+      OIDC_ENABLED: false
+      OIDC_PROVIDER_NAME: Authelia # for the button "Log in with Authelia"
+      OIDC_ISSUER_URL: https://auth.example.com # exactly as the provider writes it, with or without a slash at the end
+      OIDC_CLIENT_ID: lancensus
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-} # set it in .env
+      OIDC_ADMIN_GROUP: lancensus-admins # may do everything
+      OIDC_USER_GROUP: lancensus-users # may only look
+      OIDC_GROUPS_CLAIM: groups # what the provider calls the groups, such as realm_access.roles for Keycloak
+      OIDC_SCOPES: email,groups,profile
+      OIDC_LOGOUT_URL: "" # such as https://auth.example.com/logout, to log out of the provider too
 
   postgres:
     image: postgres:18.7-alpine

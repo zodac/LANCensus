@@ -8,9 +8,10 @@ import { DevicePage } from "./pages/device"
 import { Labels } from "./pages/labels"
 import { CloseButton } from "./parts"
 import { deviceId, Link, navigate, path } from "./router"
-import { SignIn, signInAddress } from "./pages/sign-in"
+import { signedOut } from "./api"
+import { SignIn } from "./pages/sign-in"
 import {
-    actionProblem, anyFilters, begin, changeView, mayEdit, me, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signedOut, signOut, state,
+    actionProblem, anyFilters, begin, changeView, mayEdit, me, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signOut, state,
 } from "./state"
 
 function counts(): Counts {
@@ -69,11 +70,11 @@ function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
                             event.currentTarget.open = false
                         }
                     }}>
-                        <summary aria-label={`Signed in as ${user().name}`}><Icon name="user" /><span class="wide">{user().name}</span></summary>
+                        <summary aria-label={`Logged in as ${user().name}`}><Icon name="user" /><span class="wide">{user().name}</span></summary>
                         <div class="panel">
                             <b>{user().name}</b>
                             <span class="quiet">{user().role === "admin" ? "Administrator" : "Viewer: may look, but not change anything"}</span>
-                            <button type="button" onClick={() => void signOut()}>Sign out</button>
+                            <button type="button" onClick={() => void signOut()}>Log out</button>
                         </div>
                     </details>
                 )}
@@ -82,13 +83,31 @@ function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
     )
 }
 
+// Covers everything, open dialogs too, as nothing would work. It can't be dismissed.
+function SessionExpired(): JSX.Element {
+    let dialog: HTMLDialogElement | undefined
+    onMount(() => dialog?.showModal())
+    return (
+        <dialog
+            ref={dialog} class="box expired" role="alertdialog" aria-labelledby="expired-title"
+            onCancel={event => { event.preventDefault() }}
+            onClose={() => {
+                // Some browsers let a second Escape through
+                if (dialog?.isConnected === true) {
+                    dialog.showModal()
+                }
+            }}
+        >
+            <h2 id="expired-title">Your session has expired</h2>
+            <a class="button main" href={path()}>Log in</a>
+        </dialog>
+    )
+}
+
 function Warnings(): JSX.Element {
     const failing = createMemo(() => (state.status?.targets ?? []).filter(target => target.error !== ""))
     return (
         <div class="warnings" role="status">
-            <Show when={signedOut()}>
-                <p class="problem">Your sign-in has ended. <a href={signInAddress()}>Sign in again</a> to see what is new, or to save anything.</p>
-            </Show>
             <Show when={refreshProblem() !== ""}>
                 <p class="problem">{refreshProblem()}.<Show when={state.loaded}> What you see may be out of date.</Show></p>
             </Show>
@@ -157,6 +176,7 @@ function Pages(): JSX.Element {
                     </Show>
                 </main>
             </div>
+            <Show when={signedOut()}><SessionExpired /></Show>
         </div>
     )
 }

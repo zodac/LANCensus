@@ -63,7 +63,7 @@ func run(ctx context.Context) error {
 	time.Local = settings.Location
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: settings.LogLevel})))
 	slog.Info("Starting LANCensus", "version", version)
-	if !settings.OIDC.Enabled {
+	if !settings.OIDC.Enabled && !settings.Password.Enabled {
 		slog.Warn("There is no sign-in: everybody who can reach this address is an administrator", "address", settings.Listen)
 	}
 
@@ -98,8 +98,10 @@ func run(ctx context.Context) error {
 		apprise := notify.New(settings.AppriseURL, settings.AppriseTag)
 		options.Notifier, api.Notify = apprise, apprise.Send
 	}
+	if settings.OIDC.Enabled || settings.Password.Enabled {
+		api.Auth = auth.New(settings.OIDC, settings.Password, settings.AppURL, settings.SessionLength, devices)
+	}
 	if settings.OIDC.Enabled {
-		api.Auth = auth.New(settings.OIDC, settings.AppURL, devices)
 		if !strings.HasPrefix(settings.AppURL, "https://") {
 			slog.Warn("APP_URL isn't https, so others on the network could read the sign-in cookie")
 		}

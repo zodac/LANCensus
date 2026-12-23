@@ -1,7 +1,7 @@
 // What the whole app shares: the last answers of the server, and keeping them fresh.
 import { batch, createSignal } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
-import { get, post, SignedOutError, type AppStatus, type Category, type Device, type Me, type Owner } from "./api"
+import { get, post, setSignedOut, SignedOutError, type AppStatus, type Category, type Device, type Me, type Owner } from "./api"
 import type { Filters, Sort } from "./devices"
 import { messageOf } from "./format"
 
@@ -29,8 +29,6 @@ export const [scanning, setScanning] = createSignal(false)
 
 // Who is using the app. Undefined until the server has answered.
 export const [me, setMe] = createSignal<Me>()
-// The sign-in ended while the app was open. The page stays, so that an edit in progress can still be copied.
-export const [signedOut, setSignedOut] = createSignal(false)
 
 // The server refuses the changes of a viewer: this only hides what they can't use.
 export function mayEdit(): boolean {
@@ -88,9 +86,7 @@ export async function refresh(): Promise<void> {
             setSignedOut(false)
         })
     } catch (error) {
-        if (error instanceof SignedOutError) {
-            setSignedOut(true)
-        } else if (turn >= applied) {
+        if (!(error instanceof SignedOutError) && turn >= applied) {
             setRefreshProblem(messageOf(error))
         }
     }

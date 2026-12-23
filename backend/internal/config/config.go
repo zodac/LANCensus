@@ -39,8 +39,10 @@ type Config struct {
 	AppriseURL string // empty: no notifications
 	AppriseTag string
 
-	OIDC   OIDC
-	AppURL string
+	OIDC          OIDC
+	Password      Password
+	SessionLength time.Duration // of a sign-in, however it was made
+	AppURL        string
 
 	Title       string
 	LogoFile    string
@@ -59,6 +61,13 @@ type Category struct {
 	Icon string
 }
 
+// Password is the administrator who signs in with a password, beside or without an OIDC provider.
+type Password struct {
+	Enabled  bool
+	Username string
+	Password string
+}
+
 // OIDC holds the sign-in settings.
 type OIDC struct {
 	Enabled      bool
@@ -75,9 +84,15 @@ type OIDC struct {
 
 const (
 	largestSubnetBits = 16 // a /16 is 65,536 addresses, about a minute of requests
-	maxInterfaceName  = 15 // IFNAMSIZ, without its closing zero
+	shortestPassword  = 12
+	shortestSession   = 5 * time.Minute
+	longestSession    = 365 * 24 * time.Hour // browsers keep a cookie for 400 days at most
+	maxInterfaceName  = 15                   // IFNAMSIZ, without its closing zero
 	defaultCategories = "Phone:phone,Laptop:laptop,Desktop:desktop,Server:server,Network:network,TV:tv,Printer:printer,Smart home:home"
 )
+
+// Four digits, so that no length overflows
+var lengthOfTime = regexp.MustCompile(`^([0-9]{1,4})([mhd])$`)
 
 var iconName = regexp.MustCompile(`^[a-z0-9-]+$`)
 
@@ -110,6 +125,8 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		AppriseURL:              r.address("APPRISE_URL", r.secret("APPRISE_URL")),
 		AppriseTag:              r.text("APPRISE_TAG", ""),
 		OIDC:                    r.oidc(),
+		Password:                r.password(),
+		SessionLength:           r.length("SESSION_LENGTH", "7d"),
 		AppURL:                  strings.TrimRight(r.address("APP_URL", r.text("APP_URL", "")), "/"),
 		Title:                   r.text("APP_TITLE", "LANCensus"),
 		LogoFile:                r.file("APP_LOGO"),
@@ -170,6 +187,21 @@ func (r *reader) number(name string, fallback, highest int) int {
 		return fallback
 	}
 	return number
+}
+
+// length reads a time such as 30m, 12h or 7d.
+func (r *reader) length(name, fallback string) time.Duration {
+	units := map[string]time.Duration{"m": time.Minute, "h": time.Hour, "d": 24 * time.Hour}
+	var length time.Duration
+	if parts := lengthOfTime.FindStringSubmatch(r.text(name, fallback)); parts != nil {
+		if count, err := strconv.Atoi(parts[1]); err == nil {
+			length = time.Duration(count) * units[parts[2]]
+		}
+	}
+	if length < shortestSession || length > longestSession {
+		r.problem(name, "must be a time from 5m to 365d, such as 30m, 12h or 7d")
+	}
+	return length
 }
 
 func (r *reader) boolean(name string) bool {
@@ -325,6 +357,22 @@ func (r *reader) categories() []Category {
 	}
 	r.unique("CATEGORIES", names)
 	return categories
+}
+
+func (r *reader) password() Password {
+	p := Password{
+		Enabled: r.boolean("PASSWORD_AUTH_ENABLED"), Username: r.text("ADMIN_USERNAME", ""), Password: r.secret("ADMIN_PASSWORD"),
+	}
+	if !p.Enabled {
+		return p
+	}
+	if p.Username == "" {
+		r.problem("ADMIN_USERNAME", "is required when PASSWORD_AUTH_ENABLED is true")
+	}
+	if len([]rune(p.Password)) < shortestPassword {
+		r.problem("ADMIN_PASSWORD", "must have at least %d characters when PASSWORD_AUTH_ENABLED is true", shortestPassword)
+	}
+	return p
 }
 
 func (r *reader) oidc() OIDC {

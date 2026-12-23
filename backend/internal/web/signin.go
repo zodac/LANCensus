@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/zodac/LANCensus/internal/auth"
@@ -21,17 +22,18 @@ func (m *routes) HandleFunc(pattern string, handler func(http.ResponseWriter, *h
 // open are the only routes that need no session: the health check, signing in and out, and the interface's own files, which
 // hold nothing about the network. A route that is missing here is protected.
 var open = map[string]bool{
-	"GET /healthz":       true,
-	"GET /auth/login":    true,
-	"GET /auth/callback": true,
-	"POST /auth/logout":  true,
-	"GET /api/me":        true, // says only whether the visitor is signed in
-	"GET /{$}":           true,
-	"GET /devices/{id}":  true,
-	"GET /labels":        true,
-	"GET /about":         true,
-	"GET /logo.svg":      true,
-	"GET /assets/{name}": true,
+	"GET /healthz":        true,
+	"GET /auth/login":     true,
+	"GET /auth/callback":  true,
+	"POST /auth/logout":   true,
+	"POST /auth/password": true, // checks a password
+	"GET /api/me":         true, // says only whether the visitor is signed in
+	"GET /{$}":            true,
+	"GET /devices/{id}":   true,
+	"GET /labels":         true,
+	"GET /about":          true,
+	"GET /logo.svg":       true,
+	"GET /assets/{name}":  true,
 }
 
 // allowed tells whether a request may go on, and otherwise answers it. Viewers may only read.
@@ -61,12 +63,14 @@ type user struct {
 func (a *API) registerSignIn(mux *routes) {
 	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
 		answer := struct {
-			SignIn   bool   `json:"signIn"` // people have to sign in
-			Provider string `json:"provider"`
-			User     *user  `json:"user"` // null: not signed in
+			SignIn   bool   `json:"signIn"`   // people have to sign in
+			OIDC     bool   `json:"oidc"`     // with a provider
+			Provider string `json:"provider"` // its name
+			Password bool   `json:"password"` // with a password
+			User     *user  `json:"user"`     // null: not signed in
 		}{}
 		if a.Auth != nil {
-			answer.SignIn, answer.Provider = true, a.Auth.ProviderName()
+			answer.SignIn, answer.OIDC, answer.Provider, answer.Password = true, a.Auth.HasProvider(), a.Auth.ProviderName(), a.Auth.HasPassword()
 			session, err := a.Auth.Session(r)
 			if err != nil {
 				writeError(w, r, err)
@@ -81,8 +85,13 @@ func (a *API) registerSignIn(mux *routes) {
 	if a.Auth == nil {
 		return
 	}
-	mux.HandleFunc("GET /auth/login", a.Auth.Begin)
-	mux.HandleFunc("GET /auth/callback", a.Auth.Finish)
+	if a.Auth.HasProvider() {
+		mux.HandleFunc("GET /auth/login", a.Auth.Begin)
+		mux.HandleFunc("GET /auth/callback", a.Auth.Finish)
+	}
+	if a.Auth.HasPassword() {
+		mux.HandleFunc("POST /auth/password", a.withPassword)
+	}
 	mux.HandleFunc("POST /auth/logout", func(w http.ResponseWriter, r *http.Request) {
 		to, err := a.Auth.SignOut(w, r)
 		if err != nil {
@@ -91,4 +100,26 @@ func (a *API) registerSignIn(mux *routes) {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"to": to})
 	})
+}
+
+func (a *API) withPassword(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	err := readJSON(r, &body)
+	if err == nil {
+		err = a.Auth.WithPassword(w, r, body.Username, body.Password)
+	}
+	switch {
+	case errors.Is(err, auth.ErrWrong):
+		err = problem{http.StatusForbidden, "that username or password is wrong"}
+	case errors.Is(err, auth.ErrTooMany):
+		err = problem{http.StatusTooManyRequests, "too many wrong attempts: wait a minute"}
+	}
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusNoContent, nil)
 }

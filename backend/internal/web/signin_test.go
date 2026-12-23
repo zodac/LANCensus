@@ -15,10 +15,12 @@ import (
 
 const testIssuer = "https://auth.example"
 
+var boss = config.Password{Enabled: true, Username: "boss", Password: "twelve chars"}
+
 // TestEveryRouteIsProtected tries each route as nobody, a viewer and an administrator.
 func TestEveryRouteIsProtected(t *testing.T) {
 	s := newSite(t)
-	s.api.Auth = auth.New(config.OIDC{IssuerURL: testIssuer, AdminGroup: "admins"}, "http://app.example", s.api.Store)
+	s.api.Auth = auth.New(config.OIDC{Enabled: true, IssuerURL: testIssuer, AdminGroup: "admins"}, boss, "http://app.example", time.Hour, s.api.Store)
 	handler, mux := newHandler(s.api.Store, s.api, fstest.MapFS{"index.html": {}})
 	now := time.Now()
 	for cookie, session := range map[string]auth.Session{
@@ -42,7 +44,7 @@ func TestEveryRouteIsProtected(t *testing.T) {
 	}
 
 	needNothing := []string{
-		"GET /healthz", "GET /auth/login", "GET /auth/callback", "POST /auth/logout", "GET /api/me",
+		"GET /healthz", "GET /auth/login", "GET /auth/callback", "POST /auth/logout", "POST /auth/password", "GET /api/me",
 		"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /about", "GET /logo.svg", "GET /assets/{name}",
 	}
 	if len(mux.patterns) < 30 || len(needNothing) != len(open) {
@@ -84,10 +86,10 @@ func TestEveryRouteIsProtected(t *testing.T) {
 
 func TestMe(t *testing.T) {
 	s := newSite(t)
-	if got := s.ask("GET", "/api/me", "", 200); strings.TrimSpace(got) != `{"signIn":false,"provider":"","user":null}` {
+	if got := s.ask("GET", "/api/me", "", 200); strings.TrimSpace(got) != `{"signIn":false,"oidc":false,"provider":"","password":false,"user":null}` {
 		t.Errorf("got %s", got)
 	}
-	s.api.Auth = auth.New(config.OIDC{IssuerURL: testIssuer, ProviderName: "Authelia"}, "http://app.example", s.api.Store)
+	s.api.Auth = auth.New(config.OIDC{Enabled: true, IssuerURL: testIssuer, ProviderName: "Authelia"}, config.Password{}, "http://app.example", time.Hour, s.api.Store)
 	id := sha256.Sum256([]byte("x"))
 	if err := s.api.Store.SaveSession(t.Context(), id[:],
 		auth.Session{Issuer: testIssuer, Name: "Zoë", Role: auth.Viewer, ExpiresAt: time.Now().Add(time.Hour)}, time.Now()); err != nil {
@@ -101,13 +103,53 @@ func TestMe(t *testing.T) {
 		handler.ServeHTTP(recorder, request)
 		return strings.TrimSpace(recorder.Body.String())
 	}
-	if got := ask("GET", "/api/me"); got != `{"signIn":true,"provider":"Authelia","user":{"name":"Zoë","role":"viewer"}}` {
+	if got := ask("GET", "/api/me"); got != `{"signIn":true,"oidc":true,"provider":"Authelia","password":false,"user":{"name":"Zoë","role":"viewer"}}` {
 		t.Errorf("got %s", got)
 	}
-	if got := ask("POST", "/auth/logout"); got != `{"to":"/"}` {
+	if got := ask("POST", "/auth/logout"); got != `{"to":"/?sign-in=out"}` {
 		t.Errorf("got %s", got)
 	}
-	if got := ask("GET", "/api/me"); got != `{"signIn":true,"provider":"Authelia","user":null}` {
+	if got := ask("GET", "/api/me"); got != `{"signIn":true,"oidc":true,"provider":"Authelia","password":false,"user":null}` {
 		t.Errorf("got %s", got)
+	}
+}
+
+func TestPasswordAPI(t *testing.T) {
+	s := newSite(t)
+	s.api.Auth = auth.New(config.OIDC{}, boss, "", time.Hour, s.api.Store)
+	handler := Handler(s.api.Store, s.api, fstest.MapFS{})
+	ask := func(method, path, body, cookie string) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Cookie", cookie)
+		handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	if got := ask("POST", "/auth/password", `{"username":"boss","password":"wrong"}`, ""); got.Code != http.StatusForbidden || got.Header().Get("Set-Cookie") != "" {
+		t.Errorf("got %d %s", got.Code, got.Body)
+	}
+	if got := ask("GET", "/api/me", "", ""); strings.TrimSpace(got.Body.String()) != `{"signIn":true,"oidc":false,"provider":"","password":true,"user":null}` {
+		t.Errorf("got %s", got.Body)
+	}
+	if got := ask("GET", "/auth/login", "", ""); got.Code == http.StatusSeeOther || got.Code == http.StatusInternalServerError {
+		t.Errorf("without a provider, /auth/login gave %d", got.Code)
+	}
+	got := ask("POST", "/auth/password", `{"username":"boss","password":"twelve chars"}`, "")
+	cookie, _, _ := strings.Cut(got.Header().Get("Set-Cookie"), ";")
+	if got.Code != http.StatusNoContent || cookie == "" {
+		t.Fatalf("got %d %s", got.Code, got.Body)
+	}
+	if got = ask("POST", "/api/scan", "", cookie); got.Code != http.StatusAccepted {
+		t.Errorf("got %d %s", got.Code, got.Body)
+	}
+	// Turning it off ends its sessions too
+	s.api.Auth = auth.New(config.OIDC{Enabled: true, IssuerURL: testIssuer}, config.Password{}, "https://app.example", time.Hour, s.api.Store)
+	handler = Handler(s.api.Store, s.api, fstest.MapFS{})
+	if got = ask("POST", "/api/scan", "", cookie); got.Code != http.StatusUnauthorized {
+		t.Errorf("got %d %s", got.Code, got.Body)
+	}
+	if got = ask("POST", "/auth/password", `{"username":"boss","password":"twelve chars"}`, ""); got.Code == http.StatusNoContent {
+		t.Error("it still works when it is off")
 	}
 }

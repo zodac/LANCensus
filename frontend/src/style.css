@@ -463,6 +463,25 @@ progress::-moz-progress-bar {
     text-align: center;
 }
 
+.sign-in form {
+    width: 100%;
+    text-align: left;
+}
+
+.sign-in .or {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+}
+
+.sign-in .or::before,
+.sign-in .or::after {
+    flex: 1;
+    border-top: 1px solid var(--border);
+    content: "";
+}
+
 .starting {
     padding: 24px;
 }
@@ -804,6 +823,18 @@ dialog {
 
 dialog::backdrop {
     background: rgb(0 0 0 / 55%);
+}
+
+dialog.expired {
+    text-align: center;
+}
+
+dialog.expired::backdrop {
+    background: rgb(0 0 0 / 75%);
+}
+
+dialog.expired h2 {
+    margin-bottom: 20px;
 }
 
 dialog.side {
