@@ -27,8 +27,8 @@ Decided.
 
 The gate enforces these. The prototype had a web server, PostgreSQL, OIDC and its own ARP scan, and found the same devices as `arp-scan`.
 
-**Left out:** agents on other networks, `nmap`, IPv6 discovery, Home Assistant packaging, merge suggestions, bulk edit, CSV import and export, IP
-history, API tokens, Linux packages, 32-bit builds, Swagger UI, selectable themes, translations.
+**Left out:** agents on other networks, VLAN tags, `nmap`, IPv6 discovery, Home Assistant packaging, merge suggestions, bulk edit, CSV import and
+export, IP history, API tokens, Linux packages, 32-bit builds, Swagger UI, selectable themes, translations.
 
 ## Technology
 
@@ -52,7 +52,8 @@ addresses use `inet`.
 | Table | Columns |
 | ----- | ------- |
 | `device` | `id`, `name`, `category_id`, `owner_id`, `notes`, `known`, `created_at` |
-| `device_mac` | `mac` (primary key), `device_id`, `vendor`, `dns_name`, `ip`, `target`, `first_seen`, `last_seen` |
+| `device_mac` | `mac` (primary key), `device_id`, `vendor`, `dns_name`, `first_seen`, `last_seen` |
+| `mac_address` | `mac` and `target` (primary key together), `ip`, `last_seen` |
 | `presence` | `mac`, `online_from`, `online_until` (null while online) |
 | `coverage` | `target`, `covered_from`, `covered_until` |
 | `category` | `id`, `name` (unique), `icon`, `colour`, `from_environment` |
@@ -62,7 +63,8 @@ addresses use `inet`.
 - **Presence belongs to the MAC**, not the device. A device is online if any of its MACs is, and merging or splitting never rewrites history.
 - **Coverage** records when each scan target was being scanned successfully. It is what separates "offline" from "we weren't looking".
 - Both are written only on a change, or by moving an end time forward. There is never a row per device per scan.
-- `target` is the scan target that last saw the MAC: an interface, with a VLAN if it has one.
+- `target` is a scan target: an interface and a subnet. A MAC has one address for each target that has seen it, because a router often answers on
+  several subnets with the same MAC. The MAC alone still identifies the device.
 - An owner is a label for a person. It isn't linked to who signs in.
 
 ## Behaviour
@@ -72,13 +74,16 @@ addresses use `inet`.
 1. One loop scans every target, then waits `TIMEOUT` seconds. Never two scans at once: a rescan request wakes the loop, or does nothing if a scan
    is already running.
 2. With `IFACES` empty, scan the interface of the default route. Otherwise scan each listed interface's own subnet.
-3. `SCANS` adds other subnets and VLANs on an interface. VLAN tags need proving first (see [Build order](#build-order)).
-4. **A failed target changes no device.** Its devices keep their state, its coverage stops, and the UI shows the error and when it began.
-5. A MAC that answers is online. Update its IP, target, vendor and `last_seen`. If it answers from several IPs, keep the lowest, so that it doesn't
-   flip between scans.
-6. A MAC is offline after `OFFLINE_AFTER_MISSED_SCANS` successful scans of its target in a row without a reply. `online_until` is then its
-   `last_seen`, not the time it was noticed.
-7. After a restart, or any gap in coverage longer than that grace period, close open presence at `last_seen` and start again from the next scan.
+3. `SCANS` adds other subnets on an interface. Where the host has no address in the subnet, requests are sent from `0.0.0.0`, because some devices
+   ignore a sender outside their own subnet.
+4. **A failed target never makes a device offline.** Its coverage stops, and the UI shows the error and when it began. Its devices keep their state
+   for the grace period in 6, and then show as "Unknown" until the target is scanned again.
+5. A MAC that answers is online. Update its vendor, its `last_seen`, and its IP for that target. If it answers from several IPs on one target, keep
+   the lowest, so that it doesn't flip between scans. Where there is room for one address, show the lowest of those most recently seen.
+6. A MAC is offline once `OFFLINE_AFTER_MISSED_SCANS` successful scans in a row of every target that has seen it bring no reply. `online_until` is
+   then its `last_seen`, not the time it was noticed.
+7. When a gap in coverage is longer than that grace period, close open presence at `last_seen` and start again from the next scan. A restart is
+   treated the same way, so a short one changes nothing.
 8. A new MAC creates a device with `known` false, named from reverse DNS if there is a name, and otherwise with an empty name. Reverse DNS has a
    short timeout and never delays the scan loop.
 9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow. Reject absurdly large subnets at startup.
@@ -89,7 +94,7 @@ addresses use `inet`.
   without losing the search, filters, sort or an edit in progress.
 - **Search** by any text shown. **Filter** by category, owner, target, known and online, in any combination. **Sort** by any column, with IPs in
   numeric order. The browser remembers filters and sort.
-- **Counts** of total, online, offline, known and unknown devices, for the current filter.
+- **Counts** of total, online, offline and new devices, as the tiles in [Device list](#device-list) describe.
 - **Edit** name, category, owner, notes and known. Names may hold any character, `/` included.
 - **Add** a device by hand from its MAC, with an optional name. A MAC that already exists returns the existing device and changes nothing.
 - **Delete** one or several, after a confirmation. A deleted device that is seen again returns as new and unknown.
@@ -149,8 +154,9 @@ of its code or images are ever copied into the app, its MIT notice must go with 
 
 The home page, from top to bottom:
 
-1. Tiles for total, online, offline and new. They show the counts for the current filter.
-2. One row of controls: tabs for all, online, offline and new; search; and menus for category, owner and scan target.
+1. Tiles for total, online, offline and new. They follow the search and menus, but not the tabs or the **New** toggle.
+2. One row of controls: tabs for all, online and offline; a **New** toggle that combines with any tab; search; and menus for category, owner and
+   scan target.
 3. The table. The **device** column holds the category's icon, the name, a "New" badge, the MAC in small monospaced text ("+1" if there are more)
    and the category as a coloured pill. Then owner, IP, vendor, status as a pill with a dot, and last seen as relative time, with the exact time
    on hover. Clicking a row opens the device, and clicking an IP opens it in the browser.
@@ -161,8 +167,8 @@ owner and last seen are hidden, and the page never scrolls sideways.
 ### Device page
 
 1. A header panel: icon, name, category, owner and status, with small boxes for IP, MAC, last seen or online since, and 30-day uptime.
-2. Panels below, all on one page without tabs: **Uptime** (percentages and timeline), **Addresses** (each MAC with its IP, vendor, DNS name, target,
-   first and last seen, and **Split**), **Notes**, and **Network tools** (Wake-on-LAN and port scan).
+2. Panels below, all on one page without tabs: **Uptime** (percentages and timeline), **Addresses** (each MAC with its IP on each target, vendor,
+   DNS name, first and last seen, and **Split**), **Notes**, and **Network tools** (Wake-on-LAN and port scan).
 3. **Edit** opens a panel from the right with name, category, owner, notes and known, and **Save** and **Cancel**. Until the uptime step, leave its
    parts out and don't show placeholders.
 
@@ -239,7 +245,7 @@ and setting both is an error. Unquoted numbers and booleans in a Compose file mu
 | `HOST`, `PORT` | Listening address | `0.0.0.0`, `8840` |
 | `TZ`, `LOG_LEVEL` | Time zone; `debug`, `info`, `warn` or `error` | `UTC`, `info` |
 | `IFACES` | Interfaces to scan, separated by spaces | The default route's |
-| `SCANS` | Extra subnets and VLANs. **Proposed:** `eth0:192.168.5.0/24,eth0@10:192.168.10.0/24`, where `@10` is the VLAN | None |
+| `SCANS` | Extra subnets, separated by commas, such as `eth0:192.168.5.0/24` | None |
 | `TIMEOUT` | Seconds between scans | `120` |
 | `OFFLINE_AFTER_MISSED_SCANS` | Grace period | `3` |
 | `PRESENCE_RETENTION_DAYS` | How long to keep uptime data | `365` |
@@ -299,7 +305,7 @@ Adapt the workflows and scripts in `reference/.github`, which follow the owner's
   `golangci-lint`, `govulncheck`, frontend types, lint and tests, licence notices, import script, Dockerfile lint, image scan, size limits, Markdown.
 - Independent gate steps run at the same time. Tests that need PostgreSQL start a throwaway container.
 - The scanner sits behind an interface so that its rules are tested without a network. Its packets are tested for real between network namespaces
-  or containers, including VLAN tags.
+  or containers.
 - Linter settings come from the `code-quality-config` submodule. A monthly workflow updates dependencies and the vendor list.
 - Needed on GitHub: variables `DOCKERHUB_USERNAME` and `GH_INTEGRATION_APP_CLIENT_ID`, secrets `DOCKERHUB_TOKEN` and `APP_PRIVATE_KEY`, and the GitHub
   App installed on the repository.
@@ -316,7 +322,7 @@ In order, each finished and tested before the next. Versions stay at 0.x until e
 
 | Step | Contents | Done when |
 | ---- | -------- | --------- |
-| 1. VLAN trial | A throwaway program that sends tagged ARP requests and reads the replies | It finds a host on a VLAN, or we know why not. If it can't, stop and ask the owner: keep `arp-scan`, or require a VLAN interface on the host |
+| 1. VLAN trial | A throwaway program that sends ARP requests over a raw socket and reads the replies, in `trial/vlan/` until step 3 | **Done.** It found 21 devices on the owner's network, so `arp-scan` isn't needed. Tags worked on a virtual network, but the owner's has none, so VLANs were dropped |
 | 2. Foundation | Repository layout, gate, settings, database and migrations, `/healthz`, Dockerfile | The empty app starts in a `scratch` image as non-root, and the gate passes with the size limits |
 | 3. Core | Scanner, devices, presence and coverage, API, Apprise, network tools | Everything under Behaviour works through the API, except uptime percentages and branding |
 | 4. Interface | Device list, device page, categories, owners, merge and split, About | It matches the Interface section, and works offline, on a phone, in light and dark. A laptop's Wi-Fi and Ethernet show as one device |
