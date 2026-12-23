@@ -6,6 +6,7 @@ import { Icon } from "../icons"
 import { AddressLink, Ago, CategoryIcon, CategoryPill, Choice, Field, FormDialog, labelOptions, StatusPill } from "../parts"
 import { Link, navigate } from "../router"
 import { act, changeView, filters, query, refresh, setQuery, sort, state } from "../state"
+import { DeleteDialog, describe } from "./delete-dialog"
 
 const columns: Array<{ column: Column, label: string, class?: string }> = [
     { column: "device", label: "Device" },
@@ -157,10 +158,6 @@ function AddDialog(props: { onClose(): void }): JSX.Element {
     )
 }
 
-function describe(device: Device): string {
-    return [displayName(device), device.ip, mainMac(device)?.mac].filter(text => text !== undefined && text !== "").join(" · ")
-}
-
 function MergeDialog(props: { devices: Device[], onDone(): void, onClose(): void }): JSX.Element {
     const [keep, setKeep] = createSignal<number>()
     const kept = (): number | undefined => keep() ?? props.devices.find(device => device.known)?.id ?? props.devices[0]?.id
@@ -184,25 +181,6 @@ function MergeDialog(props: { devices: Device[], onDone(): void, onClose(): void
                 </For>
             </fieldset>
             <p class="quiet">It takes the others' MAC addresses, and the others are deleted.</p>
-        </FormDialog>
-    )
-}
-
-function DeleteDialog(props: { devices: Device[], onDone(): void, onClose(): void }): JSX.Element {
-    const remove = async (): Promise<void> => {
-        try {
-            for (const id of props.devices.map(device => device.id)) {
-                await change("DELETE", `/api/devices/${String(id)}`)
-            }
-            props.onDone()
-        } finally {
-            await refresh() // some may be gone even if one failed
-        }
-    }
-    return (
-        <FormDialog title={`Delete ${count(props.devices.length, "device")}?`} submit="Delete" danger onSubmit={remove} onClose={props.onClose}>
-            <ul><For each={props.devices}>{device => <li>{describe(device)}</li>}</For></ul>
-            <p class="quiet">Their details and history are lost. A device that is seen again comes back as new.</p>
         </FormDialog>
     )
 }

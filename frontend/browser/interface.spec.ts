@@ -115,6 +115,21 @@ test("new devices are marked as known, and ticked ones deleted", async ({ page, 
     await expect(page.getByLabel("Select Old thing")).toHaveCount(0)
 })
 
+test("a device is deleted from its page, after a confirmation", async ({ page, request }) => {
+    const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:05", name: "Broken lamp" } })).json() as FoundDevice
+    await page.goto(`/devices/${String(added.id)}`)
+    await page.getByRole("button", { name: "Delete" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(page.locator("h1")).toHaveText("Broken lamp")
+    await page.getByRole("button", { name: "Delete" }).click()
+    await expect(page.getByRole("dialog")).toContainText("Broken lamp")
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
+    await expect(page).toHaveURL("/")
+    await expect(page.getByLabel("Select Broken lamp")).toHaveCount(0)
+    expect((await devices(request)).some(device => device.id === added.id)).toBe(false)
+})
+
 test("categories and owners are added, renamed and deleted, except those from the settings", async ({ page }) => {
     await page.goto("/labels")
     await expect(page.getByRole("button", { name: "Edit Phone" })).toHaveCount(0)

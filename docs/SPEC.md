@@ -189,8 +189,8 @@ only ever act on ticked rows that the filters show. On a phone, vendor, owner an
 1. A header panel: icon, name, category, owner and status, with small boxes for IP, MAC, last seen or online since, and 30-day uptime.
 2. Panels below, all on one page without tabs: **Uptime** (percentages and timeline), **Addresses** (each MAC with its IP on each target, vendor,
    DNS name, first and last seen, and **Split**), **Notes**, and **Network tools** (Wake-on-LAN and port scan).
-3. **Edit** opens a panel from the right with name, category, owner, notes and known, and **Save** and **Cancel**. Until the uptime step, leave its
-   parts out and don't show placeholders.
+3. **Edit** opens a panel from the right with name, category, owner, notes and known, and **Save** and **Cancel**. **Delete**, next to it, asks
+   first and then returns to the list. Until the uptime step, leave its parts out and don't show placeholders.
 
 ### Colours and type
 

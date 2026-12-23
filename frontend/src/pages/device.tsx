@@ -6,8 +6,9 @@ import { Icon } from "../icons"
 import { AddressLink, Ago, CategoryIcon, CategoryPill, Choice, Field, FormDialog, labelOptions, Problem, StatusPill } from "../parts"
 import { Link, navigate } from "../router"
 import { act, refresh, state } from "../state"
+import { DeleteDialog } from "./delete-dialog"
 
-function Header(props: { device: Device, onEdit(): void }): JSX.Element {
+function Header(props: { device: Device, onEdit(): void, onDelete(): void }): JSX.Element {
     const category = createMemo(() => categoryOf(props.device, state.categories))
     const details = (): string => [ownerOf(props.device, state.owners)?.name, mainMac(props.device)?.vendor]
         .filter(text => text !== undefined && text !== "").join(" · ")
@@ -32,6 +33,7 @@ function Header(props: { device: Device, onEdit(): void }): JSX.Element {
                 </div>
                 <StatusPill status={props.device.status} />
                 <button type="button" onClick={() => { props.onEdit() }}>Edit</button>
+                <button type="button" class="danger" onClick={() => { props.onDelete() }}>Delete</button>
             </div>
             <dl class="facts">
                 <div><dt>IP address</dt><dd><Show when={props.device.ip !== ""} fallback="None yet"><AddressLink ip={props.device.ip} /></Show></dd></div>
@@ -201,12 +203,13 @@ function SplitDialog(props: { device: Device, mac: Mac, onClose(): void }): JSX.
 export function DevicePage(props: { id: number }): JSX.Element {
     const device = createMemo(() => state.devices.find(one => one.id === props.id))
     const [editing, setEditing] = createSignal(false)
+    const [deleting, setDeleting] = createSignal(false)
     const [splitting, setSplitting] = createSignal<Mac>()
     return (
         <Show when={device()} fallback={<p>This device doesn't exist any more. <Link to="/">Go to the devices</Link></p>}>
             {found => (
                 <>
-                    <Header device={found()} onEdit={() => setEditing(true)} />
+                    <Header device={found()} onEdit={() => setEditing(true)} onDelete={() => setDeleting(true)} />
                     <Addresses device={found()} onSplit={setSplitting} />
                     <section class="panel">
                         <h2>Notes</h2>
@@ -218,6 +221,9 @@ export function DevicePage(props: { id: number }): JSX.Element {
                         <PortScan device={found()} />
                     </section>
                     <Show when={editing()}><EditDialog initial={found()} onClose={() => setEditing(false)} /></Show>
+                    <Show when={deleting()}>
+                        <DeleteDialog devices={[found()]} onDone={() => { navigate("/") }} onClose={() => setDeleting(false)} />
+                    </Show>
                     <Show when={splitting()}>{mac => <SplitDialog device={found()} mac={mac()} onClose={() => setSplitting(undefined)} />}</Show>
                 </>
             )}
