@@ -8,6 +8,8 @@
 #                              +-- picky    192.168.10.22   VLAN 10, arp_ignore=2 (answers its own subnet only)
 #                              +-- other    192.168.20.20   VLAN 20
 #                              +-- router   .1 of all three, one MAC, over a trunk
+# A scan that finds nothing is a result here, not a failure
+# shellcheck disable=SC2310
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 

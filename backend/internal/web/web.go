@@ -1,0 +1,102 @@
+// Package web is the HTTP server.
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"time"
+)
+
+const (
+	healthTimeout   = 3 * time.Second
+	shutdownTimeout = 5 * time.Second
+)
+
+// Pinger is the part of the database that the health check needs.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// Handler returns every route.
+func Handler(database Pinger) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), healthTimeout)
+		defer cancel()
+		if err := database.Ping(ctx); err != nil {
+			slog.Error("The health check failed", "error", err)
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+	return mux
+}
+
+// Serve answers requests until the context ends, then lets the ones in progress finish.
+func Serve(ctx context.Context, address string, handler http.Handler) error {
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", address)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", address, err)
+	}
+	server := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
+	}
+	slog.Info("Listening", "address", listener.Addr().String())
+
+	failed := make(chan error, 1)
+	go func() { failed <- server.Serve(listener) }()
+	select {
+	case err = <-failed:
+		return fmt.Errorf("serve: %w", err)
+	case <-ctx.Done():
+	}
+
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	if err = server.Shutdown(stopCtx); err != nil {
+		return fmt.Errorf("stop: %w", err)
+	}
+	return nil
+}
+
+// CheckHealth asks the server on this machine for /healthz. The image has no shell or curl, so the program does it itself.
+func CheckHealth(ctx context.Context, address string) error {
+	target, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return fmt.Errorf("address: %w", err)
+	}
+	if target.Addr().IsUnspecified() {
+		loopback := netip.AddrFrom4([4]byte{127, 0, 0, 1})
+		if target.Addr().Is6() {
+			loopback = netip.IPv6Loopback()
+		}
+		target = netip.AddrPortFrom(loopback, target.Port())
+	}
+	ctx, cancel := context.WithTimeout(ctx, healthTimeout+time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+target.String()+"/healthz", http.NoBody)
+	if err != nil {
+		return fmt.Errorf("request: %w", err)
+	}
+	// A client of its own, as the default one would go through a proxy set in the environment
+	response, err := (&http.Client{Transport: &http.Transport{}}).Do(request)
+	if err != nil {
+		return fmt.Errorf("ask for /healthz: %w", err)
+	}
+	if err = response.Body.Close(); err != nil {
+		return fmt.Errorf("read the answer: %w", err)
+	}
+	if response.StatusCode != http.StatusOK {
+		return errors.New("/healthz answered " + response.Status)
+	}
+	return nil
+}

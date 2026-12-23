@@ -1,0 +1,37 @@
+services:
+  lancensus:
+    image: zodac/lancensus
+    network_mode: host # needed to scan the network
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ ALL ]
+    cap_add: [ NET_RAW ] # needed to scan; `no-new-privileges` would take it away again
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # PG_CONNECT_FILE can name a file holding this address instead, for Docker secrets
+      PG_CONNECT: postgres://lancensus:${POSTGRES_PASSWORD}@127.0.0.1:5432/lancensus?sslmode=disable
+      TZ: Etc/UTC
+      HOST: 0.0.0.0 # 127.0.0.1 if a reverse proxy on this machine is the only way in
+      PORT: 8840
+      OIDC_ENABLED: false
+
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    ports:
+      # This machine only. LANCensus is on the host's network, so it can't use the name "postgres"
+      - 127.0.0.1:5432:5432
+    volumes:
+      - ./data/postgres:/var/lib/postgresql
+    environment:
+      POSTGRES_USER: lancensus
+      POSTGRES_DB: lancensus
+      # Set it in a .env file beside this one. Letters and digits only, as it goes into the address above
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    healthcheck:
+      test: [ CMD, pg_isready, -h, 127.0.0.1, -U, lancensus ]
+      interval: 5s
+      timeout: 3s
+      retries: 12

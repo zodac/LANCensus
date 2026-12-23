@@ -1,0 +1,358 @@
+// Package config reads every setting from environment variables, and checks all of them before anything starts.
+package config
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/netip"
+	"net/url"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Config holds every setting, already checked.
+type Config struct {
+	Database *pgxpool.Config
+
+	Listen   string // host:port
+	Location *time.Location
+	LogLevel slog.Level
+
+	Interfaces              []string // empty: the default route's
+	Scans                   []Scan
+	ScanInterval            time.Duration
+	OfflineAfterMissedScans int
+	PresenceRetentionDays   int
+
+	Categories []Category
+	Owners     []string
+
+	AppriseURL string // empty: no notifications
+	AppriseTag string
+
+	OIDC   OIDC
+	AppURL string
+
+	Title       string
+	LogoFile    string
+	FaviconFile string
+}
+
+// Scan is an extra subnet to scan on an interface.
+type Scan struct {
+	Interface string
+	Subnet    netip.Prefix
+}
+
+// Category is a category seeded at startup.
+type Category struct {
+	Name string
+	Icon string
+}
+
+// OIDC holds the sign-in settings.
+type OIDC struct {
+	Enabled      bool
+	IssuerURL    string
+	ClientID     string
+	ClientSecret string
+	UserGroup    string
+	AdminGroup   string
+	Scopes       []string
+	ProviderName string
+	LogoutURL    string
+}
+
+const (
+	largestSubnetBits = 16 // a /16 is 65,536 addresses, about a minute of requests
+	maxInterfaceName  = 15 // IFNAMSIZ, without its closing zero
+	defaultCategories = "Phone:phone,Laptop:laptop,Desktop:desktop,Server:server,Network:network,TV:tv,Printer:printer,Smart home:home"
+)
+
+var iconName = regexp.MustCompile(`^[a-z0-9-]+$`)
+
+// Load reads the settings from the environment. Its error lists everything that is wrong, one problem to a line, and never
+// holds the value of a secret.
+func Load() (Config, error) {
+	return load(os.LookupEnv)
+}
+
+// ListenAddress reads only HOST and PORT, for the health check, which needs nothing else.
+func ListenAddress() (string, error) {
+	r := reader{lookup: os.LookupEnv}
+	return r.listen(), errors.Join(r.problems...)
+}
+
+func load(lookup func(string) (string, bool)) (Config, error) {
+	r := &reader{lookup: lookup}
+	c := Config{
+		Database:                r.database(),
+		Listen:                  r.listen(),
+		Location:                r.location(),
+		LogLevel:                r.logLevel(),
+		Interfaces:              r.interfaces(),
+		Scans:                   r.scans(),
+		ScanInterval:            time.Duration(r.number("TIMEOUT", 120, 86_400)) * time.Second,
+		OfflineAfterMissedScans: r.number("OFFLINE_AFTER_MISSED_SCANS", 3, 1000),
+		PresenceRetentionDays:   r.number("PRESENCE_RETENTION_DAYS", 365, 36_500),
+		Categories:              r.categories(),
+		Owners:                  r.unique("OWNERS", r.list("OWNERS", "")),
+		AppriseURL:              r.address("APPRISE_URL", r.secret("APPRISE_URL")),
+		AppriseTag:              r.text("APPRISE_TAG", ""),
+		OIDC:                    r.oidc(),
+		AppURL:                  strings.TrimRight(r.address("APP_URL", r.text("APP_URL", "")), "/"),
+		Title:                   r.text("APP_TITLE", "LANCensus"),
+		LogoFile:                r.file("APP_LOGO"),
+		FaviconFile:             r.file("APP_FAVICON"),
+	}
+	if c.OIDC.Enabled && r.text("APP_URL", "") == "" {
+		r.problem("APP_URL", "is required when OIDC_ENABLED is true")
+	}
+	if len(r.problems) > 0 {
+		return Config{}, errors.Join(r.problems...)
+	}
+	return c, nil
+}
+
+// reader collects problems instead of stopping at the first, so that they can all be fixed at once.
+type reader struct {
+	lookup   func(string) (string, bool)
+	problems []error
+}
+
+func (r *reader) problem(name, format string, args ...any) {
+	r.problems = append(r.problems, fmt.Errorf("%s "+format, append([]any{name}, args...)...))
+}
+
+// text returns a setting without surrounding space. An empty one counts as not set, as Compose files often pass those.
+func (r *reader) text(name, fallback string) string {
+	value, _ := r.lookup(name)
+	return cmp.Or(strings.TrimSpace(value), fallback)
+}
+
+// secret returns a setting that can also come from the file named by its _FILE variant.
+func (r *reader) secret(name string) string {
+	value, path := r.text(name, ""), r.text(name+"_FILE", "")
+	if path == "" {
+		return value
+	}
+	if value != "" {
+		r.problem(name, "and %s_FILE are both set: use one", name)
+		return ""
+	}
+	content, err := os.ReadFile(path) // #nosec G304 G703 -- the path is the administrator's own setting
+	if err != nil {
+		r.problem(name+"_FILE", "can't be read: %v", err)
+		return ""
+	}
+	if value = strings.TrimSpace(string(content)); value == "" {
+		r.problem(name+"_FILE", "names an empty file: %s", path)
+	}
+	return value
+}
+
+// number returns a whole number from 1 to highest.
+func (r *reader) number(name string, fallback, highest int) int {
+	value := r.text(name, strconv.Itoa(fallback))
+	number, err := strconv.Atoi(value)
+	if err != nil || number < 1 || number > highest {
+		r.problem(name, "must be a whole number from 1 to %d, not %q", highest, value)
+		return fallback
+	}
+	return number
+}
+
+func (r *reader) boolean(name string) bool {
+	switch value := strings.ToLower(r.text(name, "false")); value {
+	case "true":
+		return true
+	case "false":
+		return false
+	default:
+		r.problem(name, "must be true or false, not %q", value)
+		return false
+	}
+}
+
+// list splits a setting at its commas.
+func (r *reader) list(name, fallback string) []string {
+	items := []string{}
+	for item := range strings.SplitSeq(r.text(name, fallback), ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
+func (r *reader) unique(name string, items []string) []string {
+	seen := map[string]bool{}
+	for _, item := range items {
+		if seen[item] {
+			r.problem(name, "lists %q twice", item)
+		}
+		seen[item] = true
+	}
+	return items
+}
+
+// address checks a web address. It is never repeated in the problem, as it can hold a password.
+func (r *reader) address(name, value string) string {
+	if value == "" {
+		return ""
+	}
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		r.problem(name, "must be a full address starting with http:// or https://")
+		return ""
+	}
+	return value
+}
+
+func (r *reader) file(name string) string {
+	path := r.text(name, "")
+	if path == "" {
+		return ""
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		r.problem(name, "must name a mounted file: %v", err)
+	} else if !info.Mode().IsRegular() {
+		r.problem(name, "must name a file, and %s isn't one", path)
+	}
+	return path
+}
+
+func (r *reader) database() *pgxpool.Config {
+	before := len(r.problems)
+	value := r.secret("PG_CONNECT")
+	if value == "" {
+		if len(r.problems) == before {
+			r.problem("PG_CONNECT", "is required, such as postgres://user:password@127.0.0.1:5432/lancensus?sslmode=disable")
+		}
+		return nil
+	}
+	parsed, err := pgxpool.ParseConfig(value)
+	if err != nil {
+		// Not the error itself, which repeats parts of the address
+		r.problem("PG_CONNECT", "isn't a valid PostgreSQL address. Special characters in its password must be percent-encoded")
+		return nil
+	}
+	return parsed
+}
+
+func (r *reader) listen() string {
+	host := r.text("HOST", "0.0.0.0")
+	if _, err := netip.ParseAddr(host); err != nil {
+		r.problem("HOST", "must be an IP address, not %q", host)
+	}
+	return net.JoinHostPort(host, strconv.Itoa(r.number("PORT", 8840, 65_535)))
+}
+
+func (r *reader) location() *time.Location {
+	name := r.text("TZ", "UTC")
+	location, err := time.LoadLocation(name)
+	if err != nil {
+		r.problem("TZ", "must be a time zone such as Europe/London, not %q", name)
+		return time.UTC
+	}
+	return location
+}
+
+func (r *reader) logLevel() slog.Level {
+	levels := map[string]slog.Level{"debug": slog.LevelDebug, "info": slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError}
+	value := r.text("LOG_LEVEL", "info")
+	level, ok := levels[strings.ToLower(value)]
+	if !ok {
+		r.problem("LOG_LEVEL", "must be debug, info, warn or error, not %q", value)
+	}
+	return level
+}
+
+func validInterface(name string) bool {
+	return name != "" && len(name) <= maxInterfaceName && name != "." && name != ".." && !strings.ContainsAny(name, "/: \t\n")
+}
+
+func (r *reader) interfaces() []string {
+	names := strings.Fields(r.text("IFACES", ""))
+	for _, name := range names {
+		if !validInterface(name) {
+			r.problem("IFACES", "holds %q, which can't be an interface name. Separate names with spaces", name)
+		}
+	}
+	return r.unique("IFACES", names)
+}
+
+func (r *reader) scans() []Scan {
+	scans := []Scan{}
+	for _, item := range r.unique("SCANS", r.list("SCANS", "")) {
+		name, subnet, _ := strings.Cut(item, ":")
+		prefix, err := netip.ParsePrefix(subnet)
+		switch {
+		case !validInterface(name) || err != nil || !prefix.Addr().Is4():
+			r.problem("SCANS", "holds %q, which must look like eth0:192.168.5.0/24", item)
+		case prefix != prefix.Masked():
+			r.problem("SCANS", "holds %q: did you mean %s:%s?", item, name, prefix.Masked())
+		case prefix.Bits() < largestSubnetBits:
+			r.problem("SCANS", "holds %q, which is too large to scan: the largest is a /%d", item, largestSubnetBits)
+		default:
+			scans = append(scans, Scan{Interface: name, Subnet: prefix})
+		}
+	}
+	return scans
+}
+
+func (r *reader) categories() []Category {
+	categories, names := []Category{}, []string{}
+	for _, item := range r.list("CATEGORIES", defaultCategories) {
+		name, icon, found := strings.Cut(item, ":")
+		name, icon = strings.TrimSpace(name), strings.TrimSpace(icon)
+		if name == "" || !found || !iconName.MatchString(icon) {
+			r.problem("CATEGORIES", "holds %q, which must be a name and an icon, such as Phone:phone", item)
+			continue
+		}
+		categories, names = append(categories, Category{Name: name, Icon: icon}), append(names, name)
+	}
+	r.unique("CATEGORIES", names)
+	return categories
+}
+
+func (r *reader) oidc() OIDC {
+	o := OIDC{
+		Enabled:      r.boolean("OIDC_ENABLED"),
+		IssuerURL:    r.address("OIDC_ISSUER_URL", r.text("OIDC_ISSUER_URL", "")),
+		ClientID:     r.text("OIDC_CLIENT_ID", ""),
+		ClientSecret: r.secret("OIDC_CLIENT_SECRET"),
+		UserGroup:    r.text("OIDC_USER_GROUP", ""),
+		AdminGroup:   r.text("OIDC_ADMIN_GROUP", ""),
+		Scopes:       r.list("OIDC_SCOPES", "email,groups,profile"),
+		ProviderName: r.text("OIDC_PROVIDER_NAME", ""),
+		LogoutURL:    r.address("OIDC_LOGOUT_URL", r.text("OIDC_LOGOUT_URL", "")),
+	}
+	if !slices.Contains(o.Scopes, "openid") {
+		o.Scopes = append([]string{"openid"}, o.Scopes...)
+	}
+	if !o.Enabled {
+		return o
+	}
+	// Until sign-in exists (step 6 of docs/SPEC.md), accepting this would leave the app open while it looks protected
+	r.problem("OIDC_ENABLED", "can't be true yet, as this version has no sign-in")
+	for _, name := range []string{"OIDC_ISSUER_URL", "OIDC_CLIENT_ID", "OIDC_ADMIN_GROUP"} {
+		if r.text(name, "") == "" {
+			r.problem(name, "is required when OIDC_ENABLED is true")
+		}
+	}
+	if r.text("OIDC_CLIENT_SECRET", "") == "" && r.text("OIDC_CLIENT_SECRET_FILE", "") == "" {
+		r.problem("OIDC_CLIENT_SECRET", "is required when OIDC_ENABLED is true")
+	}
+	return o
+}

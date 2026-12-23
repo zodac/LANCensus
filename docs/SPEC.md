@@ -13,7 +13,7 @@ its design. This document is complete without it.
 
 Decided.
 
-- **Minimal.** Anything that doesn't serve a goal above needs a reason to be there, and so does every dependency.
+- **Minimal.** Anything that doesn't serve the purpose above needs a reason to be there, and so does every dependency.
 - **Settings come from environment variables only.** There is no config file and no settings form.
 - **Go and PostgreSQL.** No other database, no cache, no metrics export.
 - **One container**, on the host's network, beside a PostgreSQL container.
@@ -86,7 +86,8 @@ addresses use `inet`.
    treated the same way, so a short one changes nothing.
 8. A new MAC creates a device with `known` false, named from reverse DNS if there is a name, and otherwise with an empty name. Reverse DNS has a
    short timeout and never delays the scan loop.
-9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow. Reject absurdly large subnets at startup.
+9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow. Subnets larger than a
+   `/16` are refused.
 
 ### Devices
 
@@ -239,10 +240,12 @@ Startup checks all of them and stops with one clear message that lists everythin
 file,
 and setting both is an error. Unquoted numbers and booleans in a Compose file must work.
 
+Until step 6, `OIDC_ENABLED=true` stops startup, so that nobody believes the app is protected when it isn't.
+
 | Variable | Purpose | Default |
 | -------- | ------- | ------- |
 | `PG_CONNECT` † | PostgreSQL address. Retried for a minute at startup, then the app exits with an error | Required |
-| `HOST`, `PORT` | Listening address | `0.0.0.0`, `8840` |
+| `HOST`, `PORT` | Listening address. `HOST` is an IP address | `0.0.0.0`, `8840` |
 | `TZ`, `LOG_LEVEL` | Time zone; `debug`, `info`, `warn` or `error` | `UTC`, `info` |
 | `IFACES` | Interfaces to scan, separated by spaces | The default route's |
 | `SCANS` | Extra subnets, separated by commas, such as `eth0:192.168.5.0/24` | None |
@@ -301,12 +304,15 @@ Adapt the workflows and scripts in `reference/.github`, which follow the owner's
 - **Publishing:** the gate runs, `zodac/lancensus:<version>` and `latest` go to Docker Hub for `amd64` and `arm64`, the commit is tagged, a GitHub
   release is created, and `VERSION` moves to the next patch.
 - **`publish.yml` must have only its manual trigger until 0.1.0 is ready**, because a push to `main` is a release once the push trigger is there.
+- **On GitHub:** the gate runs on every push from step 2. The publish workflow has a dry run, its default, which builds both platforms and publishes
+  nothing. The frontend's gate steps come with it in step 4, and the vendor list's update in step 3.
 - **The gate**, `.github/scripts/lint_and_tests.sh`, runs the same locally and on GitHub: workflows, shell, Go tests with the race detector and
   `golangci-lint`, `govulncheck`, frontend types, lint and tests, licence notices, import script, Dockerfile lint, image scan, size limits, Markdown.
 - Independent gate steps run at the same time. Tests that need PostgreSQL start a throwaway container.
 - The scanner sits behind an interface so that its rules are tested without a network. Its packets are tested for real between network namespaces
   or containers.
-- Linter settings come from the `code-quality-config` submodule. A monthly workflow updates dependencies and the vendor list.
+- Linter settings come from the `code-quality-config` submodule, except Go's (`backend/.golangci.yml`), which it doesn't have. A monthly workflow
+  updates dependencies and the vendor list.
 - Needed on GitHub: variables `DOCKERHUB_USERNAME` and `GH_INTEGRATION_APP_CLIENT_ID`, secrets `DOCKERHUB_TOKEN` and `APP_PRIVATE_KEY`, and the GitHub
   App installed on the repository.
 - Commit messages are `[Category] message`. Work on `main`, without feature branches.

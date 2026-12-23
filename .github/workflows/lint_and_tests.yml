@@ -1,0 +1,35 @@
+name: Lint and Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_call: # the Publish workflow's gate
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: ${{ matrix.steps }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        steps: [ 'workflows shell markdown compose', 'go vuln notices', 'image' ]
+    steps:
+      # submodules: code-quality-config holds the linters' rules
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Run the gate
+        env:
+          STEPS: ${{ matrix.steps }}
+        run: |
+          read -ra steps <<< "${STEPS}"
+          .github/scripts/lint_and_tests.sh "${steps[@]}"

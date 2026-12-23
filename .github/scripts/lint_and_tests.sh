@@ -1,0 +1,150 @@
+#!/bin/bash
+# ------------------------------------------------------------------------------
+# Script Name:  lint_and_tests.sh
+#
+# Description:  The gate: everything that must pass before a release or a dependency update. Each step runs in a Docker
+#               image pinned here (or in the script it calls), so the CI and a local run use the same versions;
+#               .github/scripts/update_dependency_versions.sh keeps the pins current.
+#
+#                 workflows  actionlint
+#                 shell      ShellCheck
+#                 markdown   markdownlint
+#                 compose    docker-compose.yml is valid
+#                 go         gofmt, go vet, go test -race with a real PostgreSQL, golangci-lint
+#                 vuln       govulncheck: known vulnerabilities in the Go code the app really calls
+#                 notices    the third-party licence notices match the dependencies
+#                 image      hadolint, then build the image, scan it with grype, check its size and start it
+#
+#               The steps are independent, so they all run at the same time. Each one's output is shown when it ends.
+#
+# Usage:        .github/scripts/lint_and_tests.sh [step...]      (from the repository root; default: every step)
+#
+# Requirements: docker with compose, git, and the code-quality-config submodule checked out
+# ------------------------------------------------------------------------------
+set -euo pipefail
+
+GO_IMAGE="golang:1.27.5-trixie"
+GOLANGCI_LINT_IMAGE="golangci/golangci-lint:v2.16.0"
+GOVULNCHECK_VERSION="v1.11.0"
+POSTGRES_IMAGE="postgres:18.7-alpine"
+GRYPE_IMAGE="anchore/grype:v0.124.0"
+
+SCRIPTS_DIR=".github/scripts"
+RUNTIME_IMAGE="lancensus:gate"
+CACHE_DIR="${GATE_CACHE_DIR:-${HOME}/.cache/lancensus-gate}"
+ALL_STEPS=(workflows shell markdown compose go vuln notices image)
+
+host_uid="$(id -u)"
+host_gid="$(id -g)"
+
+GO_DOCKER_ARGS=() # more options for in_go_image
+
+# Runs a command in backend/, as the current user, with Go's caches kept between runs
+in_go_image() {
+    local image="${1}"
+    shift
+    mkdir -p "${CACHE_DIR}"
+    docker run --rm -u "${host_uid}:${host_gid}" "${GO_DOCKER_ARGS[@]}" \
+        -e HOME=/cache -e GOPATH=/cache/go -e GOCACHE=/cache/go-build -e GOLANGCI_LINT_CACHE=/cache/golangci-lint \
+        -e GOFLAGS=-buildvcs=false \
+        -v "${CACHE_DIR}:/cache" -v "${PWD}/backend:/src" -w /src "${image}" "${@}"
+}
+
+step_go() {
+    # The tests share the database's network, so it is at 127.0.0.1 to them and nothing is published
+    local database="lancensus-gate-db-${$}"
+    # shellcheck disable=SC2064  # expanded now, as the variable is gone by the time the trap runs
+    trap "docker rm -f '${database}' >/dev/null 2>&1 || true" EXIT
+    docker run -d --rm --name "${database}" --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=gate "${POSTGRES_IMAGE}" >/dev/null
+    GO_DOCKER_ARGS=(--network "container:${database}" -e "TEST_PG_CONNECT=postgres://postgres:gate@127.0.0.1:5432/postgres")
+    # shellcheck disable=SC2016  # expanded by the container's shell
+    in_go_image "${GO_IMAGE}" bash -euc '
+        unformatted="$(gofmt -l .)"
+        if [ -n "${unformatted}" ]; then echo "Not gofmt-ed:"; echo "${unformatted}"; exit 1; fi
+        go mod tidy -diff
+        go vet ./...
+        go test -race -count=1 ./...'  # -count=1: never a cached result, as the database is outside the cache
+    GO_DOCKER_ARGS=()
+    in_go_image "${GOLANGCI_LINT_IMAGE}" golangci-lint run ./...
+}
+
+step_vuln() {
+    in_go_image "${GO_IMAGE}" go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+}
+
+step_notices() {
+    "${SCRIPTS_DIR}/generate_notices.sh" --check
+}
+
+step_image() {
+    local docker_gid
+    docker_gid="$(stat -c %g /var/run/docker.sock)"
+    "${SCRIPTS_DIR}/lint_dockerfiles.sh"
+    docker build -t "${RUNTIME_IMAGE}" .
+    "${SCRIPTS_DIR}/test_image.sh" "${RUNTIME_IMAGE}"
+    mkdir -p "${CACHE_DIR}/grype"
+    docker run --rm -u "${host_uid}:${host_gid}" --group-add "${docker_gid}" \
+        --tmpfs /tmp:mode=1777 -e GRYPE_DB_CACHE_DIR=/grype-db -e HOME=/tmp \
+        -v /var/run/docker.sock:/var/run/docker.sock:ro -v "${CACHE_DIR}/grype:/grype-db" -v "${PWD}:/repo:ro" -w /repo \
+        "${GRYPE_IMAGE}" -c code-quality-config/docker/.grype.yaml "docker:${RUNTIME_IMAGE}"
+}
+
+step_compose() {
+    POSTGRES_PASSWORD=gate docker compose --file docker-compose.yml config --quiet
+}
+
+step_shell() {
+    "${SCRIPTS_DIR}/lint_shell_scripts.sh"
+}
+
+step_markdown() {
+    "${SCRIPTS_DIR}/lint_markdown.sh"
+}
+
+step_workflows() {
+    "${SCRIPTS_DIR}/lint_workflows.sh"
+}
+
+steps=("${@}")
+[[ "${#steps[@]}" -gt 0 ]] || steps=("${ALL_STEPS[@]}")
+for step in "${steps[@]}"; do
+    if [[ " ${ALL_STEPS[*]} " != *" ${step} "* ]]; then
+        echo "❌ Unknown step '${step}' (the steps are: ${ALL_STEPS[*]})" >&2
+        exit 1
+    fi
+done
+
+if [[ "${#steps[@]}" -eq 1 ]]; then
+    echo "── ${steps[0]} ──"
+    "step_${steps[0]}"
+    echo "✅ ${steps[0]}"
+    exit 0
+fi
+
+# Each step runs in its own shell, so `set -e` stops it at its first failure while the others still finish
+log_dir="$(mktemp -d)"
+trap 'rm -rf "${log_dir}"' EXIT
+declare -A step_of
+for step in "${steps[@]}"; do
+    "${0}" "${step}" > "${log_dir}/${step}" 2>&1 &
+    step_of["${!}"]="${step}"
+done
+
+failed=()
+while [[ "${#step_of[@]}" -gt 0 ]]; do
+    finished=""
+    result=0
+    wait -n -p finished "${!step_of[@]}" || result="${?}"
+    step="${step_of[${finished}]}"
+    unset "step_of[${finished}]"
+    cat "${log_dir}/${step}"
+    if [[ "${result}" -ne 0 ]]; then
+        echo "❌ ${step}"
+        failed+=("${step}")
+    fi
+done
+if [[ "${#failed[@]}" -gt 0 ]]; then
+    echo "❌ Failed: ${failed[*]}" >&2
+    exit 1
+fi
+echo "✅ All steps passed: ${steps[*]}"

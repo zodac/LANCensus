@@ -1,0 +1,44 @@
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS builder
+
+RUN apk add --no-cache libcap-setcap
+
+WORKDIR /src
+
+COPY backend/go.mod backend/go.sum ./
+RUN go mod download
+
+COPY backend/ .
+
+ARG TARGETOS TARGETARCH
+ARG VERSION="development"
+# The file capability gives a non-root user raw sockets. It has no effect with `no-new-privileges`, so leave that off
+RUN CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
+        go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /lancensus ./cmd/lancensus \
+    && setcap cap_net_raw+ep /lancensus
+
+
+FROM scratch
+
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY LICENSE THIRD_PARTY_NOTICES.txt /licences/
+COPY --from=builder /lancensus /lancensus
+
+USER 10001:10001
+EXPOSE 8840
+
+ENTRYPOINT ["/lancensus"]
+
+# Up to a minute of waiting for PostgreSQL is normal at startup
+HEALTHCHECK --interval=30s --timeout=5s --start-period=75s --start-interval=1s --retries=3 CMD ["/lancensus", "healthcheck"]
+
+# Last, so a new revision or build date never invalidates a layer
+ARG BUILD_DATE="1970-01-01T00:00:00Z"
+ARG GIT_REVISION="0000000000000000000000000000000000000000"
+ARG VERSION="0.0.0"
+LABEL org.opencontainers.image.created="${BUILD_DATE}" \
+      org.opencontainers.image.description="A small self-hosted device inventory for a home network" \
+      org.opencontainers.image.licenses="MIT AND BSD-3-Clause AND MPL-2.0" \
+      org.opencontainers.image.revision="${GIT_REVISION}" \
+      org.opencontainers.image.source="https://github.com/zodac/LANCensus" \
+      org.opencontainers.image.title="LANCensus" \
+      org.opencontainers.image.version="${VERSION}"

@@ -1,0 +1,149 @@
+name: Build and Publish Docker Image
+
+# A release: the gate runs, zodac/lancensus is pushed to Docker Hub under the version in VERSION, the commit is tagged,
+# a GitHub release is created (starting with RELEASE_NOTES.md, if it has anything in it), VERSION is bumped to the next
+# patch and RELEASE_NOTES.md is emptied. A minor or major release is a hand edit of VERSION beforehand.
+#
+# MANUAL ONLY until 0.1.0 is ready (docs/SPEC.md). Adding a push trigger makes every push to main a release.
+#
+# The version-bump commit cannot start another release: it is pushed with GITHUB_TOKEN, and GitHub starts no workflow
+# for a push made with that token. A PAT or App token there would loop.
+#
+# Needs, as in the other projects: the DOCKERHUB_USERNAME variable and the DOCKERHUB_TOKEN secret. A dry run needs neither.
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 'Run the gate and build every platform, but publish nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Gate
+    uses: ./.github/workflows/lint_and_tests.yml
+
+  dry-run:
+    name: Build every platform
+    needs: gate
+    if: ${{ inputs.dry-run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+
+  publish:
+    name: Publish release
+    needs: gate
+    if: ${{ !inputs.dry-run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # push the version bump and the tag, create the release
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # the changelog needs the history and the tags
+
+      - name: Configure git user
+        run: |
+          git config user.name "publisher"
+          git config user.email "github-actions@github.com"
+
+      # Fails here, before anything is published, if the version was already released
+      - name: Read version
+        id: version
+        run: |
+          version="$(cat VERSION)"
+          if git rev-parse --verify --quiet "refs/tags/${version}"; then
+            echo "::error::${version} is already released: bump VERSION"
+            exit 1
+          fi
+          prev_tag="$(git describe --tags --abbrev=0 --match='[0-9]*' 2>/dev/null || true)"
+          {
+            echo "version=${version}"
+            echo "prev_tag=${prev_tag}"
+            echo "build_date=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Both platforms are cross-compiled, so this needs no emulation
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            BUILD_DATE=${{ steps.version.outputs.build_date }}
+            GIT_REVISION=${{ github.sha }}
+            VERSION=${{ steps.version.outputs.version }}
+          tags: |
+            zodac/lancensus:${{ steps.version.outputs.version }}
+            zodac/lancensus:latest
+
+      - name: Generate categorised changelog
+        run: .github/scripts/generate_changelog.sh "${{ steps.version.outputs.prev_tag }}"
+
+      - name: Build release body
+        id: release_body
+        env:
+          CHANGELOG_CONTENT: ${{ env.changelog_content }}
+        run: >-
+          .github/scripts/generate_github_release_content.sh
+          "${{ steps.version.outputs.version }}" "${{ steps.version.outputs.prev_tag }}"
+
+      - name: Tag the release, and bump the version for the next one
+        run: |
+          git tag "${{ steps.version.outputs.version }}"
+          .github/scripts/bump_version.sh "${{ steps.version.outputs.version }}"
+
+      # The checkout left its token in place for this
+      - name: Push the version bump and the tag
+        run: git push --atomic origin HEAD:main "refs/tags/${{ steps.version.outputs.version }}"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BODY: ${{ steps.release_body.outputs.body }}
+        run: gh release create "${VERSION}" --verify-tag --latest --title "v${VERSION}" --notes "${BODY}"
+
+      # Last: it needs a wider token scope (read/write/delete) than the push above, so it is the step most likely
+      # to fail, and by now the release is complete
+      - name: Update the Docker Hub overview
+        uses: peter-evans/dockerhub-description@v5.0.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: zodac/lancensus
+          short-description: 'A small self-hosted device inventory for a home network'

@@ -1,0 +1,174 @@
+package config
+
+import (
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const validDatabase = "postgres://lancensus:hunter2@127.0.0.1:5432/lancensus?sslmode=disable"
+
+// loadWith loads the settings with a valid database address, plus or overridden by the given pairs.
+func loadWith(pairs ...string) (Config, error) {
+	env := map[string]string{"PG_CONNECT": validDatabase}
+	for i := 0; i < len(pairs); i += 2 {
+		env[pairs[i]] = pairs[i+1]
+	}
+	return load(func(name string) (string, bool) {
+		value, ok := env[name]
+		return value, ok
+	})
+}
+
+func write(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestDefaults(t *testing.T) {
+	c, err := loadWith()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Listen != "0.0.0.0:8840" || c.Location != time.UTC || c.LogLevel != slog.LevelInfo {
+		t.Errorf("listen %q, location %v, log level %v", c.Listen, c.Location, c.LogLevel)
+	}
+	if c.ScanInterval != 2*time.Minute || c.OfflineAfterMissedScans != 3 || c.PresenceRetentionDays != 365 {
+		t.Errorf("interval %v, missed scans %d, retention %d", c.ScanInterval, c.OfflineAfterMissedScans, c.PresenceRetentionDays)
+	}
+	if len(c.Interfaces) != 0 || len(c.Scans) != 0 || len(c.Owners) != 0 || len(c.Categories) == 0 || c.Title != "LANCensus" {
+		t.Errorf("unexpected defaults: %+v", c)
+	}
+	if want := []string{"openid", "email", "groups", "profile"}; !slices.Equal(c.OIDC.Scopes, want) {
+		t.Errorf("scopes %v, want %v", c.OIDC.Scopes, want)
+	}
+}
+
+func TestValues(t *testing.T) {
+	c, err := loadWith(
+		"HOST", "127.0.0.1", "PORT", "9000", "TZ", "Europe/Berlin", "LOG_LEVEL", "DEBUG", "TIMEOUT", " 30 ",
+		"IFACES", "eth0  wlan0", "SCANS", "eth0:192.168.5.0/24, br-lan:10.0.0.0/16",
+		"CATEGORIES", "Phone:phone, Smart home:home", "OWNERS", "Ann, Bob",
+		"APP_URL", "https://lan.example.com/",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Listen != "127.0.0.1:9000" || c.Location.String() != "Europe/Berlin" || c.LogLevel != slog.LevelDebug || c.ScanInterval != 30*time.Second {
+		t.Errorf("unexpected values: %+v", c)
+	}
+	if !slices.Equal(c.Interfaces, []string{"eth0", "wlan0"}) || !slices.Equal(c.Owners, []string{"Ann", "Bob"}) {
+		t.Errorf("interfaces %v, owners %v", c.Interfaces, c.Owners)
+	}
+	if len(c.Scans) != 2 || c.Scans[1].Interface != "br-lan" || c.Scans[1].Subnet.String() != "10.0.0.0/16" {
+		t.Errorf("scans %v", c.Scans)
+	}
+	if want := []Category{{"Phone", "phone"}, {"Smart home", "home"}}; !slices.Equal(c.Categories, want) {
+		t.Errorf("categories %v, want %v", c.Categories, want)
+	}
+	if c.AppURL != "https://lan.example.com" {
+		t.Errorf("app URL %q", c.AppURL)
+	}
+}
+
+func TestEmptyCountsAsNotSet(t *testing.T) {
+	c, err := loadWith("PORT", "", "TZ", " ", "OIDC_ENABLED", "")
+	if err != nil || c.Listen != "0.0.0.0:8840" {
+		t.Errorf("listen %q, error %v", c.Listen, err)
+	}
+}
+
+func TestInvalid(t *testing.T) {
+	directory := t.TempDir()
+	for _, test := range []struct{ name, value, want string }{
+		{"PG_CONNECT", "", "is required"},
+		{"PG_CONNECT", "postgres://u:p@host:port/db", "isn't a valid PostgreSQL address"},
+		{"HOST", "example.com", "must be an IP address"},
+		{"PORT", "0", "from 1 to 65535"},
+		{"PORT", "8840x", "from 1 to 65535"},
+		{"PORT", "8840.0", "from 1 to 65535"},
+		{"TZ", "Mars/Olympus", "must be a time zone"},
+		{"LOG_LEVEL", "loud", "must be debug, info, warn or error"},
+		{"TIMEOUT", "-1", "whole number"},
+		{"IFACES", "eth0,eth1:1", "can't be an interface name"},
+		{"IFACES", "../../etc", "can't be an interface name"},
+		{"IFACES", "eth0 eth0", "twice"},
+		{"SCANS", "192.168.5.0/24", "must look like"},
+		{"SCANS", "eth0:192.168.5.0", "must look like"},
+		{"SCANS", "eth0:fd00::/64", "must look like"},
+		{"SCANS", "eth0:192.168.5.7/24", "did you mean eth0:192.168.5.0/24?"},
+		{"SCANS", "eth0:10.0.0.0/8", "too large"},
+		{"CATEGORIES", "Phone", "a name and an icon"},
+		{"CATEGORIES", "Phone:<b>", "a name and an icon"},
+		{"CATEGORIES", "Phone:a,Phone:b", "twice"},
+		{"OWNERS", "Ann,Ann", "twice"},
+		{"APPRISE_URL", "127.0.0.1:8000", "must be a full address"},
+		{"APP_URL", "ftp://example.com", "must be a full address"},
+		{"APP_LOGO", "/nonexistent.svg", "must name a mounted file"},
+		{"APP_LOGO", directory, "must name a file"},
+		{"OIDC_ENABLED", "yes", "must be true or false"},
+	} {
+		t.Run(test.name+"="+test.value, func(t *testing.T) {
+			_, err := loadWith(test.name, test.value)
+			if err == nil || !strings.Contains(err.Error(), test.name) || !strings.Contains(err.Error(), test.want) {
+				t.Errorf("got %v, want an error about %s with %q", err, test.name, test.want)
+			}
+		})
+	}
+}
+
+func TestEveryProblemIsListed(t *testing.T) {
+	_, err := loadWith("PORT", "x", "TIMEOUT", "x", "TZ", "x")
+	if err == nil || len(strings.Split(err.Error(), "\n")) != 3 {
+		t.Errorf("want three lines, got: %v", err)
+	}
+}
+
+func TestSecretFromFile(t *testing.T) {
+	c, err := loadWith("PG_CONNECT", "", "PG_CONNECT_FILE", write(t, validDatabase+"\n"))
+	if err != nil || c.Database.ConnConfig.Password != "hunter2" {
+		t.Errorf("the address wasn't read from the file: %v", err)
+	}
+	for name, pairs := range map[string][]string{
+		"both set": {"PG_CONNECT_FILE", write(t, validDatabase)},
+		"empty":    {"APPRISE_URL_FILE", write(t, "\n")},
+		"missing":  {"APPRISE_URL_FILE", "/nonexistent"},
+	} {
+		if _, err = loadWith(pairs...); err == nil || len(strings.Split(err.Error(), "\n")) != 1 {
+			t.Errorf("%s: want one problem, got: %v", name, err)
+		}
+	}
+}
+
+func TestSecretsAreNeverRepeated(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"PG_CONNECT", "postgres://u:hunter2@host:port/db"},
+		{"PG_CONNECT", "host=x password=hunter2 port=y"},
+		{"PG_CONNECT", "postgres://u:hunter2%zz@host/db"},
+		{"APPRISE_URL", "hunter2"},
+	} {
+		if _, err := loadWith(pair[0], pair[1]); err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%s: got %v", pair[0], err)
+		}
+	}
+}
+
+func TestSignInIsRefusedUntilItExists(t *testing.T) {
+	_, err := loadWith("OIDC_ENABLED", "true")
+	if err == nil {
+		t.Fatal("OIDC_ENABLED=true was accepted, but nothing enforces it")
+	}
+	for _, want := range []string{"no sign-in", "OIDC_ISSUER_URL", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_ADMIN_GROUP", "APP_URL"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%q isn't in: %v", want, err)
+		}
+	}
+}
