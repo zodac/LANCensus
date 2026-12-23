@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -44,9 +45,15 @@ type Config struct {
 	SessionLength time.Duration // of a sign-in, however it was made
 	AppURL        string
 
-	Title       string
-	LogoFile    string
-	FaviconFile string
+	Title   string
+	Logo    *Image // nil: the built-in one
+	Favicon *Image // nil: the logo
+}
+
+// Image is a picture of the owner's, read at startup.
+type Image struct {
+	Type    string // such as image/png
+	Content []byte
 }
 
 // Scan is an extra subnet to scan on an interface.
@@ -85,6 +92,7 @@ type OIDC struct {
 const (
 	largestSubnetBits = 16 // a /16 is 65,536 addresses, about a minute of requests
 	shortestPassword  = 12
+	largestImage      = 1 << 20
 	shortestSession   = 5 * time.Minute
 	longestSession    = 365 * 24 * time.Hour // browsers keep a cookie for 400 days at most
 	maxInterfaceName  = 15                   // IFNAMSIZ, without its closing zero
@@ -93,6 +101,11 @@ const (
 
 // Four digits, so that no length overflows
 var lengthOfTime = regexp.MustCompile(`^([0-9]{1,4})([mhd])$`)
+
+var imageTypes = map[string]string{
+	".gif": "image/gif", ".ico": "image/x-icon", ".jpeg": "image/jpeg", ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml",
+	".webp": "image/webp",
+}
 
 var iconName = regexp.MustCompile(`^[a-z0-9-]+$`)
 
@@ -129,8 +142,8 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		SessionLength:           r.length("SESSION_LENGTH", "7d"),
 		AppURL:                  strings.TrimRight(r.address("APP_URL", r.text("APP_URL", "")), "/"),
 		Title:                   r.text("APP_TITLE", "LANCensus"),
-		LogoFile:                r.file("APP_LOGO"),
-		FaviconFile:             r.file("APP_FAVICON"),
+		Logo:                    r.image("APP_LOGO"),
+		Favicon:                 r.image("APP_FAVICON"),
 	}
 	if c.OIDC.Enabled && r.text("APP_URL", "") == "" {
 		r.problem("APP_URL", "is required when OIDC_ENABLED is true")
@@ -251,18 +264,31 @@ func (r *reader) address(name, value string) string {
 	return value
 }
 
-func (r *reader) file(name string) string {
+func (r *reader) image(name string) *Image {
 	path := r.text(name, "")
 	if path == "" {
-		return ""
+		return nil
 	}
+	kind := imageTypes[strings.ToLower(filepath.Ext(path))]
 	info, err := os.Stat(path)
-	if err != nil {
+	switch {
+	case err != nil:
 		r.problem(name, "must name a mounted file: %v", err)
-	} else if !info.Mode().IsRegular() {
+	case !info.Mode().IsRegular():
 		r.problem(name, "must name a file, and %s isn't one", path)
+	case kind == "":
+		r.problem(name, "must name a .svg, .png, .webp, .jpg, .gif or .ico file, not %s", path)
+	case info.Size() > largestImage:
+		r.problem(name, "names a file larger than 1 MB: %s", path)
+	default:
+		content, err := os.ReadFile(path) // #nosec G304 G703 -- the path is the administrator's own setting
+		if err != nil {
+			r.problem(name, "can't be read: %v", err)
+			return nil
+		}
+		return &Image{Type: kind, Content: content}
 	}
-	return path
+	return nil
 }
 
 func (r *reader) database() *pgxpool.Config {

@@ -40,7 +40,7 @@ docker run -d --name "${name}-wifi" --network "${name}" --ip "${subnet}.20" --tm
     -e POSTGRES_PASSWORD=gate "${postgres_image}" >/dev/null
 docker run -d --init --name "${name}-cable" --network "${name}" --ip "${subnet}.21" "${postgres_image}" sleep 600 >/dev/null
 docker run -d --name "${name}" --network "${name}" --ip "${subnet}.10" --read-only --cap-drop ALL --cap-add NET_RAW \
-    -e IFACES=eth0 -e TIMEOUT=5 -e "PG_CONNECT=postgres://postgres:gate@${subnet}.20:5432/postgres" "${image}" >/dev/null
+    -e IFACES=eth0 -e TIMEOUT=5 -e "APP_TITLE=Tom & Jerry" -e "PG_CONNECT=postgres://postgres:gate@${subnet}.20:5432/postgres" "${image}" >/dev/null
 
 # The tests' own packages, installed before the network without internet
 mkdir -p "${CACHE_DIR}/npm"

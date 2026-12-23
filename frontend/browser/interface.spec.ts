@@ -258,6 +258,14 @@ test("a phone never scrolls sideways, and has a menu", async ({ page, request })
         await expect(page.locator("main .panel").first()).toBeVisible()
         expect(await sidewaysScroll(page), path).toBe(0)
     }
+    // Nor do the buttons squeeze a device's name
+    await page.goto(`/devices/${String(added.id)}`)
+    for (const width of [320, 390, 480]) {
+        await page.setViewportSize({ width, height: 640 })
+        expect((await page.locator(".device-header .grow").boundingBox())?.width, String(width)).toBeGreaterThan(140)
+    }
+    await page.setViewportSize({ width: 320, height: 640 })
+
     const link = page.getByRole("link", { name: "Categories and owners" })
     await expect(link).toBeHidden()
     await page.getByRole("button", { name: "Menu" }).click()
@@ -275,7 +283,7 @@ test("a stranger sees only the sign-in page", async ({ page }) => {
     page.on("request", request => asked.push(new URL(request.url()).pathname))
     await pretendToBe(page, null)
     await page.goto("/devices/1?sign-in=denied")
-    await expect(page.getByRole("alert")).toHaveText("Your account isn't in a group that may use LANCensus.")
+    await expect(page.getByRole("alert")).toHaveText("Your account isn't in a group that may use Tom & Jerry.")
     await expect(page.getByRole("link", { name: "Log in with Authelia" })).toHaveAttribute("href", "/auth/login?to=%2Fdevices%2F1")
     await expect(page.getByRole("navigation")).toHaveCount(0)
     expect(asked.filter(path => path.startsWith("/api/"))).toEqual(["/api/me"])
@@ -363,6 +371,13 @@ test("an expired session blocks everything until the next login", async ({ page,
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
     await expect(expired).toHaveCount(0)
     await expect(page.getByLabel("Notes")).toHaveValue("Typed for a long time")
+})
+
+test("the app has the title from its settings, and a logo", async ({ page }) => {
+    await page.goto("/")
+    await expect(page.locator(".brand")).toHaveText("Tom & Jerry")
+    await expect(page).toHaveTitle(/^Tom & Jerry/)
+    await expect.poll(() => page.locator(".brand img").evaluate((logo: HTMLImageElement) => logo.naturalWidth)).toBeGreaterThan(0)
 })
 
 test("the theme follows the browser", async ({ page }) => {

@@ -32,7 +32,8 @@ var open = map[string]bool{
 	"GET /devices/{id}":   true,
 	"GET /labels":         true,
 	"GET /about":          true,
-	"GET /logo.svg":       true,
+	"GET /logo":           true,
+	"GET /favicon":        true,
 	"GET /assets/{name}":  true,
 }
 

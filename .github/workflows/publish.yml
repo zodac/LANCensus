@@ -8,6 +8,7 @@ name: Gate and Release
 #   3. the commit is tagged, VERSION is bumped to the next patch and RELEASE_NOTES.md is emptied
 #   4. a GitHub release is created, starting with RELEASE_NOTES.md if it has anything in it. Before 1.0.0 it is a
 #      pre-release
+#   5. the README's screenshots are taken again (readme-assets.yml)
 #
 # A minor or major release is a hand edit of VERSION, in the push that should carry it.
 #
@@ -176,4 +177,15 @@ jobs:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: zodac/lancensus
+          enable-url-completion: true # Docker Hub doesn't know the README's links into the repository
           short-description: 'A small self-hosted device inventory for a home network'
+
+  # Called from here, as the release event of a release made with GITHUB_TOKEN starts no workflow
+  readme-assets:
+    name: README screenshots
+    needs: [ plan, release ]
+    permissions:
+      contents: write # for its upload job alone
+    uses: ./.github/workflows/readme-assets.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}

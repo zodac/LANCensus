@@ -9,6 +9,6 @@ export default defineConfig({
         modulePreload: { polyfill: false },
     },
     // For `npm run dev`, with the app itself running on its usual port
-    server: { proxy: { "/api": "http://127.0.0.1:8282" } },
+    server: { proxy: Object.fromEntries(["/api", "/logo", "/favicon"].map(path => [path, "http://127.0.0.1:8282"])) },
     test: { include: ["src/**/*.test.ts"], environment: "node" },
 })

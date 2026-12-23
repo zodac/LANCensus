@@ -114,6 +114,7 @@ func TestInvalid(t *testing.T) {
 		{"APP_URL", "ftp://example.com", "must be a full address"},
 		{"APP_LOGO", "/nonexistent.svg", "must name a mounted file"},
 		{"APP_LOGO", directory, "must name a file"},
+		{"APP_FAVICON", "config.go", "must name a .svg"},
 		{"OIDC_ENABLED", "yes", "must be true or false"},
 	} {
 		t.Run(test.name+"="+test.value, func(t *testing.T) {
@@ -122,6 +123,23 @@ func TestInvalid(t *testing.T) {
 				t.Errorf("got %v, want an error about %s with %q", err, test.name, test.want)
 			}
 		})
+	}
+}
+
+func TestImages(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "Logo.PNG")
+	if err := os.WriteFile(path, []byte("picture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadWith("APP_LOGO", path)
+	if err != nil || c.Logo == nil || c.Logo.Type != "image/png" || string(c.Logo.Content) != "picture" || c.Favicon != nil {
+		t.Errorf("got %+v, error %v", c.Logo, err)
+	}
+	if err = os.WriteFile(path, make([]byte, largestImage+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = loadWith("APP_LOGO", path); err == nil || !strings.Contains(err.Error(), "larger than 1 MB") {
+		t.Errorf("got %v", err)
 	}
 }
 

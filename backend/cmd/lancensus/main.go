@@ -94,7 +94,10 @@ func run(ctx context.Context) error {
 		Retention: time.Duration(settings.PresenceRetentionDays) * 24 * time.Hour,
 		AppURL:    settings.AppURL, Vendor: makers.Name, Lookup: monitor.LookupName,
 	}
-	api := &web.API{Version: version, Store: devices, Ports: portscan.New(), Vendor: makers.Name, Wake: arp.Wake}
+	api := &web.API{
+		Version: version, Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon},
+		Store: devices, Ports: portscan.New(), Vendor: makers.Name, Wake: arp.Wake,
+	}
 	if settings.AppriseURL != "" {
 		apprise := notify.New(settings.AppriseURL, settings.AppriseTag)
 		options.Notifier, api.Notify = apprise, apprise.Send

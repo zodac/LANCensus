@@ -1,36 +1,105 @@
 # LANCensus
 
-A small self-hosted device inventory for a home network. In development, and not ready to use: see [the specification](docs/SPEC.md).
+A small self-hosted device inventory for a home network. It scans your network, remembers every device it finds, and shows what is online.
 
-Inspired by [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg. LANCensus is a new program and contains none of its code.
+<!-- The images come from the `readme-assets` release, which .github/workflows/readme-assets.yml refreshes after every release -->
+<!-- markdownlint-disable MD013 MD033 -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="https://github.com/zodac/LANCensus/releases/download/readme-assets/devices-light.png">
+    <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/devices-dark.png" alt="The list of devices, with their owner, IP address, vendor and status" width="800">
+  </picture>
+</p>
+<!-- markdownlint-enable MD013 MD033 -->
 
-## Development
+- **Finds everything** on your subnets by ARP, also devices that ignore a ping, and tells you about new ones through
+  [Apprise](https://github.com/caronc/apprise-api)
+- **Names, categories, owners and notes** for each device, with search and filters
+- **One laptop is one device:** merge its Wi-Fi and Ethernet, and split them again
+- **Uptime** over 24 hours and 7, 30 and 90 days, that doesn't count a stopped scanner against a device
+- **Alerts** when a device that you choose goes offline or returns
+- **Wake-on-LAN and a port scan** from a device's page
+- **Sign-in** with a password or your own OpenID Connect provider, with viewers and administrators
+- **Small and private:** one container of about 20 MB beside PostgreSQL. It needs no internet access and works on a phone
 
-Docker and Git are all you need. From the repository root:
+<details>
+<summary>More screenshots</summary>
+
+<!-- markdownlint-disable MD013 MD033 -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="https://github.com/zodac/LANCensus/releases/download/readme-assets/device-light.png">
+    <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/device-dark.png" alt="A device's page, with its uptime, addresses and notes" width="800">
+  </picture>
+</p>
+<p align="center">
+  <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/devices-phone.png" alt="The list of devices on a phone" width="260">
+  <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/device-phone.png" alt="A device's page on a phone" width="260">
+</p>
+<!-- markdownlint-enable MD013 MD033 -->
+
+</details>
+
+## Quick start
+
+> **LANCensus is a pre-release.** There is no image on Docker Hub before 1.0.0, so build it first:
+> `docker build -t zodac/lancensus https://github.com/zodac/LANCensus.git#main`
+
+You need a Linux machine on the network, with Docker. Docker Desktop on Windows or macOS can't scan, as its containers aren't on your network.
 
 ```sh
-git submodule update --init
-.github/scripts/lint_and_tests.sh        # everything
-.github/scripts/lint_and_tests.sh go     # one step: the names are at the top of the script
-```
-
-To try the app on a Linux machine, build the image and start it with PostgreSQL. Anybody who can reach port 8282 can use it until
-[sign-in](#sign-in) is set up, so first change `HOST` in `docker-compose.yml` to `127.0.0.1`:
-
-```sh
+mkdir lancensus && cd lancensus
+curl -O https://raw.githubusercontent.com/zodac/LANCensus/main/docker-compose.yml
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
-docker build -t zodac/lancensus .
 docker compose up -d
 ```
 
-Then open <http://127.0.0.1:8282>.
+Then open port 8282 of that machine, such as <http://192.168.1.5:8282>. The first scan takes a few seconds.
 
-To work on the interface with that running, and see each change at once (Node.js 26):
+**Anybody who can reach that port can change everything** until you set up [sign-in](#sign-in). Behind a reverse proxy on the same machine, set `HOST`
+to `127.0.0.1`.
 
-```sh
-cd frontend
-npm ci
-npm run dev
+To update, build the image again and run `docker compose up -d`. From 1.0.0, `docker compose pull` replaces the build.
+
+## Settings
+
+All settings are environment variables in `docker-compose.yml`. LANCensus checks them when it starts, and its log lists everything that is wrong. Each
+one marked † can come from a file instead, such as a Docker secret: add `_FILE` to its name, and give the path.
+
+| Variable                                                      | Purpose                                                                                          | Default                     |
+|---------------------------------------------------------------|--------------------------------------------------------------------------------------------------|-----------------------------|
+| `PG_CONNECT` †                                                | Address of PostgreSQL                                                                            | Required                    |
+| `HOST`, `PORT`                                                | Where to listen. `HOST` is an IP address                                                         | `0.0.0.0`, `8282`           |
+| `TZ`                                                          | Time zone, such as `Europe/London`                                                               | `UTC`                       |
+| `LOG_LEVEL`                                                   | `debug`, `info`, `warn` or `error`                                                               | `info`                      |
+| `IFACES`                                                      | Network interfaces to scan, separated by spaces                                                  | The default route's         |
+| `SCANS`                                                       | More subnets to scan, separated by commas, such as `eth0:192.168.5.0/24`. The largest is a `/16` | None                        |
+| `TIMEOUT`                                                     | Seconds between scans                                                                            | `120`                       |
+| `OFFLINE_AFTER_MISSED_SCANS`                                  | How many scans in a row a device may miss before it is offline                                   | `3`                         |
+| `PRESENCE_RETENTION_DAYS`                                     | How long to keep uptime data                                                                     | `365`                       |
+| `CATEGORIES`                                                  | See [Categories](#categories)                                                                    | A short list                |
+| `OWNERS`                                                      | People to choose from as owners, separated by commas. More can be added in the app               | None                        |
+| `APPRISE_URL` †                                               | Where to send notifications, such as `http://127.0.0.1:8000/notify/lancensus`                    | None: off                   |
+| `APPRISE_TAG`                                                 | Which of Apprise's services to use                                                               | Those without a tag         |
+| `APP_URL`                                                     | How your browser reaches LANCensus, such as `https://lancensus.example.com`                      | Required for OpenID Connect |
+| `APP_TITLE`                                                   | A name of your own for the app                                                                   | `LANCensus`                 |
+| `APP_LOGO`, `APP_FAVICON`                                     | See [Your own logo](#your-own-logo)                                                              | Built in                    |
+| `SESSION_LENGTH`                                              | How long a login lasts, from `5m` to `365d`                                                      | `7d`                        |
+| `PASSWORD_AUTH_ENABLED`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` † | See [With a password](#with-a-password)                                                          | Off                         |
+| `OIDC_ENABLED` and the other `OIDC_` settings                 | See [With OpenID Connect](#with-openid-connect). `OIDC_CLIENT_SECRET` †                          | Off                         |
+
+LANCensus is on the host's network, so it reaches other containers at `127.0.0.1` and a port that they publish, and never by their name.
+
+### Your own logo
+
+`APP_LOGO` and `APP_FAVICON` name an image that you mount into the container: SVG, PNG, WebP, JPEG, GIF or ICO, up to 1 MB. Without a favicon the logo
+is used for both. The container runs as user 10001, which must be able to read the file.
+
+```yaml
+    volumes:
+      - ./logo.svg:/logo.svg:ro
+    environment:
+      APP_LOGO: /logo.svg
 ```
 
 ## Sign-in
@@ -63,10 +132,10 @@ OIDC_CLIENT_SECRET='a-long-secret'
 Members of `OIDC_ADMIN_GROUP` may do everything, and those of `OIDC_USER_GROUP` may only look. Somebody in neither can't get in. A change of groups
 counts from the next login. If this is the only way to log in, LANCensus goes straight to the provider.
 
-| If the provider | Set |
-| --------------- | --- |
-| refuses a scope it doesn't know, often `groups` | `OIDC_SCOPES`, such as `email,profile` |
-| sends the groups under another name | `OIDC_GROUPS_CLAIM`, such as `roles`, or `realm_access.roles` for Keycloak's realm roles |
+| If the provider                                 | Set                                                                                      |
+|-------------------------------------------------|------------------------------------------------------------------------------------------|
+| refuses a scope it doesn't know, often `groups` | `OIDC_SCOPES`, such as `email,profile`                                                   |
+| sends the groups under another name             | `OIDC_GROUPS_CLAIM`, such as `roles`, or `realm_access.roles` for Keycloak's realm roles |
 
 For Authelia, this is the client in its `configuration.yml`. Its secret is the hash that
 `authelia crypto hash generate pbkdf2 --variant sha512 --password a-long-secret` prints:
@@ -118,10 +187,44 @@ docker compose start lancensus
 `camera`, `car`, `desktop`, `device`, `game`, `home`, `laptop`, `light`, `network`, `phone`, `plug`, `printer`, `router`, `server`, `speaker`,
 `storage`, `tablet`, `tv` and `watch`.
 
+## Development
+
+Docker and Git are all you need. From the repository root:
+
+```sh
+git submodule update --init
+.github/scripts/lint_and_tests.sh        # everything
+.github/scripts/lint_and_tests.sh go     # one step: the names are at the top of the script
+```
+
+To try your changes, build the image under the name that `docker-compose.yml` uses, and start it as in the [quick start](#quick-start):
+
+```sh
+docker build -t zodac/lancensus .
+```
+
+To work on the interface with that running, and see each change at once (Node.js 26):
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+[docs/SPEC.md](docs/SPEC.md) describes how everything works and why.
+
+The screenshots above aren't in this repository, but in its `readme-assets` release. To see what a change makes of them:
+
+```sh
+.github/scripts/generate_screenshots.sh zodac/lancensus readme-assets
+```
+
 ## Releases
 
-A push to `main` that changes the app is released as a GitHub pre-release. Docker images start at 1.0.0.
+A push to `main` that changes the app is released as a GitHub pre-release. From 1.0.0 it is a full release, and `zodac/lancensus` on Docker Hub.
 
-## Licence
+## Credits and licence
+
+Inspired by [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg.
 
 [BSD Zero Clause](LICENSE). The software compiled into the program is listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

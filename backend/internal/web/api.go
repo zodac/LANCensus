@@ -36,6 +36,7 @@ type Scans interface {
 // API answers the requests under /api.
 type API struct {
 	Version string
+	Brand   Brand
 	Store   *store.Store
 	Scans   Scans
 	Ports   *portscan.Scanner

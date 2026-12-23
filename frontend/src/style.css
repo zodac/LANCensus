@@ -328,6 +328,12 @@ input[type="number"] {
     font-weight: 700;
 }
 
+/* A logo of the owner's can have any shape */
+.brand img,
+.sign-in img {
+    object-fit: contain;
+}
+
 .network {
     padding: 12px 16px;
     border-block: 1px solid var(--border);
@@ -721,6 +727,11 @@ td.device {
 .device-header .device-icon {
     width: 48px;
     height: 48px;
+}
+
+/* On a phone the status and buttons go below the name, and don't squeeze it */
+.device-header .grow {
+    flex-basis: 150px;
 }
 
 .back {

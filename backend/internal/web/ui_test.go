@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/zodac/LANCensus/internal/config"
 )
 
 func TestInterface(t *testing.T) {
@@ -24,7 +26,8 @@ func TestInterface(t *testing.T) {
 		{"/devices/12", "the page", "text/html", "no-cache", 200},
 		{"/labels", "the page", "text/html", "no-cache", 200},
 		{"/about", "the page", "text/html", "no-cache", 200},
-		{"/logo.svg", "<svg/>", "image/svg+xml", "no-cache", 200},
+		{"/logo", "<svg/>", "image/svg+xml", "no-cache", 200},
+		{"/favicon", "<svg/>", "image/svg+xml", "no-cache", 200},
 		{"/assets/index-abc.js", "script", "text/javascript", "public, max-age=31536000, immutable", 200},
 		{"/assets/old.js", "not found", "application/json", "no-store", 404},
 		{"/assets/..%2Findex.html", "not found", "application/json", "no-store", 404},
@@ -43,6 +46,29 @@ func TestInterface(t *testing.T) {
 		}
 		if policy := header.Get("Content-Security-Policy"); !strings.Contains(policy, "default-src 'none'") || strings.Contains(policy, "unsafe") {
 			t.Errorf("%s: the content security policy is %q", test.path, policy)
+		}
+	}
+}
+
+func TestBrand(t *testing.T) {
+	files := fstest.MapFS{"index.html": {Data: []byte("<head>" + builtInTitle + "</head>")}, "logo.svg": {Data: []byte("<svg/>")}}
+	logo, icon := &config.Image{Type: "image/png", Content: []byte("logo")}, &config.Image{Type: "image/x-icon", Content: []byte("icon")}
+	for _, test := range []struct {
+		brand               Brand
+		path, content, kind string
+	}{
+		{Brand{}, "/", "<head><title>LANCensus</title></head>", "text/html; charset=utf-8"},
+		{Brand{Title: "Tom & </title><b>"}, "/about", "<head><title>Tom &amp; &lt;/title&gt;&lt;b&gt;</title></head>", "text/html; charset=utf-8"},
+		{Brand{Logo: logo}, "/logo", "logo", "image/png"},
+		{Brand{Logo: logo}, "/favicon", "logo", "image/png"},
+		{Brand{Logo: logo, Favicon: icon}, "/favicon", "icon", "image/x-icon"},
+		{Brand{Favicon: icon}, "/logo", "<svg/>", "image/svg+xml"},
+	} {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, test.path, http.NoBody)
+		Handler(fakeDatabase{}, &API{Brand: test.brand}, files).ServeHTTP(recorder, request)
+		if recorder.Body.String() != test.content || recorder.Header().Get("Content-Type") != test.kind {
+			t.Errorf("%s: got %q %q", test.path, recorder.Header().Get("Content-Type"), recorder.Body)
 		}
 	}
 }

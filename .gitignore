@@ -20,6 +20,7 @@
 /reference/
 
 # Build output
+/readme-assets/
 node_modules/
 dist/
 /backend/internal/web/ui/*

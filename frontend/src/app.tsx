@@ -11,7 +11,7 @@ import { deviceId, Link, navigate, path } from "./router"
 import { signedOut } from "./api"
 import { SignIn } from "./pages/sign-in"
 import {
-    actionProblem, anyFilters, begin, changeView, mayEdit, me, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signOut, state,
+    actionProblem, anyFilters, appTitle, begin, changeView, mayEdit, me, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signOut, state,
 } from "./state"
 
 function counts(): Counts {
@@ -25,7 +25,7 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
                 props.onLeave()
             }
         }}>
-            <div class="brand"><img src="/logo.svg" alt="" width="32" height="32" />LANCensus</div>
+            <div class="brand"><img src="/logo" alt="" width="32" height="32" />{appTitle}</div>
             <div class="network">
                 <div class="split"><span>Network</span><span>{counts().online}/{counts().total}</span></div>
                 <progress max={Math.max(counts().total, 1)} value={counts().online} aria-label="Devices online" />
@@ -129,10 +129,10 @@ function pageTitle(): string {
     const id = deviceId(path())
     const device = state.devices.find(one => one.id === id)
     if (device) {
-        return `${displayName(device)} · LANCensus`
+        return `${displayName(device)} · ${appTitle}`
     }
     const fresh = counts().new > 0 ? ` (${count(counts().new, "new device")})` : ""
-    return `LANCensus${fresh}`
+    return `${appTitle}${fresh}`
 }
 
 // Nobody sees the app before it is known that they may.

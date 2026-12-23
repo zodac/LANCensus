@@ -2,12 +2,12 @@ import { createSignal, onMount, Show, type JSX } from "solid-js"
 import { change } from "../api"
 import { messageOf } from "../format"
 import { Field, Problem } from "../parts"
-import { begin, me } from "../state"
+import { appTitle, begin, me } from "../state"
 
 // What the server puts in the address when signing in fails (backend/internal/auth/auth.go)
 const problems: Record<string, string> = {
     failed: "Logging in didn't work. The app's log says why.",
-    denied: "Your account isn't in a group that may use LANCensus.",
+    denied: `Your account isn't in a group that may use ${appTitle}.`,
     unreachable: "The login service can't be reached. Try again in a moment.",
     expired: "That took too long, or began in another browser. Try again.",
 }
@@ -71,8 +71,8 @@ export function SignIn(): JSX.Element {
     return (
         <main class="sign-in">
             <section class="panel">
-                <img src="/logo.svg" alt="" width="64" height="64" />
-                <h1>LANCensus</h1>
+                <img src="/logo" alt="" width="64" height="64" />
+                <h1>{appTitle}</h1>
                 <Problem text={problems[result ?? ""] ?? ""} />
                 <Show when={result === "out"}><p>You are logged out.</p></Show>
                 <Show when={!straightOn} fallback={<p class="quiet">Taking you to {providerName()}…</p>}>

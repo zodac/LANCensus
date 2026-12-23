@@ -5,6 +5,9 @@ import { get, post, setSignedOut, SignedOutError, type AppStatus, type Category,
 import type { Filters, Sort } from "./devices"
 import { messageOf } from "./format"
 
+// APP_TITLE: the server puts it into the page
+export const appTitle = document.title
+
 const REFRESH_EVERY = 60_000
 const RETRY_EVERY = 5000
 const SCAN_POLL_EVERY = 1000

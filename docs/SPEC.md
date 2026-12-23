@@ -305,7 +305,7 @@ file, and setting both is an error. Unquoted numbers and booleans in a Compose f
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` † | That administrator. The password has at least 12 characters | Required with it |
 | `SESSION_LENGTH` | How long a login lasts, from `5m` to `365d`: a number with `m`, `h` or `d` | `7d` |
 | `APP_URL` | Public address, for the OIDC callback and links in notifications | Required with OIDC |
-| `APP_TITLE`, `APP_LOGO`, `APP_FAVICON` | Branding. **Proposed:** images are mounted files, not remote addresses | Built in |
+| `APP_TITLE`, `APP_LOGO`, `APP_FAVICON` | Branding. The images are mounted files of at most 1 MB, read at startup, and not remote addresses. Without a favicon the logo is used for both | Built in |
 
 The OIDC names match diurnal's. The app is on the host's network, so it reaches other containers through `127.0.0.1` and a published port, never by
 container name. Document `HOST=127.0.0.1` for use behind a reverse proxy.
@@ -348,6 +348,9 @@ Adapt the workflows and scripts in `reference/.github`, which follow the owner's
   updates dependencies and the vendor list.
 - Needed on GitHub: variables `DOCKERHUB_USERNAME` and `GH_INTEGRATION_APP_CLIENT_ID`, secrets `DOCKERHUB_TOKEN` and `APP_PRIVATE_KEY`, and the GitHub
   App installed on the repository.
+- **The README's screenshots aren't in git** (Decided). As in the owner's other projects they are files of a release, `readme-assets`, that isn't a
+  software release. After each release a workflow takes them again, of the real app with invented devices, and replaces them in place. GitHub's
+  "Immutable releases" setting must stay off for that.
 - Commit messages are `[Category] message`. Work on `main`, without feature branches.
 
 ## Licence
@@ -369,6 +372,6 @@ Finishing a step raises the minor version.
 | 5. Backup | Backup and restore of devices, categories and owners. It replaces an import from WatchYourLAN, which isn't needed | A fresh system that restores a backup gives the same backup again |
 | 6. Sign-in | OIDC with any provider that sends groups, roles, a password, a README example of the client | The route test passes, against a fake issuer |
 | 7. Uptime | Percentages, timeline, retention, offline notifications | A 30-day figure survives a restart and a scanner outage |
-| 8. Finish | Branding settings, README, screenshots | 1.0.0 |
+| 8. Finish | Branding settings, README, screenshots, then the owner's review and tuning | The owner calls it 1.0.0. Until then it stays a pre-release |
 
 Without sign-in enabled, firewall the port or keep the app behind the reverse proxy's own sign-in.

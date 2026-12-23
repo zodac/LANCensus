@@ -42,7 +42,7 @@ func newHandler(database Pinger, api *API, ui fs.FS) (http.Handler, *routes) {
 		w.WriteHeader(http.StatusOK)
 	})
 	api.register(mux)
-	registerUI(mux, ui)
+	registerUI(mux, ui, api.Brand)
 	api.registerSignIn(mux)
 	protection := http.NewCrossOriginProtection()
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

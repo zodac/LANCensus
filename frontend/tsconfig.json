@@ -14,5 +14,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "browser", "*.config.ts"]
+  "include": ["src", "browser", "screenshots", "*.config.ts"]
 }
