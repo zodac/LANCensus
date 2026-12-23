@@ -12,7 +12,7 @@
 #                 compose    docker-compose.yml is valid
 #                 go         gofmt, go vet, go test -race with a real PostgreSQL, golangci-lint
 #                 vuln       govulncheck: known vulnerabilities in the Go code the app really calls
-#                 notices    the third-party licence notices match the dependencies
+#                 notices    every dependency has a licence file, for the notices made at release
 #                 image      hadolint, then build the image, scan it with grype, check its size and start it
 #
 #               The steps are independent, so they all run at the same time. Each one's output is shown when it ends.

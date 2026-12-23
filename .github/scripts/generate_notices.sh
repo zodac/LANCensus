@@ -4,12 +4,13 @@
 #
 # Description:  Writes THIRD_PARTY_NOTICES.txt: the licence texts of everything compiled into the program (Go itself and
 #               the Go modules). Their licences ask for these to go with every copy, so the Docker image includes the file.
-#               It is committed, and must be regenerated whenever a dependency changes.
+#               publish.yml runs this for each release and commits the result, so nobody needs to run it by hand. Between
+#               releases the committed file can therefore be behind the dependencies.
 #
 #               Fails if a dependency has no licence file, as that needs a person to look at it.
 #
 # Usage:        .github/scripts/generate_notices.sh            write the file
-#               .github/scripts/generate_notices.sh --check    fail if the committed file is out of date
+#               .github/scripts/generate_notices.sh --check    write nothing: only check that every licence is found
 #                                                              (from the repository root)
 #
 # Requirements: docker
@@ -65,11 +66,7 @@ mkdir -p "${CACHE_DIR}"
 } > "${notices}"
 
 if [[ "${1:-}" == "--check" ]]; then
-    if ! cmp -s "${notices}" "${NOTICES_FILE}"; then
-        echo "❌ ${NOTICES_FILE} is out of date: run .github/scripts/generate_notices.sh and commit the result" >&2
-        exit 1
-    fi
-    echo "✅ ${NOTICES_FILE} is up to date"
+    echo "✅ Every dependency has a licence file"
     exit 0
 fi
 

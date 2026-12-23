@@ -1,10 +1,8 @@
 name: Lint and Tests
 
 on:
-  push:
-    branches: [ main ]
   pull_request:
-  workflow_call: # the Publish workflow's gate
+  workflow_call: # by publish.yml, on every push to main
   workflow_dispatch:
 
 permissions:

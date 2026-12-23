@@ -14,7 +14,7 @@ git submodule update --init
 .github/scripts/lint_and_tests.sh go     # one step: the names are at the top of the script
 ```
 
-After changing a Go dependency, run `.github/scripts/generate_notices.sh` and commit the result.
+A push to `main` that changes the app is released as a GitHub pre-release. Docker images start at 1.0.0.
 
 ## Licence
 

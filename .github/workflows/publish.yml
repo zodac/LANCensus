@@ -1,20 +1,27 @@
-name: Build and Publish Docker Image
+name: Gate and Release
 
-# A release: the gate runs, zodac/lancensus is pushed to Docker Hub under the version in VERSION, the commit is tagged,
-# a GitHub release is created (starting with RELEASE_NOTES.md, if it has anything in it), VERSION is bumped to the next
-# patch and RELEASE_NOTES.md is emptied. A minor or major release is a hand edit of VERSION beforehand.
+# Every push to main runs the gate. If the push changes something that reaches the image, or VERSION was edited by hand,
+# it is also a release (.github/scripts/plan_release.sh decides):
 #
-# MANUAL ONLY until 0.1.0 is ready (docs/SPEC.md). Adding a push trigger makes every push to main a release.
+#   1. THIRD_PARTY_NOTICES.txt is regenerated, and committed if it changed
+#   2. the image is built for every platform. From 1.0.0 it is pushed to Docker Hub; before that it is only a check
+#   3. the commit is tagged, VERSION is bumped to the next patch and RELEASE_NOTES.md is emptied
+#   4. a GitHub release is created, starting with RELEASE_NOTES.md if it has anything in it. Before 1.0.0 it is a
+#      pre-release
 #
-# The version-bump commit cannot start another release: it is pushed with GITHUB_TOKEN, and GitHub starts no workflow
+# A minor or major release is a hand edit of VERSION, in the push that should carry it.
+#
+# The commits made here cannot start another release: they are pushed with GITHUB_TOKEN, and GitHub starts no workflow
 # for a push made with that token. A PAT or App token there would loop.
 #
-# Needs, as in the other projects: the DOCKERHUB_USERNAME variable and the DOCKERHUB_TOKEN secret. A dry run needs neither.
+# From 1.0.0 it needs, as in the other projects: the DOCKERHUB_USERNAME variable and the DOCKERHUB_TOKEN secret.
 on:
+  push:
+    branches: [ main ]
   workflow_dispatch:
     inputs:
       dry-run:
-        description: 'Run the gate and build every platform, but publish nothing'
+        description: 'Run the gate and build every platform, but release nothing'
         type: boolean
         default: true
 
@@ -29,6 +36,29 @@ jobs:
   gate:
     name: Gate
     uses: ./.github/workflows/lint_and_tests.yml
+
+  plan:
+    name: Plan the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      stable: ${{ steps.plan.outputs.stable }}
+      version: ${{ steps.plan.outputs.version }}
+      prev_tag: ${{ steps.plan.outputs.prev_tag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # the last release's tag, and what changed since
+          persist-credentials: false
+
+      # Started by hand, it always goes ahead
+      - name: Plan the release
+        id: plan
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+        run: .github/scripts/plan_release.sh ${FORCE:+"${FORCE}"}
 
   dry-run:
     name: Build every platform
@@ -52,14 +82,17 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: false
 
-  publish:
-    name: Publish release
-    needs: gate
-    if: ${{ !inputs.dry-run }}
+  release:
+    name: Release ${{ needs.plan.outputs.version }}
+    needs: [ gate, plan ]
+    if: ${{ needs.plan.outputs.release == 'true' && !inputs.dry-run }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write # push the version bump and the tag, create the release
+      contents: write # push the commits and the tag, create the release
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      PREV_TAG: ${{ needs.plan.outputs.prev_tag }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
@@ -71,19 +104,15 @@ jobs:
           git config user.name "publisher"
           git config user.email "github-actions@github.com"
 
-      # Fails here, before anything is published, if the version was already released
-      - name: Read version
-        id: version
+      # Before the build, as the image carries the file, and before the tag, so that the tag has it too
+      - name: Update the third-party notices
+        id: source
         run: |
-          version="$(cat VERSION)"
-          if git rev-parse --verify --quiet "refs/tags/${version}"; then
-            echo "::error::${version} is already released: bump VERSION"
-            exit 1
-          fi
-          prev_tag="$(git describe --tags --abbrev=0 --match='[0-9]*' 2>/dev/null || true)"
+          .github/scripts/generate_notices.sh
+          git add THIRD_PARTY_NOTICES.txt
+          git diff --cached --quiet || git commit -m "[CI] Update the third-party notices"
           {
-            echo "version=${version}"
-            echo "prev_tag=${prev_tag}"
+            echo "revision=$(git rev-parse HEAD)"
             echo "build_date=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
           } >> "${GITHUB_OUTPUT}"
 
@@ -91,56 +120,57 @@ jobs:
         uses: docker/setup-buildx-action@v4.4.1
 
       - name: Log in to Docker Hub
+        if: ${{ needs.plan.outputs.stable == 'true' }}
         uses: docker/login-action@v4.8.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # Both platforms are cross-compiled, so this needs no emulation
-      - name: Build and push Docker image
+      - name: Build Docker image, and push it from 1.0.0
         uses: docker/build-push-action@v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
+          push: ${{ needs.plan.outputs.stable == 'true' }}
           build-args: |
-            BUILD_DATE=${{ steps.version.outputs.build_date }}
-            GIT_REVISION=${{ github.sha }}
-            VERSION=${{ steps.version.outputs.version }}
+            BUILD_DATE=${{ steps.source.outputs.build_date }}
+            GIT_REVISION=${{ steps.source.outputs.revision }}
+            VERSION=${{ needs.plan.outputs.version }}
           tags: |
-            zodac/lancensus:${{ steps.version.outputs.version }}
+            zodac/lancensus:${{ needs.plan.outputs.version }}
             zodac/lancensus:latest
 
       - name: Generate categorised changelog
-        run: .github/scripts/generate_changelog.sh "${{ steps.version.outputs.prev_tag }}"
+        run: .github/scripts/generate_changelog.sh "${PREV_TAG}"
 
       - name: Build release body
         id: release_body
         env:
           CHANGELOG_CONTENT: ${{ env.changelog_content }}
-        run: >-
-          .github/scripts/generate_github_release_content.sh
-          "${{ steps.version.outputs.version }}" "${{ steps.version.outputs.prev_tag }}"
+        run: .github/scripts/generate_github_release_content.sh "${VERSION}" "${PREV_TAG}"
 
       - name: Tag the release, and bump the version for the next one
         run: |
-          git tag "${{ steps.version.outputs.version }}"
-          .github/scripts/bump_version.sh "${{ steps.version.outputs.version }}"
+          git tag "${VERSION}"
+          .github/scripts/bump_version.sh "${VERSION}"
 
-      # The checkout left its token in place for this
-      - name: Push the version bump and the tag
-        run: git push --atomic origin HEAD:main "refs/tags/${{ steps.version.outputs.version }}"
+      # The checkout left its token in place for this. All or nothing: if main moved during the run, nothing is pushed,
+      # and the run for the newer push releases this version instead
+      - name: Push the commits and the tag
+        run: git push --atomic origin HEAD:main "refs/tags/${VERSION}"
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
           BODY: ${{ steps.release_body.outputs.body }}
-        run: gh release create "${VERSION}" --verify-tag --latest --title "v${VERSION}" --notes "${BODY}"
+          KIND: ${{ needs.plan.outputs.stable == 'true' && '--latest' || '--prerelease' }}
+        run: gh release create "${VERSION}" --verify-tag "${KIND}" --title "v${VERSION}" --notes "${BODY}"
 
       # Last: it needs a wider token scope (read/write/delete) than the push above, so it is the step most likely
       # to fail, and by now the release is complete
       - name: Update the Docker Hub overview
+        if: ${{ needs.plan.outputs.stable == 'true' }}
         uses: peter-evans/dockerhub-description@v5.0.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}

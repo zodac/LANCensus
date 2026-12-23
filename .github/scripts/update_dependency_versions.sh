@@ -8,7 +8,6 @@
 #                 - PostgreSQL, in lint_and_tests.sh and docker-compose.yml
 #                 - The linters' and scanners' versions in .github/scripts
 #                 - Go modules, direct and indirect
-#                 - The third-party licence notices, regenerated to match
 #                 - Git submodules, to their highest X.Y.Z tag
 #                 - The sandbox's Debian packages, with the ai-sandbox submodule's own updater
 #                 - GitHub Actions, to their latest release
@@ -28,7 +27,7 @@
 # Requirements: bash, curl, docker, git, jq, GNU grep/sed/sort
 #
 # Exit codes:   0 - success, including lookups that failed and were skipped with a warning
-#               1 - versions that must match have drifted apart, or a dependency has no licence file
+#               1 - versions that must match have drifted apart
 # ------------------------------------------------------------------------------
 
 # Best-effort by design: each updater is called as `update_x || warn`, so one failed lookup never stops the rest.
@@ -253,8 +252,6 @@ ai-sandbox/sandbox.sh update-versions --project-only --packages-only || warn "Th
 echo "🔍 GitHub Actions"
 update_github_actions || warn "The GitHub Actions were not updated"
 
-echo "🔍 Regenerating the third-party notices"
-"${SCRIPTS_DIR}/generate_notices.sh"
 verify_pins_match
 
 if [[ "${#NEW_MAJORS[@]}" -gt 0 ]]; then

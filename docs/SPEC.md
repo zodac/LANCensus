@@ -302,11 +302,13 @@ Each was found in the old app, and each needs a test here.
 Adapt the workflows and scripts in `reference/.github`, which follow the owner's other projects.
 
 - `VERSION` holds the bare next version. `RELEASE_NOTES.md` is optional text for the top of the next GitHub release, and is emptied after it.
-- **Publishing:** the gate runs, `zodac/lancensus:<version>` and `latest` go to Docker Hub for `amd64` and `arm64`, the commit is tagged, a GitHub
-  release is created, and `VERSION` moves to the next patch.
-- **`publish.yml` must have only its manual trigger until 0.1.0 is ready**, because a push to `main` is a release once the push trigger is there.
-- **On GitHub:** the gate runs on every push from step 2. The publish workflow has a dry run, its default, which builds both platforms and publishes
-  nothing. The frontend's gate steps come with it in step 4, and the vendor list's update in step 3.
+- **Releases:** a push to `main` that changes the app is a release. The gate runs, `THIRD_PARTY_NOTICES.txt` is regenerated, the image is built for
+  `amd64` and `arm64`, the commit is tagged, a GitHub release is created, and `VERSION` moves to the next patch. A minor or major release is a hand
+  edit of `VERSION`.
+- **Before 1.0.0** the GitHub release is a pre-release, and no image is published. From 1.0.0, `zodac/lancensus:<version>` and `latest` go to Docker
+  Hub.
+- The publish workflow can also be started by hand. It is then a dry run unless told otherwise, and releases nothing.
+- The frontend's gate steps come with it in step 4, and the vendor list's update in step 3.
 - **The gate**, `.github/scripts/lint_and_tests.sh`, runs the same locally and on GitHub: workflows, shell, Go tests with the race detector and
   `golangci-lint`, `govulncheck`, frontend types, lint and tests, licence notices, import script, Dockerfile lint, image scan, size limits, Markdown.
 - Independent gate steps run at the same time. Tests that need PostgreSQL start a throwaway container.
@@ -325,7 +327,8 @@ About page credit it. The image carries the licence texts of everything compiled
 
 ## Build order
 
-In order, each finished and tested before the next. Versions stay at 0.x until every step is done.
+In order, each finished and tested before the next. Versions stay at 0.x, as pre-releases, until every step is done.
+Finishing a step raises the minor version.
 
 | Step | Contents | Done when |
 | ---- | -------- | --------- |
@@ -333,9 +336,9 @@ In order, each finished and tested before the next. Versions stay at 0.x until e
 | 2. Foundation | Repository layout, gate, settings, database and migrations, `/healthz`, Dockerfile | The empty app starts in a `scratch` image as non-root, and the gate passes with the size limits |
 | 3. Core | Scanner, devices, presence and coverage, API, Apprise, network tools | Everything under Behaviour works through the API, except uptime percentages and branding |
 | 4. Interface | Device list, device page, categories, owners, merge and split, About | It matches the Interface section, and works offline, on a phone, in light and dark. A laptop's Wi-Fi and Ethernet show as one device |
-| 5. Import | The WatchYourLAN import script and its guide | A copy of the owner's real database comes across with every name and known switch. **0.1.0 can be released, with a warning that it has no sign-in** |
-| 6. Sign-in | OIDC with Authelia, roles, a README example of the client | The route test passes, against a fake issuer. 0.2.0 |
-| 7. Uptime | Percentages, timeline, retention, offline notifications | A 30-day figure survives a restart and a scanner outage. 0.3.0 |
+| 5. Import | The WatchYourLAN import script and its guide | A copy of the owner's real database comes across with every name and known switch. |
+| 6. Sign-in | OIDC with Authelia, roles, a README example of the client | The route test passes, against a fake issuer |
+| 7. Uptime | Percentages, timeline, retention, offline notifications | A 30-day figure survives a restart and a scanner outage |
 | 8. Finish | Branding settings, README, screenshots, backup guide | 1.0.0 |
 
 Until step 6 ships, firewall the port and keep the app behind Authelia's forward-auth at the reverse proxy.

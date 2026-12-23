@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes the GitHub release's body to the step's `body` output: RELEASE_NOTES.md if it has anything in it, the Docker
-# image, then the changelog (CHANGELOG_CONTENT, from generate_changelog.sh).
+# image (from 1.0.0), then the changelog (CHANGELOG_CONTENT, from generate_changelog.sh).
 #
 # Usage: .github/scripts/generate_github_release_content.sh <version> [previous tag]
 set -euo pipefail
@@ -17,8 +17,12 @@ PREV_TAG="${2:-}"
         echo "---"
         echo
     fi
-    echo "Docker image pushed to Docker Hub:"
-    echo "[docker pull zodac/lancensus:${VERSION}](https://hub.docker.com/r/zodac/lancensus/tags)"
+    if [[ "${VERSION}" == 0.* ]]; then
+        echo "A development version, with no Docker image: those start at 1.0.0."
+    else
+        echo "Docker image pushed to Docker Hub:"
+        echo "[docker pull zodac/lancensus:${VERSION}](https://hub.docker.com/r/zodac/lancensus/tags)"
+    fi
     echo
     echo "## Changes${PREV_TAG:+ since ${PREV_TAG}}:"
     echo

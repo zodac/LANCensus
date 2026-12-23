@@ -1,13 +1,13 @@
 name: Monthly Dependency Update
 
 # Moves every pinned version (.github/scripts/update_dependency_versions.sh), runs the whole gate on the result, and
-# only then pushes it to main. A failure leaves main untouched.
+# only then pushes it to main - which releases it, through publish.yml. A failure leaves main untouched.
 #
 # Two jobs, so the versions just moved to never run beside a token that can write: `update` runs them with read-only
 # access and hands its change over as a patch, and `commit`, which holds the write token, runs none of them.
 #
 # Needs, as in the other projects: the GH_INTEGRATION_APP_CLIENT_ID variable and the APP_PRIVATE_KEY secret. The
-# App's token may push workflow changes, and its push starts the other workflows; GITHUB_TOKEN can do neither.
+# App's token may push workflow changes, and its push starts publish.yml; GITHUB_TOKEN can do neither.
 on:
   schedule:
     # 03:00 UTC on the 2nd of every month: the day after ai-sandbox releases its own update
