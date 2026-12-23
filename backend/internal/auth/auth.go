@@ -1,0 +1,264 @@
+// Package auth signs people in with an OpenID Connect provider. It uses only what the standard has, so any provider will do.
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"golang.org/x/oauth2"
+
+	"github.com/zodac/LANCensus/internal/config"
+)
+
+// Role is what somebody may do.
+type Role string
+
+// The roles. An admin may do everything, and a viewer only look.
+const (
+	Viewer Role = "viewer"
+	Admin  Role = "admin"
+)
+
+// Session is somebody who is signed in. The issuer and subject identify them, and the name is only to show.
+type Session struct {
+	Issuer    string
+	Subject   string
+	Name      string
+	Role      Role
+	ExpiresAt time.Time
+}
+
+// Sessions stores the sessions. An ID is the hash of a cookie.
+type Sessions interface {
+	SaveSession(ctx context.Context, id []byte, session Session, now time.Time) error
+	Session(ctx context.Context, id []byte, issuer string, now time.Time) (*Session, error)
+	DeleteSession(ctx context.Context, id []byte) error
+}
+
+const (
+	sessionLength = 7 * 24 * time.Hour
+	attemptLength = 10 * time.Minute // to sign in at the provider
+	longestReturn = 500
+
+	callbackPath = "/auth/callback"
+)
+
+// Why signing in failed, for the sign-in page (frontend/src/pages/sign-in.tsx). The log has the details.
+const (
+	failed      = "failed"
+	denied      = "denied" // signed in, but in neither group
+	unreachable = "unreachable"
+	expired     = "expired" // took too long, or came from another browser
+)
+
+// Auth signs people in and out, and knows who they are.
+type Auth struct {
+	provider  *provider
+	sessions  Sessions
+	appURL    string
+	name      string
+	logoutURL string
+	secure    bool // the app is reached over https
+}
+
+// New returns an Auth for the settings, which must have sign-in enabled.
+func New(settings config.OIDC, appURL string, sessions Sessions) *Auth {
+	return &Auth{
+		provider:  newProvider(settings, appURL+callbackPath),
+		sessions:  sessions,
+		appURL:    appURL,
+		name:      settings.ProviderName,
+		logoutURL: settings.LogoutURL,
+		secure:    strings.HasPrefix(strings.ToLower(appURL), "https://"),
+	}
+}
+
+// ProviderName is the provider's name for people, or empty.
+func (a *Auth) ProviderName() string { return a.name }
+
+// Check logs whether the provider can be reached. The app starts either way, as the provider may only be starting too.
+func (a *Auth) Check() {
+	if _, err := a.provider.discover(); err != nil {
+		slog.Error("Nobody can sign in, as the OIDC provider can't be used. It is tried again at each sign-in", "error", err)
+		return
+	}
+	slog.Info("The OIDC provider is ready", "issuer", a.provider.settings.IssuerURL)
+}
+
+// Session returns who sent a request, or nil if they aren't signed in.
+func (a *Auth) Session(r *http.Request) (*Session, error) {
+	cookie, err := r.Cookie(a.cookieName("session"))
+	if err != nil {
+		return nil, nil //nolint:nilerr,nilnil // no cookie: not signed in
+	}
+	return a.sessions.Session(r.Context(), hash(cookie.Value), a.provider.settings.IssuerURL, time.Now())
+}
+
+// attempt is a sign-in that has begun. The browser keeps it, which also proves that the same browser finishes it.
+type attempt struct {
+	State    string `json:"state"`
+	Nonce    string `json:"nonce"`
+	Verifier string `json:"verifier"`
+	Return   string `json:"return"`
+}
+
+// Begin sends the browser to the provider. The page to return to is in the parameter "to".
+func (a *Auth) Begin(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	query := r.URL.Query()
+	to := localPath(query.Get("to"))
+	// The provider returns to APP_URL, where a cookie set at another address, such as the machine's IP, would be missing. Only
+	// once, as a reverse proxy may hide the address that the browser used
+	if app, err := url.Parse(a.appURL); err == nil && !strings.EqualFold(app.Host, r.Host) && !query.Has("moved") {
+		http.Redirect(w, r, a.appURL+"/auth/login?moved=1&to="+url.QueryEscape(to), http.StatusSeeOther)
+		return
+	}
+	begun := attempt{State: rand.Text(), Nonce: rand.Text(), Verifier: oauth2.GenerateVerifier(), Return: to}
+	address, err := a.provider.signInURL(begun)
+	if err != nil {
+		slog.Error("The OIDC provider can't be used", "error", err)
+		a.giveUp(w, r, unreachable)
+		return
+	}
+	content, err := json.Marshal(begun)
+	if err != nil {
+		slog.Error("A sign-in couldn't begin", "error", err)
+		a.giveUp(w, r, failed)
+		return
+	}
+	a.setCookie(w, "attempt", base64.RawURLEncoding.EncodeToString(content), attemptLength)
+	http.Redirect(w, r, address, http.StatusSeeOther)
+}
+
+// Finish handles the browser's return from the provider.
+func (a *Auth) Finish(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	begun, ok := a.readAttempt(r)
+	a.setCookie(w, "attempt", "", -1)
+	query := r.URL.Query()
+	if !ok || subtle.ConstantTimeCompare([]byte(begun.State), []byte(query.Get("state"))) != 1 {
+		slog.Warn("A sign-in took too long, or was begun in another browser")
+		a.giveUp(w, r, expired)
+		return
+	}
+	if code := query.Get("error"); code != "" {
+		slog.Warn("The OIDC provider refused a sign-in", "error", code, "description", query.Get("error_description"))
+		a.giveUp(w, r, failed)
+		return
+	}
+	session, err := a.provider.finish(r.Context(), query.Get("code"), begun)
+	if errors.Is(err, errDenied) {
+		slog.Warn("Somebody signed in who is in neither group", "name", session.Name, "subject", session.Subject)
+		a.giveUp(w, r, denied)
+		return
+	}
+	if err == nil {
+		err = a.start(w, r, session)
+	}
+	if err != nil {
+		slog.Error("A sign-in failed", "error", err)
+		a.giveUp(w, r, failed)
+		return
+	}
+	slog.Info("Signed in", "name", session.Name, "subject", session.Subject, "role", session.Role)
+	http.Redirect(w, r, begun.Return, http.StatusSeeOther)
+}
+
+func (a *Auth) start(w http.ResponseWriter, r *http.Request, session Session) error {
+	if err := a.forget(r); err != nil {
+		return err
+	}
+	now, value := time.Now(), rand.Text()
+	session.ExpiresAt = now.Add(sessionLength)
+	if err := a.sessions.SaveSession(r.Context(), hash(value), session, now); err != nil {
+		return err
+	}
+	a.setCookie(w, "session", value, sessionLength)
+	return nil
+}
+
+func (a *Auth) forget(r *http.Request) error {
+	cookie, err := r.Cookie(a.cookieName("session"))
+	if err != nil {
+		return nil //nolint:nilerr // there is no session to end
+	}
+	return a.sessions.DeleteSession(r.Context(), hash(cookie.Value))
+}
+
+// SignOut ends the session, and returns where the browser should go.
+func (a *Auth) SignOut(w http.ResponseWriter, r *http.Request) (string, error) {
+	if err := a.forget(r); err != nil {
+		return "", err
+	}
+	a.setCookie(w, "session", "", -1)
+	if a.logoutURL != "" {
+		return a.logoutURL, nil
+	}
+	return "/", nil
+}
+
+func (*Auth) giveUp(w http.ResponseWriter, r *http.Request, why string) {
+	http.Redirect(w, r, "/?sign-in="+why, http.StatusSeeOther)
+}
+
+func (a *Auth) readAttempt(r *http.Request) (attempt, bool) {
+	var begun attempt
+	cookie, err := r.Cookie(a.cookieName("attempt"))
+	if err != nil {
+		return begun, false
+	}
+	content, err := base64.RawURLEncoding.DecodeString(cookie.Value)
+	if err != nil || json.Unmarshal(content, &begun) != nil || begun.State == "" {
+		return begun, false
+	}
+	begun.Return = localPath(begun.Return)
+	return begun, true
+}
+
+// cookieName uses the prefix that makes browsers refuse such a cookie from another subdomain, or over http.
+func (a *Auth) cookieName(name string) string {
+	if a.secure {
+		return "__Host-lancensus-" + name
+	}
+	return "lancensus-" + name
+}
+
+// setCookie stores a cookie, or deletes it if its length is negative.
+func (a *Auth) setCookie(w http.ResponseWriter, name, value string, length time.Duration) {
+	seconds := int(length.Seconds())
+	if length < 0 {
+		seconds = -1
+	}
+	// #nosec G124 -- Secure can't be set where the app is used over http
+	http.SetCookie(w, &http.Cookie{
+		Name: a.cookieName(name), Value: value, Path: "/", MaxAge: seconds,
+		HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func hash(value string) []byte {
+	sum := sha256.Sum256([]byte(value))
+	return sum[:]
+}
+
+// localPath lets a link return only to a page of this app, and never to another site.
+func localPath(to string) string {
+	parsed, err := url.Parse(to)
+	if err != nil || len(to) > longestReturn || parsed.IsAbs() || parsed.Host != "" || !strings.HasPrefix(to, "/") ||
+		strings.HasPrefix(to, "//") || strings.ContainsAny(to, "\\\r\n\t") {
+		return "/"
+	}
+	return to
+}
+
+var errDenied = errors.New("in neither group")

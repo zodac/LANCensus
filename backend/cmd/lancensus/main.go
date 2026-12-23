@@ -14,6 +14,7 @@ import (
 	_ "time/tzdata" // the image has no time zone files
 
 	"github.com/zodac/LANCensus/internal/arp"
+	"github.com/zodac/LANCensus/internal/auth"
 	"github.com/zodac/LANCensus/internal/config"
 	"github.com/zodac/LANCensus/internal/database"
 	"github.com/zodac/LANCensus/internal/monitor"
@@ -96,6 +97,13 @@ func run(ctx context.Context) error {
 	if settings.AppriseURL != "" {
 		apprise := notify.New(settings.AppriseURL, settings.AppriseTag)
 		options.Notifier, api.Notify = apprise, apprise.Send
+	}
+	if settings.OIDC.Enabled {
+		api.Auth = auth.New(settings.OIDC, settings.AppURL, devices)
+		if !strings.HasPrefix(settings.AppURL, "https://") {
+			slog.Warn("APP_URL isn't https, so others on the network could read the sign-in cookie")
+		}
+		go api.Auth.Check()
 	}
 	scans := monitor.New(devices, arp.Scanner{}, options)
 	api.Scans = scans

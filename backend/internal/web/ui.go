@@ -23,7 +23,7 @@ const contentPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; 
 	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // registerUI serves the interface's files, and its one page at each address that it has a view for (frontend/src/app.tsx).
-func registerUI(mux *http.ServeMux, files fs.FS) {
+func registerUI(mux *routes, files fs.FS) {
 	page := func(w http.ResponseWriter, r *http.Request) { serveFile(w, r, files, "index.html") }
 	for _, pattern := range []string{"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /about"} {
 		mux.HandleFunc(pattern, page)

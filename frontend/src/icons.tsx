@@ -30,6 +30,7 @@ const interfaceIcons = {
     menu: "M3 6h18M3 12h18M3 18h18",
     back: "M15 5l-7 7 7 7",
     search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21",
+    user: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-7 16-7 16 0",
     close: "M6 6l12 12M18 6L6 18",
 }
 

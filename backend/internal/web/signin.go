@@ -1,0 +1,94 @@
+package web
+
+import (
+	"net/http"
+
+	"github.com/zodac/LANCensus/internal/auth"
+)
+
+// routes remembers every pattern, so that a test can try each one.
+type routes struct {
+	*http.ServeMux
+
+	patterns []string
+}
+
+func (m *routes) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
+	m.patterns = append(m.patterns, pattern)
+	m.ServeMux.HandleFunc(pattern, handler)
+}
+
+// open are the only routes that need no session: the health check, signing in and out, and the interface's own files, which
+// hold nothing about the network. A route that is missing here is protected.
+var open = map[string]bool{
+	"GET /healthz":       true,
+	"GET /auth/login":    true,
+	"GET /auth/callback": true,
+	"POST /auth/logout":  true,
+	"GET /api/me":        true, // says only whether the visitor is signed in
+	"GET /{$}":           true,
+	"GET /devices/{id}":  true,
+	"GET /labels":        true,
+	"GET /about":         true,
+	"GET /logo.svg":      true,
+	"GET /assets/{name}": true,
+}
+
+// allowed tells whether a request may go on, and otherwise answers it. Viewers may only read.
+func allowed(w http.ResponseWriter, r *http.Request, a *auth.Auth, mux *routes) bool {
+	if _, pattern := mux.Handler(r); open[pattern] {
+		return true
+	}
+	session, err := a.Session(r)
+	switch {
+	case err != nil:
+		writeError(w, r, err)
+	case session == nil:
+		writeError(w, r, problem{http.StatusUnauthorized, "you aren't signed in, or your sign-in has ended"})
+	case session.Role != auth.Admin && r.Method != http.MethodGet && r.Method != http.MethodHead:
+		writeError(w, r, problem{http.StatusForbidden, "you may look, but not change anything"})
+	default:
+		return true
+	}
+	return false
+}
+
+type user struct {
+	Name string    `json:"name"`
+	Role auth.Role `json:"role"`
+}
+
+func (a *API) registerSignIn(mux *routes) {
+	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
+		answer := struct {
+			SignIn   bool   `json:"signIn"` // people have to sign in
+			Provider string `json:"provider"`
+			User     *user  `json:"user"` // null: not signed in
+		}{}
+		if a.Auth != nil {
+			answer.SignIn, answer.Provider = true, a.Auth.ProviderName()
+			session, err := a.Auth.Session(r)
+			if err != nil {
+				writeError(w, r, err)
+				return
+			}
+			if session != nil {
+				answer.User = &user{session.Name, session.Role}
+			}
+		}
+		writeJSON(w, http.StatusOK, answer)
+	})
+	if a.Auth == nil {
+		return
+	}
+	mux.HandleFunc("GET /auth/login", a.Auth.Begin)
+	mux.HandleFunc("GET /auth/callback", a.Auth.Finish)
+	mux.HandleFunc("POST /auth/logout", func(w http.ResponseWriter, r *http.Request) {
+		to, err := a.Auth.SignOut(w, r)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"to": to})
+	})
+}

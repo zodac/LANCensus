@@ -58,12 +58,24 @@ export interface Target {
     found: number
 }
 
+export interface Me {
+    signIn: boolean // people have to sign in
+    provider: string
+    user: { name: string, role: "viewer" | "admin" } | null
+}
+
 export interface AppStatus {
     version: string
     notifications: boolean
     scanning: boolean
     lastScan: string | null
     targets: Target[]
+}
+
+export class SignedOutError extends Error {
+    constructor() {
+        super("You are signed out")
+    }
 }
 
 type Method = "GET" | "POST" | "PATCH" | "DELETE"
@@ -82,6 +94,9 @@ async function send(method: Method, path: string, body?: object, signal?: AbortS
             throw error
         }
         throw new Error("LANCensus can't be reached", { cause: error })
+    }
+    if (response.status === 401) {
+        throw new SignedOutError()
     }
     if (!response.ok) {
         throw new Error(await problemIn(response))

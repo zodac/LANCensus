@@ -147,7 +147,8 @@ button:disabled {
     cursor: default;
 }
 
-button.main {
+button.main,
+.button.main {
     border-color: var(--button);
     background: var(--button);
     color: var(--button-text);
@@ -408,7 +409,62 @@ progress::-moz-progress-bar {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-left: auto;
+}
+
+.user {
+    position: relative;
+}
+
+.user summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 6px;
+    border-radius: 8px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.user summary::-webkit-details-marker {
+    display: none;
+}
+
+.user summary .wide {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.user .panel {
+    position: absolute;
+    z-index: 1;
+    top: 42px;
+    right: 0;
+    display: grid;
+    gap: 8px;
+    width: 240px;
+}
+
+.sign-in {
+    display: grid;
+    place-content: center;
+    max-width: none;
+    min-height: 100vh;
+}
+
+.sign-in .panel {
+    display: grid;
+    justify-items: center;
+    gap: 16px;
+    width: min(340px, calc(100vw - 24px));
+    padding: 32px;
+    text-align: center;
+}
+
+.starting {
+    padding: 24px;
 }
 
 .warnings .problem {

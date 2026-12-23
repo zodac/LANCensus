@@ -2,7 +2,7 @@ import { createSignal, For, Show, type JSX } from "solid-js"
 import { change } from "../api"
 import { count, exact, messageOf } from "../format"
 import { Ago, Problem } from "../parts"
-import { state } from "../state"
+import { mayEdit, state } from "../state"
 import { Backup } from "./backup"
 
 function Notifications(): JSX.Element {
@@ -60,7 +60,7 @@ export function About(): JSX.Element {
                     </For>
                 </ul>
             </section>
-            <Notifications />
+            <Show when={mayEdit()}><Notifications /></Show>
             <Backup />
         </>
     )

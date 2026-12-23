@@ -242,6 +242,52 @@ test("a phone never scrolls sideways, and has a menu", async ({ page, request })
     await expect(link).toBeHidden()
 })
 
+async function pretendToBe(page: Page, user: object | null): Promise<void> {
+    await page.route("**/api/me", route => route.fulfill({ json: { signIn: true, provider: "Authelia", user } }))
+}
+
+test("a stranger sees only the sign-in page", async ({ page }) => {
+    const asked: string[] = []
+    page.on("request", request => asked.push(new URL(request.url()).pathname))
+    await pretendToBe(page, null)
+    await page.goto("/devices/1?sign-in=denied")
+    await expect(page.getByRole("alert")).toHaveText("Your account isn't in a group that may use LANCensus.")
+    await expect(page.getByRole("link", { name: "Sign in with Authelia" })).toHaveAttribute("href", "/auth/login?to=%2Fdevices%2F1")
+    await expect(page.getByRole("navigation")).toHaveCount(0)
+    expect(asked.filter(path => path.startsWith("/api/"))).toEqual(["/api/me"])
+})
+
+test("a viewer finds nothing that changes anything", async ({ page, request }) => {
+    await pretendToBe(page, { name: "Zoë", role: "viewer" })
+    const [first] = await devices(request)
+    // Every button that is left. The user menu is a <summary>
+    const allowed = /^(All|Online|Offline|New|Device.*|Owner|IP address.*|Vendor|Status|Last seen|\d+ new|Menu)$/
+    for (const path of ["/", `/devices/${String(first?.id)}`, "/labels", "/about"]) {
+        await page.goto(path)
+        await expect(page.locator("main .panel").first()).toBeVisible()
+        for (const button of await page.getByRole("button").all()) {
+            expect(await button.innerText(), path).toMatch(allowed)
+        }
+        await expect(page.getByRole("checkbox")).toHaveCount(0)
+    }
+    await page.getByLabel("Signed in as Zoë").click()
+    await expect(page.getByText("Viewer: may look")).toBeVisible()
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible()
+})
+
+test("an edit survives the end of a sign-in", async ({ page, request }) => {
+    const [first] = await devices(request)
+    await pretendToBe(page, { name: "Zoë", role: "admin" })
+    await page.goto(`/devices/${String(first?.id)}`)
+    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByLabel("Notes").fill("Typed for a long time")
+    await page.route(/\/api\/(devices|status|categories|owners)/, route => route.fulfill({ status: 401, json: { error: "no" } }))
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByRole("alert")).toHaveText("You are signed out")
+    await expect(page.getByLabel("Notes")).toHaveValue("Typed for a long time")
+    problems.length = 0 // the browser itself reports the refusal
+})
+
 test("the theme follows the browser", async ({ page }) => {
     const background = async (scheme: "dark" | "light"): Promise<string> => {
         await page.emulateMedia({ colorScheme: scheme })

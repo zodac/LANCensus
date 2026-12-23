@@ -3,7 +3,7 @@ import { change, type Category, type Owner } from "../api"
 import { count } from "../format"
 import { DeviceIcon, deviceIconNames } from "../icons"
 import { CategoryIcon, CategoryPill, Field, FormDialog } from "../parts"
-import { refresh, state } from "../state"
+import { mayEdit, refresh, state } from "../state"
 
 // The names the server accepts, in its order (backend/internal/store/store.go)
 const colours = ["sky", "violet", "amber", "green", "pink", "teal", "orange", "indigo", "lime", "red"]
@@ -99,7 +99,7 @@ interface LabelPanelProps {
 function LabelPanel(props: LabelPanelProps): JSX.Element {
     return (
         <section class="panel">
-            <div class="split"><h2>{props.title}</h2><button type="button" onClick={() => { props.onAdd() }}>Add</button></div>
+            <div class="split"><h2>{props.title}</h2><Show when={mayEdit()}><button type="button" onClick={() => { props.onAdd() }}>Add</button></Show></div>
             <ul class="labels">
                 <For each={props.labels} fallback={<li class="quiet">{props.empty}</li>}>
                     {label => (
@@ -108,8 +108,10 @@ function LabelPanel(props: LabelPanelProps): JSX.Element {
                                 {category => <><CategoryIcon category={category()} /><span class="grow"><CategoryPill category={category()} /></span></>}
                             </Show>
                             <Show when={!label.fromEnvironment} fallback={<span class="quiet small">From the app's settings</span>}>
-                                <button type="button" aria-label={`Edit ${label.name}`} onClick={() => { props.onEdit(label) }}>Edit</button>
-                                <button type="button" class="danger" aria-label={`Delete ${label.name}`} onClick={() => { props.onDelete(label) }}>Delete</button>
+                                <Show when={mayEdit()}>
+                                    <button type="button" aria-label={`Edit ${label.name}`} onClick={() => { props.onEdit(label) }}>Edit</button>
+                                    <button type="button" class="danger" aria-label={`Delete ${label.name}`} onClick={() => { props.onDelete(label) }}>Delete</button>
+                                </Show>
                             </Show>
                         </li>
                     )}

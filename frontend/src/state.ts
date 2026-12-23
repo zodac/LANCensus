@@ -1,11 +1,12 @@
 // What the whole app shares: the last answers of the server, and keeping them fresh.
 import { batch, createSignal } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
-import { get, post, type AppStatus, type Category, type Device, type Owner } from "./api"
+import { get, post, SignedOutError, type AppStatus, type Category, type Device, type Me, type Owner } from "./api"
 import type { Filters, Sort } from "./devices"
 import { messageOf } from "./format"
 
 const REFRESH_EVERY = 60_000
+const RETRY_EVERY = 5000
 const SCAN_POLL_EVERY = 1000
 
 interface State {
@@ -25,6 +26,39 @@ export const [refreshProblem, setRefreshProblem] = createSignal("")
 // Why the last action without a dialog of its own failed, or "".
 export const [actionProblem, setActionProblem] = createSignal("")
 export const [scanning, setScanning] = createSignal(false)
+
+// Who is using the app. Undefined until the server has answered.
+export const [me, setMe] = createSignal<Me>()
+// The sign-in ended while the app was open. The page stays, so that an edit in progress can still be copied.
+export const [signedOut, setSignedOut] = createSignal(false)
+
+// The server refuses the changes of a viewer: this only hides what they can't use.
+export function mayEdit(): boolean {
+    return me()?.signIn === false || me()?.user?.role === "admin"
+}
+
+// Finds out who is using the app, and starts showing it if they may.
+export async function begin(): Promise<void> {
+    try {
+        const found = await get<Me>("/api/me")
+        setRefreshProblem("")
+        setMe(found)
+        if (!found.signIn || found.user) {
+            keepFresh()
+        }
+    } catch (error) {
+        setRefreshProblem(messageOf(error))
+        setTimeout(() => void begin(), RETRY_EVERY)
+    }
+}
+
+export async function signOut(): Promise<void> {
+    try {
+        location.assign((await post<{ to: string }>("/auth/logout", {})).to)
+    } catch (error) {
+        setActionProblem(messageOf(error))
+    }
+}
 
 let started = 0
 let applied = 0
@@ -51,15 +85,18 @@ export async function refresh(): Promise<void> {
             setState("status", reconcile(status))
             setState({ loaded: true, now: new Date() })
             setRefreshProblem("")
+            setSignedOut(false)
         })
     } catch (error) {
-        if (turn >= applied) {
+        if (error instanceof SignedOutError) {
+            setSignedOut(true)
+        } else if (turn >= applied) {
             setRefreshProblem(messageOf(error))
         }
     }
 }
 
-export function keepFresh(): void {
+function keepFresh(): void {
     void refresh()
     setInterval(() => void refresh(), REFRESH_EVERY)
     // A phone stops the timer while the page is hidden

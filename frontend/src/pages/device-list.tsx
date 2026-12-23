@@ -3,9 +3,9 @@ import { change, post, type Device } from "../api"
 import { categoryOf, countDevices, displayName, mainMac, narrow, ownerOf, search, sortDevices, targetsOf, type Column, type Tab } from "../devices"
 import { count, exact } from "../format"
 import { Icon } from "../icons"
-import { AddressLink, Ago, CategoryIcon, CategoryPill, Choice, Field, FormDialog, labelOptions, StatusPill } from "../parts"
+import { AddressLink, Ago, CategoryIcon, CategoryPill, Choice, Field, FormDialog, labelOptions, NewBadge, StatusPill } from "../parts"
 import { Link, navigate } from "../router"
-import { act, changeView, filters, query, refresh, setQuery, sort, state } from "../state"
+import { act, changeView, filters, mayEdit, query, refresh, setQuery, sort, state } from "../state"
 import { DeleteDialog, describe } from "./delete-dialog"
 
 const columns: Array<{ column: Column, label: string, class?: string }> = [
@@ -72,7 +72,7 @@ function Controls(props: { onAdd(): void }): JSX.Element {
                 label="Scan target" value={filters().target} onChange={target => { changeView({ filters: { target } }) }}
                 options={[{ value: "", label: "All networks" }, ...targets().map(target => ({ value: target, label: target }))]}
             />
-            <button type="button" onClick={() => { props.onAdd() }}>Add device</button>
+            <Show when={mayEdit()}><button type="button" onClick={() => { props.onAdd() }}>Add device</button></Show>
         </div>
     )
 }
@@ -109,7 +109,9 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
     return (
         <tr onClick={open} classList={{ ticked: props.ticked }}>
             <td class="tick">
-                <label><input type="checkbox" checked={props.ticked} aria-label={`Select ${displayName(props.device)}`} onChange={event => { props.onTick(event.currentTarget.checked) }} /></label>
+                <Show when={mayEdit()}>
+                    <label><input type="checkbox" checked={props.ticked} aria-label={`Select ${displayName(props.device)}`} onChange={event => { props.onTick(event.currentTarget.checked) }} /></label>
+                </Show>
             </td>
             <td class="device">
                 <CategoryIcon category={category()} />
@@ -117,7 +119,7 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
                     <div class="name-line">
                         <Link to={address()} class={props.device.name.trim() === "" ? "name quiet" : "name"}>{displayName(props.device)}</Link>
                         <Show when={!props.device.known}>
-                            <button type="button" class="pill new" title="Mark as known" aria-label={`New: mark ${displayName(props.device)} as known`} onClick={markKnown}>New</button>
+                            <NewBadge label={`New: mark ${displayName(props.device)} as known`} onClick={markKnown} />
                         </Show>
                     </div>
                     <div class="name-line">
@@ -245,12 +247,14 @@ export function DeviceList(): JSX.Element {
                     <thead>
                         <tr>
                             <th class="tick">
-                                <label>
-                                    <input
-                                        ref={tickAll} type="checkbox" aria-label="Select all" checked={allTicked()}
-                                        onChange={event => setTicked(new Set(event.currentTarget.checked ? shown().map(device => device.id) : []))}
-                                    />
-                                </label>
+                                <Show when={mayEdit()}>
+                                    <label>
+                                        <input
+                                            ref={tickAll} type="checkbox" aria-label="Select all" checked={allTicked()}
+                                            onChange={event => setTicked(new Set(event.currentTarget.checked ? shown().map(device => device.id) : []))}
+                                        />
+                                    </label>
+                                </Show>
                             </th>
                             <For each={columns}>{column => <SortHeader {...column} />}</For>
                         </tr>

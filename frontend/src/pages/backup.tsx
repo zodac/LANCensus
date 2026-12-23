@@ -2,7 +2,7 @@ import { createSignal, Show, type JSX } from "solid-js"
 import { post } from "../api"
 import { count } from "../format"
 import { FormDialog, Problem } from "../parts"
-import { refresh } from "../state"
+import { mayEdit, refresh } from "../state"
 
 interface BackupFile {
     format: string
@@ -73,7 +73,7 @@ export function Backup(): JSX.Element {
             <p>Your devices with their names, notes, last IP addresses and other details, and the categories and owners. Not when each device was online.</p>
             <div class="tool">
                 <a class="button" href="/api/backup" download="">Download a backup</a>
-                <button type="button" onClick={() => picker?.click()}>Restore a backup…</button>
+                <Show when={mayEdit()}><button type="button" onClick={() => picker?.click()}>Restore a backup…</button></Show>
                 <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="Backup file" onChange={event => void choose(event.currentTarget.files?.[0])} />
                 <span class="quiet" role="status">{message()}</span>
                 <Problem text={problem()} />

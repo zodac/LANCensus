@@ -1,7 +1,7 @@
 # LANCensus specification
 
 A small self-hosted device inventory for a home network. It scans the network, lets you name, categorise and assign owners to devices, joins the
-several MAC addresses of one device, shows uptime, and signs you in through Authelia.
+several MAC addresses of one device, shows uptime, and signs you in through your own OpenID Connect provider, such as Authelia.
 
 This is a new application. It replaces a fork of [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg, whose behaviour it keeps where
 listed below. During development the fork's code is in `reference/`, which git ignores. **Write everything from scratch:** WatchYourLAN is an
@@ -240,17 +240,23 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 | `GET /api/status`, `POST /api/scan` | Version, targets and last scan; scan now |
 | `GET /api/backup`, `POST /api/restore` | Download a backup; restore the one in the body, and count the devices added and updated |
 | `POST /api/notifications/test` | Send a test |
-| `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout`, `GET /api/me` | Sign-in; who is signed in, and their role |
+| `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout`, `GET /api/me` | Sign-in; whether sign-in is on, who is signed in, and their role |
 
 ## Security
 
-1. Everything needs a session except `/healthz`, the login routes and the static files the sign-in page uses. A test walks every route and proves it.
+1. Everything needs a session except `/healthz`, the login routes, `/api/me` (which says only whether the visitor is signed in) and the interface's own
+   files. A route that nobody listed as open is protected. A test walks every route and proves it.
 2. OIDC uses the authorisation code flow with PKCE, `state` and `nonce`. A user is identified by issuer and subject, never by email.
+   Nothing is specific to one provider, and a real Authelia was tried. There is one provider at a time (Decided), and a second would need only its
+   own settings, as sessions already name their issuer.
 3. Access comes from groups: `OIDC_USER_GROUP` may view, `OIDC_ADMIN_GROUP` may also change things and use the network tools. Neither group means no
-   access.
-4. **It fails closed.** With OIDC enabled and the provider unreachable, nobody signs in. A missing OIDC setting stops startup.
+   access. Groups are the only way in (Decided), so a provider without them, such as Google, can't be used. They are read from the ID token or the
+   user info, in the claim `OIDC_GROUPS_CLAIM`.
+4. **It fails closed.** With OIDC enabled and the provider unreachable, nobody new signs in, and it is tried again at each sign-in. A missing OIDC
+   setting stops startup.
 5. With `OIDC_ENABLED=false` everybody who can reach the port is an administrator. Say so in a warning at each startup.
 6. The session cookie is random, `HttpOnly`, `SameSite=Lax`, and `Secure` when `APP_URL` is `https`. Only its hash is stored.
+   A session lasts 7 days, and a changed group counts from the next sign-in.
 7. State-changing requests are refused from other origins (`http.CrossOriginProtection`).
 8. Send a content security policy that allows only the app's own files. Names, DNS names and vendors are untrusted text.
 9. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
@@ -262,8 +268,6 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 Startup checks all of them and stops with one clear message that lists everything wrong. Secrets, marked †, also accept a `_FILE` variant naming a
 file,
 and setting both is an error. Unquoted numbers and booleans in a Compose file must work.
-
-Until step 6, `OIDC_ENABLED=true` stops startup, so that nobody believes the app is protected when it isn't.
 
 | Variable | Purpose | Default |
 | -------- | ------- | ------- |
@@ -280,8 +284,9 @@ Until step 6, `OIDC_ENABLED=true` stops startup, so that nobody believes the app
 | `APPRISE_URL` † | Full notify address, such as `http://127.0.0.1:8000/notify/lancensus` | None (off) |
 | `APPRISE_TAG` | Which of Apprise's services to use | None (untagged ones) |
 | `OIDC_ENABLED` | Require sign-in | `false` |
-| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` † | The Authelia client | Required with OIDC |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` † | The provider's exact issuer, and the client registered there | Required with OIDC |
 | `OIDC_USER_GROUP`, `OIDC_ADMIN_GROUP` | Who may view, and who may edit | Admin group required with OIDC |
+| `OIDC_GROUPS_CLAIM` | The claim that holds the groups. Dots reach inside another claim, as in Keycloak's `realm_access.roles` | `groups` |
 | `OIDC_SCOPES` | Scopes to request. `openid` is always added | `email,groups,profile` |
 | `OIDC_PROVIDER_NAME`, `OIDC_LOGOUT_URL` | Sign-in button text; where signing out goes | None |
 | `APP_URL` | Public address, for the OIDC callback and links in notifications | Required with OIDC |
@@ -347,8 +352,8 @@ Finishing a step raises the minor version.
 | 3. Core | Scanner, devices, presence and coverage, API, Apprise, network tools | Everything under Behaviour works through the API, except uptime percentages and branding |
 | 4. Interface | Device list, device page, categories, owners, merge and split, About | It matches the Interface section, and works offline, on a phone, in light and dark. A laptop's Wi-Fi and Ethernet show as one device |
 | 5. Backup | Backup and restore of devices, categories and owners. It replaces an import from WatchYourLAN, which isn't needed | A fresh system that restores a backup gives the same backup again |
-| 6. Sign-in | OIDC with Authelia, roles, a README example of the client | The route test passes, against a fake issuer |
+| 6. Sign-in | OIDC with any provider that sends groups, roles, a README example of the client | The route test passes, against a fake issuer |
 | 7. Uptime | Percentages, timeline, retention, offline notifications | A 30-day figure survives a restart and a scanner outage |
 | 8. Finish | Branding settings, README, screenshots | 1.0.0 |
 
-Until step 6 ships, firewall the port and keep the app behind Authelia's forward-auth at the reverse proxy.
+Without sign-in enabled, firewall the port or keep the app behind the reverse proxy's own sign-in.

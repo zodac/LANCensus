@@ -68,6 +68,7 @@ type OIDC struct {
 	UserGroup    string
 	AdminGroup   string
 	Scopes       []string
+	GroupsClaim  string
 	ProviderName string
 	LogoutURL    string
 }
@@ -335,6 +336,7 @@ func (r *reader) oidc() OIDC {
 		UserGroup:    r.text("OIDC_USER_GROUP", ""),
 		AdminGroup:   r.text("OIDC_ADMIN_GROUP", ""),
 		Scopes:       r.list("OIDC_SCOPES", "email,groups,profile"),
+		GroupsClaim:  r.text("OIDC_GROUPS_CLAIM", "groups"),
 		ProviderName: r.text("OIDC_PROVIDER_NAME", ""),
 		LogoutURL:    r.address("OIDC_LOGOUT_URL", r.text("OIDC_LOGOUT_URL", "")),
 	}
@@ -344,8 +346,6 @@ func (r *reader) oidc() OIDC {
 	if !o.Enabled {
 		return o
 	}
-	// Until sign-in exists (step 6 of docs/SPEC.md), accepting this would leave the app open while it looks protected
-	r.problem("OIDC_ENABLED", "can't be true yet, as this version has no sign-in")
 	for _, name := range []string{"OIDC_ISSUER_URL", "OIDC_CLIENT_ID", "OIDC_ADMIN_GROUP"} {
 		if r.text(name, "") == "" {
 			r.problem(name, "is required when OIDC_ENABLED is true")

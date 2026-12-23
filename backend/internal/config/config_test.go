@@ -161,14 +161,23 @@ func TestSecretsAreNeverRepeated(t *testing.T) {
 	}
 }
 
-func TestSignInIsRefusedUntilItExists(t *testing.T) {
+func TestSignInNeedsItsSettings(t *testing.T) {
 	_, err := loadWith("OIDC_ENABLED", "true")
 	if err == nil {
-		t.Fatal("OIDC_ENABLED=true was accepted, but nothing enforces it")
+		t.Fatal("OIDC_ENABLED=true was accepted without the rest")
 	}
-	for _, want := range []string{"no sign-in", "OIDC_ISSUER_URL", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_ADMIN_GROUP", "APP_URL"} {
+	for _, want := range []string{"OIDC_ISSUER_URL", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_ADMIN_GROUP", "APP_URL"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("%q isn't in: %v", want, err)
 		}
+	}
+	c, err := loadWith("OIDC_ENABLED", "true", "OIDC_ISSUER_URL", "https://auth.example.com/", "OIDC_CLIENT_ID", "lancensus",
+		"OIDC_CLIENT_SECRET", "hunter2", "OIDC_ADMIN_GROUP", "admins", "APP_URL", "https://lan.example.com/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Some providers' issuers end in a slash, and it must match exactly
+	if c.OIDC.IssuerURL != "https://auth.example.com/" || c.OIDC.GroupsClaim != "groups" || c.AppURL != "https://lan.example.com" {
+		t.Errorf("got %+v, %s", c.OIDC, c.AppURL)
 	}
 }

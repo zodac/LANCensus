@@ -3,7 +3,7 @@ import { createSignal, createUniqueId, For, onMount, Show, type JSX, type Parent
 import type { Category, Status } from "./api"
 import { ago, exact, messageOf } from "./format"
 import { DeviceIcon, Icon } from "./icons"
-import { state } from "./state"
+import { mayEdit, state } from "./state"
 
 const statusNames: Record<Status, string> = { online: "Online", offline: "Offline", unknown: "Unknown" }
 
@@ -13,6 +13,14 @@ export function StatusPill(props: { status: Status }): JSX.Element {
 
 export function CategoryPill(props: { category: Category }): JSX.Element {
     return <span class={`pill colour-${props.category.colour}`}>{props.category.name}</span>
+}
+
+export function NewBadge(props: { label: string, onClick(): void }): JSX.Element {
+    return (
+        <Show when={mayEdit()} fallback={<span class="pill new">New</span>}>
+            <button type="button" class="pill new" title="Mark as known" aria-label={props.label} onClick={() => { props.onClick() }}>New</button>
+        </Show>
+    )
 }
 
 export function CategoryIcon(props: { category: Category | undefined }): JSX.Element {

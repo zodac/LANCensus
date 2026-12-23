@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/zodac/LANCensus/internal/auth"
 	"github.com/zodac/LANCensus/internal/monitor"
 	"github.com/zodac/LANCensus/internal/portscan"
 	"github.com/zodac/LANCensus/internal/store"
@@ -40,6 +41,7 @@ type API struct {
 	Ports   *portscan.Scanner
 	Vendor  func(mac net.HardwareAddr) string
 	Wake    func(interfaceName string, mac net.HardwareAddr) error
+	Auth    *auth.Auth                                          // nil: there is no sign-in, and everybody is an administrator
 	Notify  func(ctx context.Context, title, body string) error // nil: notifications are off
 }
 
@@ -54,7 +56,7 @@ func (p problem) Error() string { return p.text }
 // endpoint returns the status and content of an answer. Nil content sends none.
 type endpoint func(r *http.Request) (int, any, error)
 
-func (a *API) register(mux *http.ServeMux) {
+func (a *API) register(mux *routes) {
 	for pattern, e := range map[string]endpoint{
 		"GET /api/devices":             a.listDevices,
 		"POST /api/devices":            a.addDevice,

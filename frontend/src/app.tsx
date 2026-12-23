@@ -8,7 +8,10 @@ import { DevicePage } from "./pages/device"
 import { Labels } from "./pages/labels"
 import { CloseButton } from "./parts"
 import { deviceId, Link, navigate, path } from "./router"
-import { actionProblem, anyFilters, changeView, keepFresh, refreshProblem, scanning, scanNow, setActionProblem, setQuery, state } from "./state"
+import { SignIn, signInAddress } from "./pages/sign-in"
+import {
+    actionProblem, anyFilters, begin, changeView, mayEdit, me, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signedOut, signOut, state,
+} from "./state"
 
 function counts(): Counts {
     return countDevices(state.devices)
@@ -52,9 +55,29 @@ function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
             <Show when={counts().new > 0}>
                 <button type="button" class="pill new" title="Show the new devices" onClick={showNew}>{counts().new} new</button>
             </Show>
-            <button type="button" class="main scan" disabled={scanning()} onClick={() => void scanNow()}>
-                <Icon name="search" />{scanning() ? "Scanning…" : "Scan now"}
-            </button>
+            <span class="grow" />
+            <Show when={mayEdit()}>
+                <button type="button" class="main scan" disabled={scanning()} onClick={() => void scanNow()}>
+                    <Icon name="search" />{scanning() ? "Scanning…" : "Scan now"}
+                </button>
+            </Show>
+            <Show when={me()?.user}>
+                {user => (
+                    <details class="user" onFocusOut={event => {
+                        // Safari gives a clicked button no focus, and closing then would lose the click
+                        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) {
+                            event.currentTarget.open = false
+                        }
+                    }}>
+                        <summary aria-label={`Signed in as ${user().name}`}><Icon name="user" /><span class="wide">{user().name}</span></summary>
+                        <div class="panel">
+                            <b>{user().name}</b>
+                            <span class="quiet">{user().role === "admin" ? "Administrator" : "Viewer: may look, but not change anything"}</span>
+                            <button type="button" onClick={() => void signOut()}>Sign out</button>
+                        </div>
+                    </details>
+                )}
+            </Show>
         </header>
     )
 }
@@ -63,6 +86,9 @@ function Warnings(): JSX.Element {
     const failing = createMemo(() => (state.status?.targets ?? []).filter(target => target.error !== ""))
     return (
         <div class="warnings" role="status">
+            <Show when={signedOut()}>
+                <p class="problem">Your sign-in has ended. <a href={signInAddress()}>Sign in again</a> to see what is new, or to save anything.</p>
+            </Show>
             <Show when={refreshProblem() !== ""}>
                 <p class="problem">{refreshProblem()}.<Show when={state.loaded}> What you see may be out of date.</Show></p>
             </Show>
@@ -90,10 +116,19 @@ function pageTitle(): string {
     return `LANCensus${fresh}`
 }
 
+// Nobody sees the app before it is known that they may.
 export function App(): JSX.Element {
+    onMount(() => void begin())
+    return (
+        <Show when={me()} fallback={<Show when={refreshProblem() !== ""}><p class="problem starting">{refreshProblem()}. Trying again…</p></Show>}>
+            {found => <Show when={found().signIn && !found().user} fallback={<Pages />}><SignIn /></Show>}
+        </Show>
+    )
+}
+
+function Pages(): JSX.Element {
     let main: HTMLElement | undefined
     const [menuOpen, setMenuOpen] = createSignal(false)
-    onMount(keepFresh)
     createEffect(() => {
         document.title = pageTitle()
     })

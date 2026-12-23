@@ -25,7 +25,12 @@ type Pinger interface {
 
 // Handler returns every route. Requests that change something are refused if another site's page made them.
 func Handler(database Pinger, api *API, ui fs.FS) http.Handler {
-	mux := http.NewServeMux()
+	handler, _ := newHandler(database, api, ui)
+	return handler
+}
+
+func newHandler(database Pinger, api *API, ui fs.FS) (http.Handler, *routes) {
+	mux := &routes{ServeMux: http.NewServeMux()}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), healthTimeout)
 		defer cancel()
@@ -38,6 +43,7 @@ func Handler(database Pinger, api *API, ui fs.FS) http.Handler {
 	})
 	api.register(mux)
 	registerUI(mux, ui)
+	api.registerSignIn(mux)
 	protection := http.NewCrossOriginProtection()
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, problem{http.StatusForbidden, "requests from other sites are refused"})
@@ -46,8 +52,10 @@ func Handler(database Pinger, api *API, ui fs.FS) http.Handler {
 		w.Header().Set("Content-Security-Policy", contentPolicy)
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		mux.ServeHTTP(w, r)
-	}))
+		if api.Auth == nil || allowed(w, r, api.Auth, mux) {
+			mux.ServeHTTP(w, r)
+		}
+	})), mux
 }
 
 // Serve answers requests until the context ends, then lets the ones in progress finish.

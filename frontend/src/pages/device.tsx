@@ -3,9 +3,9 @@ import { change, post, scanPorts, type Device, type Mac } from "../api"
 import { categoryOf, displayName, mainMac, ownerOf } from "../devices"
 import { count, exact, messageOf } from "../format"
 import { Icon } from "../icons"
-import { AddressLink, Ago, CategoryIcon, CategoryPill, Choice, Field, FormDialog, labelOptions, Problem, StatusPill } from "../parts"
+import { AddressLink, Ago, CategoryIcon, CategoryPill, Choice, Field, FormDialog, labelOptions, NewBadge, Problem, StatusPill } from "../parts"
 import { Link, navigate } from "../router"
-import { act, refresh, state } from "../state"
+import { act, mayEdit, refresh, state } from "../state"
 import { DeleteDialog } from "./delete-dialog"
 
 function Header(props: { device: Device, onEdit(): void, onDelete(): void }): JSX.Element {
@@ -26,14 +26,16 @@ function Header(props: { device: Device, onEdit(): void, onDelete(): void }): JS
                         <h1>{displayName(props.device)}</h1>
                         <Show when={category()}>{found => <CategoryPill category={found()} />}</Show>
                         <Show when={!props.device.known}>
-                            <button type="button" class="pill new" title="Mark as known" aria-label="New: mark as known" onClick={markKnown}>New</button>
+                            <NewBadge label="New: mark as known" onClick={markKnown} />
                         </Show>
                     </div>
                     <div class="quiet">{details()}</div>
                 </div>
                 <StatusPill status={props.device.status} />
-                <button type="button" onClick={() => { props.onEdit() }}>Edit</button>
-                <button type="button" class="danger" onClick={() => { props.onDelete() }}>Delete</button>
+                <Show when={mayEdit()}>
+                    <button type="button" onClick={() => { props.onEdit() }}>Edit</button>
+                    <button type="button" class="danger" onClick={() => { props.onDelete() }}>Delete</button>
+                </Show>
             </div>
             <dl class="facts">
                 <div><dt>IP address</dt><dd><Show when={props.device.ip !== ""} fallback="None yet"><AddressLink ip={props.device.ip} /></Show></dd></div>
@@ -58,7 +60,7 @@ function Addresses(props: { device: Device, onSplit(mac: Mac): void }): JSX.Elem
                     <div class="address">
                         <div class="split">
                             <span class="name-line"><b class="mono">{mac.mac}</b><StatusPill status={mac.status} /></span>
-                            <Show when={props.device.macs.length > 1}>
+                            <Show when={mayEdit() && props.device.macs.length > 1}>
                                 <button type="button" aria-label={`Split off ${mac.mac}`} onClick={() => { props.onSplit(mac) }}>Split</button>
                             </Show>
                         </div>
@@ -215,11 +217,13 @@ export function DevicePage(props: { id: number }): JSX.Element {
                         <h2>Notes</h2>
                         <p class="notes" classList={{ quiet: found().notes === "" }}>{found().notes || "None"}</p>
                     </section>
-                    <section class="panel">
-                        <h2>Network tools</h2>
-                        <Wake device={found()} />
-                        <PortScan device={found()} />
-                    </section>
+                    <Show when={mayEdit()}>
+                        <section class="panel">
+                            <h2>Network tools</h2>
+                            <Wake device={found()} />
+                            <PortScan device={found()} />
+                        </section>
+                    </Show>
                     <Show when={editing()}><EditDialog initial={found()} onClose={() => setEditing(false)} /></Show>
                     <Show when={deleting()}>
                         <DeleteDialog devices={[found()]} onDone={() => { navigate("/") }} onClose={() => setDeleting(false)} />
