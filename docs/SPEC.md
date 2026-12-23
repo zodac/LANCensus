@@ -4,8 +4,9 @@ A small self-hosted device inventory for a home network. It scans the network, l
 several MAC addresses of one device, shows uptime, and signs you in through Authelia.
 
 This is a new application. It replaces a fork of [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg, whose behaviour it keeps where
-listed below. During development the fork's code is in `reference/`, which git ignores. Read it for behaviour and for the build scripts; don't copy
-its design. This document is complete without it.
+listed below. During development the fork's code is in `reference/`, which git ignores. **Write everything from scratch:** WatchYourLAN is an
+inspiration for behaviour, and none of its code or design is copied. Only the owner's own build scripts are reused. This document is complete without
+it.
 
 **Status words:** *Decided* sections are settled with the owner. Points marked **Proposed** are recommendations that can still change.
 
@@ -319,8 +320,8 @@ Adapt the workflows and scripts in `reference/.github`, which follow the owner's
 
 ## Licence
 
-MIT. `LICENSE` keeps "Copyright (c) 2022 aceberg" above "Copyright (c) 2026 zodac", as this app derives from WatchYourLAN. The README credits it. The
-image carries the licence texts of everything compiled into the program.
+BSD Zero Clause. LANCensus takes ideas and behaviour from WatchYourLAN (MIT) but none of its code, so its notice isn't needed. The README and the
+About page credit it. The image carries the licence texts of everything compiled into the program.
 
 ## Build order
 

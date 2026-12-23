@@ -2,7 +2,7 @@
 
 A small self-hosted device inventory for a home network. In development, and not ready to use: see [the specification](docs/SPEC.md).
 
-LANCensus derives from [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg.
+Inspired by [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg. LANCensus is a new program and contains none of its code.
 
 ## Development
 
@@ -18,4 +18,4 @@ After changing a Go dependency, run `.github/scripts/generate_notices.sh` and co
 
 ## Licence
 
-[MIT](LICENSE). The software compiled into the program is listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+[BSD Zero Clause](LICENSE). The software compiled into the program is listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
