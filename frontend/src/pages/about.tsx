@@ -3,6 +3,7 @@ import { change } from "../api"
 import { count, exact, messageOf } from "../format"
 import { Ago, Problem } from "../parts"
 import { state } from "../state"
+import { Backup } from "./backup"
 
 function Notifications(): JSX.Element {
     const [busy, setBusy] = createSignal(false)
@@ -60,6 +61,7 @@ export function About(): JSX.Element {
                 </ul>
             </section>
             <Notifications />
+            <Backup />
         </>
     )
 }

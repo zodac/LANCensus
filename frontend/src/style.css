@@ -110,6 +110,7 @@ main:focus {
 /* Controls */
 
 button,
+.button,
 input,
 select,
 textarea {
@@ -120,6 +121,16 @@ textarea {
     background: var(--panel);
     color: inherit;
     font: inherit;
+}
+
+.button {
+    display: inline-flex;
+    align-items: center;
+}
+
+.button:hover {
+    border-color: var(--quiet);
+    text-decoration: none;
 }
 
 button {

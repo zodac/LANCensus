@@ -1,0 +1,344 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/netip"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+const (
+	backupFormat  = "lancensus-backup"
+	backupVersion = 1
+)
+
+// Backup is everything about the devices except when each was online. It has their last addresses too, as after a loss not every
+// device may be back on the network. Categories and
+// owners are named, not numbered, as another database numbers them differently.
+//
+// Change backupVersion when an older program would misread the file, and keep reading the older versions.
+type Backup struct {
+	Format     string           `json:"format"`
+	Version    int              `json:"version"`
+	CreatedAt  time.Time        `json:"createdAt"`
+	Categories []BackupCategory `json:"categories"`
+	Owners     []BackupOwner    `json:"owners"`
+	Devices    []BackupDevice   `json:"devices"`
+}
+
+// BackupCategory is a category in a backup.
+type BackupCategory struct {
+	Name   string `json:"name"`
+	Icon   string `json:"icon"`
+	Colour string `json:"colour"`
+}
+
+// BackupOwner is an owner in a backup.
+type BackupOwner struct {
+	Name string `json:"name"`
+}
+
+// BackupDevice is a device in a backup.
+type BackupDevice struct {
+	Name     string      `json:"name"`
+	Category string      `json:"category"` // empty: none
+	Owner    string      `json:"owner"`    // empty: none
+	Notes    string      `json:"notes"`
+	Known    bool        `json:"known"`
+	MACs     []BackupMAC `json:"macs"`
+}
+
+// BackupMAC is one of the network cards of a device in a backup.
+type BackupMAC struct {
+	MAC       string          `json:"mac"`
+	Vendor    string          `json:"vendor"`
+	DNSName   string          `json:"dnsName"`
+	FirstSeen *time.Time      `json:"firstSeen"`
+	LastSeen  *time.Time      `json:"lastSeen"`
+	Addresses []BackupAddress `json:"addresses"`
+}
+
+// BackupAddress is the last IP address of a MAC on one target.
+type BackupAddress struct {
+	Target   string    `json:"target"`
+	IP       string    `json:"ip"`
+	LastSeen time.Time `json:"lastSeen"`
+}
+
+// Restored counts what a restore did.
+type Restored struct {
+	Added   int `json:"added"`
+	Updated int `json:"updated"`
+}
+
+// CheckBackup tells whether a file is a backup that this program can read.
+func CheckBackup(format string, version int) error {
+	if format != backupFormat {
+		return InvalidError("this isn't a LANCensus backup")
+	}
+	if version < 1 || version > backupVersion {
+		return InvalidError("this backup is from a newer version of LANCensus: update this one first")
+	}
+	return nil
+}
+
+// Backup returns the categories, owners and devices.
+func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
+	b := Backup{Format: backupFormat, Version: backupVersion, CreatedAt: now.UTC().Truncate(time.Second), Devices: []BackupDevice{}}
+	options := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	err := pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "SELECT name, icon, colour FROM category ORDER BY lower(name), id")
+		if err != nil {
+			return err
+		}
+		if b.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[BackupCategory]); err != nil {
+			return err
+		}
+		if rows, err = tx.Query(ctx, "SELECT name FROM owner ORDER BY lower(name), id"); err != nil {
+			return err
+		}
+		if b.Owners, err = pgx.CollectRows(rows, pgx.RowToStructByPos[BackupOwner]); err != nil {
+			return err
+		}
+
+		addresses := map[string][]BackupAddress{}
+		if rows, err = tx.Query(ctx, "SELECT mac::text, target, host(ip), last_seen FROM mac_address ORDER BY mac, target"); err != nil {
+			return err
+		}
+		var (
+			mac string
+			a   BackupAddress
+		)
+		if _, err = pgx.ForEachRow(rows, []any{&mac, &a.Target, &a.IP, &a.LastSeen}, func() error {
+			addresses[mac] = append(addresses[mac], a)
+			return nil
+		}); err != nil {
+			return err
+		}
+
+		if rows, err = tx.Query(ctx, `
+			SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), d.notes, d.known, m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
+			FROM device d JOIN device_mac m ON m.device_id = d.id
+			LEFT JOIN category c ON c.id = d.category_id LEFT JOIN owner o ON o.id = d.owner_id
+			ORDER BY d.id, m.mac`); err != nil {
+			return err
+		}
+		var (
+			id, before int64
+			d          BackupDevice
+			m          BackupMAC
+		)
+		into := []any{&id, &d.Name, &d.Category, &d.Owner, &d.Notes, &d.Known, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen}
+		_, err = pgx.ForEachRow(rows, into, func() error {
+			if id != before {
+				before = id
+				b.Devices = append(b.Devices, d)
+			}
+			last := &b.Devices[len(b.Devices)-1]
+			one := m
+			one.Addresses = append([]BackupAddress{}, addresses[m.MAC]...) // never null in the file
+			last.MACs = append(last.MACs, one)
+			return nil
+		})
+		return err
+	})
+	if err != nil {
+		return Backup{}, fmt.Errorf("read a backup: %w", err)
+	}
+	return b, nil
+}
+
+// check refuses a backup that was damaged or edited wrongly, before anything is stored. It also puts the MACs in their usual form.
+func (b *Backup) check() error {
+	if err := CheckBackup(b.Format, b.Version); err != nil {
+		return err
+	}
+	categories, owners, macs := map[string]bool{"": true}, map[string]bool{"": true}, map[string]bool{}
+	for i := range b.Categories {
+		c := &b.Categories[i]
+		if err := errors.Join(plainLabel(c.Name), validLook(c.Icon, c.Colour)); err != nil {
+			return InvalidError(fmt.Sprintf("category %q: %s", c.Name, firstLine(err)))
+		}
+		categories[c.Name] = true
+	}
+	for _, o := range b.Owners {
+		if err := plainLabel(o.Name); err != nil {
+			return InvalidError(fmt.Sprintf("owner %q: %s", o.Name, firstLine(err)))
+		}
+		owners[o.Name] = true
+	}
+	for i := range b.Devices {
+		d := &b.Devices[i]
+		if err := d.check(categories, owners, macs); err != nil {
+			return InvalidError(fmt.Sprintf("device %d, %q: %s", i+1, d.Name, firstLine(err)))
+		}
+	}
+	return nil
+}
+
+func firstLine(err error) string {
+	line, _, _ := strings.Cut(err.Error(), "\n")
+	return line
+}
+
+// plainLabel refuses a name that would be stored differently from how the devices refer to it.
+func plainLabel(name string) error {
+	stored, err := labelName(name)
+	if err == nil && stored != name {
+		err = InvalidError("the name has spaces around it")
+	}
+	return err
+}
+
+func (d *BackupDevice) check(categories, owners, macs map[string]bool) error {
+	if err := errors.Join(validText("name", d.Name, longestName), validText("notes", d.Notes, longestNotes)); err != nil {
+		return err
+	}
+	if !categories[d.Category] {
+		return InvalidError(fmt.Sprintf("its category %q isn't in the backup", d.Category))
+	}
+	if !owners[d.Owner] {
+		return InvalidError(fmt.Sprintf("its owner %q isn't in the backup", d.Owner))
+	}
+	if len(d.MACs) == 0 {
+		return InvalidError("it has no MAC address")
+	}
+	for i := range d.MACs {
+		m := &d.MACs[i]
+		mac, err := ParseMAC(m.MAC)
+		if err = errors.Join(err, validText("vendor", m.Vendor, longestName), validText("DNS name", m.DNSName, longestName)); err != nil {
+			return err
+		}
+		if macs[mac] {
+			return InvalidError("its MAC address " + mac + " is in the backup twice")
+		}
+		if (m.FirstSeen == nil) != (m.LastSeen == nil) || (m.FirstSeen != nil && m.LastSeen.Before(*m.FirstSeen)) {
+			return InvalidError("the dates of " + mac + " don't fit together")
+		}
+		for _, a := range m.Addresses {
+			if ip, err := netip.ParseAddr(a.IP); err != nil || !ip.Is4() {
+				return InvalidError(fmt.Sprintf("%q isn't an IPv4 address", a.IP))
+			}
+			if a.Target == "" || a.LastSeen.IsZero() {
+				return InvalidError("the address " + a.IP + " has no network or date")
+			}
+			if err = validText("network", a.Target, longestName); err != nil {
+				return err
+			}
+		}
+		macs[mac], m.MAC = true, mac
+	}
+	return nil
+}
+
+// Restore puts a backup into the database. The backup wins over the devices that have its MACs, which a first scan may have
+// found already. Other devices, and categories from the settings, stay as they are. All of it is stored, or nothing.
+func (s *Store) Restore(ctx context.Context, b Backup, now time.Time) (Restored, error) {
+	var done Restored
+	if err := b.check(); err != nil {
+		return done, err
+	}
+	err := s.membership(ctx, func(tx pgx.Tx) error {
+		categories, owners, err := restoreLabels(ctx, tx, b)
+		if err != nil {
+			return err
+		}
+		used := []int64{} // devices that already stand for one in the backup
+		for _, d := range b.Devices {
+			id, found, err := restoreDevice(ctx, tx, d, categories[d.Category], owners[d.Owner], used, now)
+			if err != nil {
+				return fmt.Errorf("restore device %q: %w", d.Name, err)
+			}
+			used = append(used, id)
+			if found {
+				done.Updated++
+			} else {
+				done.Added++
+			}
+		}
+		// Those whose every MAC now belongs to a device of the backup
+		if _, err = tx.Exec(ctx, "DELETE FROM device d WHERE NOT EXISTS (SELECT FROM device_mac m WHERE m.device_id = d.id)"); err != nil {
+			return fmt.Errorf("delete the devices that were taken over: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return Restored{}, err
+	}
+	return done, nil
+}
+
+// restoreLabels returns the ID of each name. An absent one is nil, which stands for none.
+func restoreLabels(ctx context.Context, tx pgx.Tx, b Backup) (categories, owners map[string]*int64, err error) {
+	categories, owners = map[string]*int64{}, map[string]*int64{}
+	for _, c := range b.Categories {
+		var id int64
+		if err = tx.QueryRow(ctx, `
+			INSERT INTO category (name, icon, colour) VALUES ($1, $2, $3)
+			ON CONFLICT (name) DO UPDATE SET
+				icon = CASE WHEN category.from_environment THEN category.icon ELSE excluded.icon END,
+				colour = CASE WHEN category.from_environment THEN category.colour ELSE excluded.colour END
+			RETURNING id`, c.Name, c.Icon, c.Colour).Scan(&id); err != nil {
+			return nil, nil, fmt.Errorf("restore category %q: %w", c.Name, err)
+		}
+		categories[c.Name] = &id
+	}
+	for _, o := range b.Owners {
+		var id int64
+		if err = tx.QueryRow(ctx, `
+			INSERT INTO owner (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = excluded.name RETURNING id`, o.Name).Scan(&id); err != nil {
+			return nil, nil, fmt.Errorf("restore owner %q: %w", o.Name, err)
+		}
+		owners[o.Name] = &id
+	}
+	return categories, owners, nil
+}
+
+func restoreDevice(
+	ctx context.Context, tx pgx.Tx, d BackupDevice, category, owner *int64, used []int64, now time.Time,
+) (id int64, found bool, err error) {
+	macs := make([]string, len(d.MACs))
+	for i, m := range d.MACs {
+		macs[i] = m.MAC
+	}
+	err = tx.QueryRow(ctx, `
+		SELECT device_id FROM device_mac WHERE mac = ANY ($1::text[]::macaddr[]) AND device_id <> ALL ($2) ORDER BY device_id LIMIT 1`,
+		macs, used).Scan(&id)
+	found = err == nil
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = tx.QueryRow(ctx, "INSERT INTO device DEFAULT VALUES RETURNING id").Scan(&id)
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	if _, err = tx.Exec(ctx, "UPDATE device SET name = $2, category_id = $3, owner_id = $4, notes = $5, known = $6 WHERE id = $1",
+		id, d.Name, category, owner, d.Notes, d.Known); err != nil {
+		return 0, false, err
+	}
+	for _, m := range d.MACs {
+		// What a scan found since is newer. A date in the future, from a wrong clock, would never be overtaken
+		if _, err = tx.Exec(ctx, `
+			INSERT INTO device_mac AS m (mac, device_id, vendor, dns_name, first_seen, last_seen)
+			VALUES ($1::text::macaddr, $2, $3, $4, least($5::timestamptz, CASE WHEN $5 IS NOT NULL THEN $7::timestamptz END),
+				least($6::timestamptz, CASE WHEN $6 IS NOT NULL THEN $7::timestamptz END))
+			ON CONFLICT (mac) DO UPDATE SET device_id = excluded.device_id,
+				vendor = coalesce(nullif(m.vendor, ''), excluded.vendor), dns_name = coalesce(nullif(m.dns_name, ''), excluded.dns_name),
+				first_seen = least(m.first_seen, excluded.first_seen), last_seen = greatest(m.last_seen, excluded.last_seen)`,
+			m.MAC, id, m.Vendor, m.DNSName, m.FirstSeen, m.LastSeen, now); err != nil {
+			return 0, false, err
+		}
+		for _, a := range m.Addresses {
+			if _, err = tx.Exec(ctx, `
+				INSERT INTO mac_address AS a (mac, target, ip, last_seen) VALUES ($1::text::macaddr, $2, $3::text::inet, least($4, $5::timestamptz))
+				ON CONFLICT (mac, target) DO UPDATE SET ip = excluded.ip, last_seen = excluded.last_seen WHERE a.last_seen < excluded.last_seen`,
+				m.MAC, a.Target, a.IP, a.LastSeen, now); err != nil {
+				return 0, false, err
+			}
+		}
+	}
+	return id, found, nil
+}

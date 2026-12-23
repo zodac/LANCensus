@@ -143,6 +143,25 @@ func TestDevicesAPI(t *testing.T) {
 	s.ask("GET", path, "", 404)
 }
 
+func TestBackupAPI(t *testing.T) {
+	s := newSite(t)
+	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a","name":"TV <lounge>"}`, 201)
+	backup := s.ask("GET", "/api/backup", "", 200)
+	s.ask("PATCH", "/api/devices/1", `{"name":"Changed"}`, 200)
+	if got := s.ask("POST", "/api/restore", backup, 200); strings.TrimSpace(got) != `{"added":0,"updated":1}` {
+		t.Errorf("got %s", got)
+	}
+	if got := decode[store.Device](t, s.ask("GET", "/api/devices/1", "", 200)); got.Name != "TV <lounge>" {
+		t.Errorf("got %+v", got)
+	}
+	for _, body := range []string{``, `[]`, `{}`, `{"format":"lancensus-backup","version":1,"extra":1}`} {
+		s.ask("POST", "/api/restore", body, 400)
+	}
+	if got := s.ask("POST", "/api/restore", `{"format":"lancensus-backup","version":99,"extra":1}`, 400); !strings.Contains(got, "newer version") {
+		t.Errorf("got %s", got)
+	}
+}
+
 func TestBadRequests(t *testing.T) {
 	s := newSite(t)
 	for _, test := range []struct {

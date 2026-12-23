@@ -28,8 +28,8 @@ Decided.
 
 The gate enforces these. The prototype had a web server, PostgreSQL, OIDC and its own ARP scan, and found the same devices as `arp-scan`.
 
-**Left out:** agents on other networks, VLAN tags, `nmap`, IPv6 discovery, Home Assistant packaging, merge suggestions, bulk edit, CSV import and
-export, IP history, API tokens, Linux packages, 32-bit builds, Swagger UI, selectable themes, translations.
+**Left out:** agents on other networks, VLAN tags, `nmap`, IPv6 discovery, Home Assistant packaging, merge suggestions, bulk edit, importing from
+WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, Swagger UI, selectable themes, translations.
 
 ## Technology
 
@@ -135,10 +135,22 @@ leaves its devices without it. One removed from the environment becomes an ordin
   ports are links. It takes a device ID, never an address, so that the app can't be used to probe other machines.
 - **Wake-on-LAN:** a magic packet for a device's MAC, broadcast on the interface that last saw it. It also takes a device ID.
 
+### Backup and restore
+
+- **Backup** is one JSON file, downloaded from the About page: categories, owners, and devices with every detail that a person entered (name,
+  category, owner, notes, known) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target. A detail that
+  becomes editable later, such as the vendor, goes in it too.
+- The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
+- It leaves out presence and coverage. PostgreSQL's own `pg_dump` keeps everything.
+- **Restore** works on a system that has scanned already. Devices are matched by MAC, and the backup wins: its details, and which MACs are one
+  device. Devices that it doesn't hold stay, and so do the look of categories from the settings and whatever a scan saw more recently.
+- A backup is checked completely first, and then stored completely or not at all. Restoring it twice changes nothing.
+- The file has a format version. A newer one than the program knows is refused.
+
 ### About page
 
-Read-only: version, scan targets with the state of the last scan, and a credit and link to WatchYourLAN. It never shows an address or secret of
-PostgreSQL, Apprise or OIDC.
+Version, scan targets with the state of the last scan, the notification test, backup and restore, and a credit and link to
+WatchYourLAN. It never shows an address or secret of PostgreSQL, Apprise or OIDC.
 
 ## Interface
 
@@ -226,6 +238,7 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 | `POST /api/devices/{id}/wake`, `POST /api/devices/{id}/port-scan` | Network tools |
 | `GET`, `POST /api/categories`; `PATCH`, `DELETE /api/categories/{id}` | The same four exist for `/api/owners` |
 | `GET /api/status`, `POST /api/scan` | Version, targets and last scan; scan now |
+| `GET /api/backup`, `POST /api/restore` | Download a backup; restore the one in the body, and count the devices added and updated |
 | `POST /api/notifications/test` | Send a test |
 | `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout`, `GET /api/me` | Sign-in; who is signed in, and their role |
 
@@ -277,18 +290,6 @@ Until step 6, `OIDC_ENABLED=true` stops startup, so that nobody believes the app
 The OIDC names match diurnal's. The app is on the host's network, so it reaches other containers through `127.0.0.1` and a published port, never by
 container name. Document `HOST=127.0.0.1` for use behind a reverse proxy.
 
-## Coming from WatchYourLAN
-
-`scripts/migrate_sqlite_to_postgresql.sh` in `reference/` reads the old SQLite file, whose rows may be only in its `-wal` file. Its replacement must:
-
-- accept WatchYourLAN 2.1.x's SQLite file or its PostgreSQL database, have a `--dry-run`, never change the source, and refuse a database that
-  already has devices;
-- turn each row of `now` into a device with one MAC, joining rows whose MACs differ only in letter case;
-- keep the name, known switch, IP, interface, vendor and last-seen date, which was stored as local time without a zone, so ask for the zone;
-- not import `history`: it is at most two days of rows by default, and has no coverage to measure it against.
-
-The old columns are upper case: `ID`, `NAME`, `DNS`, `IFACE`, `IP`, `MAC`, `HW`, `DATE`, `KNOWN`, `NOW`.
-
 ## Mistakes not to repeat
 
 Each was found in the old app, and each needs a test here.
@@ -318,7 +319,7 @@ Adapt the workflows and scripts in `reference/.github`, which follow the owner's
   Hub.
 - The publish workflow can also be started by hand. It is then a dry run unless told otherwise, and releases nothing.
 - **The gate**, `.github/scripts/lint_and_tests.sh`, runs the same locally and on GitHub: workflows, shell, Go tests with the race detector and
-  `golangci-lint`, `govulncheck`, frontend types, lint and tests, licence notices, import script, Dockerfile lint, image scan, size limits, Markdown,
+  `golangci-lint`, `govulncheck`, frontend types, lint and tests, licence notices, Dockerfile lint, image scan, size limits, Markdown,
   and the image in a real browser on a network without internet access.
 - Independent gate steps run at the same time. Tests that need PostgreSQL start a throwaway container.
 - The scanner sits behind an interface so that its rules are tested without a network. Its packets are tested for real between network namespaces
@@ -345,9 +346,9 @@ Finishing a step raises the minor version.
 | 2. Foundation | Repository layout, gate, settings, database and migrations, `/healthz`, Dockerfile | The empty app starts in a `scratch` image as non-root, and the gate passes with the size limits |
 | 3. Core | Scanner, devices, presence and coverage, API, Apprise, network tools | Everything under Behaviour works through the API, except uptime percentages and branding |
 | 4. Interface | Device list, device page, categories, owners, merge and split, About | It matches the Interface section, and works offline, on a phone, in light and dark. A laptop's Wi-Fi and Ethernet show as one device |
-| 5. Import | The WatchYourLAN import script and its guide | A copy of the owner's real database comes across with every name and known switch. |
+| 5. Backup | Backup and restore of devices, categories and owners. It replaces an import from WatchYourLAN, which isn't needed | A fresh system that restores a backup gives the same backup again |
 | 6. Sign-in | OIDC with Authelia, roles, a README example of the client | The route test passes, against a fake issuer |
 | 7. Uptime | Percentages, timeline, retention, offline notifications | A 30-day figure survives a restart and a scanner outage |
-| 8. Finish | Branding settings, README, screenshots, backup guide | 1.0.0 |
+| 8. Finish | Branding settings, README, screenshots | 1.0.0 |
 
 Until step 6 ships, firewall the port and keep the app behind Authelia's forward-auth at the reverse proxy.

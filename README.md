@@ -33,6 +33,24 @@ npm ci
 npm run dev
 ```
 
+## Backups
+
+**About > Backup** downloads a file with your devices, their names, notes, last IP addresses and other details, and the categories and owners.
+Restore it on the same page, also on a new system that has scanned already. It doesn't hold when each device was online. To keep that too, back up
+the database:
+
+```sh
+docker compose exec -T postgres pg_dump -U lancensus -Fc lancensus > lancensus.dump
+```
+
+This puts such a copy back, and **replaces everything** that is in the database:
+
+```sh
+docker compose stop lancensus
+docker compose exec -T postgres pg_restore -U lancensus -d lancensus --clean --if-exists --single-transaction < lancensus.dump
+docker compose start lancensus
+```
+
 ## Categories
 
 `CATEGORIES` sets the categories at startup, each a name and an icon: `Phone:phone,Laptop:laptop`. More can be added in the app. The icons are

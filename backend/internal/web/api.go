@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,8 +20,9 @@ import (
 )
 
 const (
-	largestBody = 64 << 10
-	testTimeout = 35 * time.Second
+	largestBody   = 64 << 10
+	largestBackup = 32 << 20
+	testTimeout   = 35 * time.Second
 )
 
 // Scans is the part of the monitor that the API needs.
@@ -79,6 +81,8 @@ func (a *API) register(mux *http.ServeMux) {
 		"PATCH /api/owners/{id}":  withID(a.editOwner),
 		"DELETE /api/owners/{id}": withID(a.deleted(a.Store.DeleteOwner)),
 
+		"POST /api/restore": a.restore,
+
 		"GET /api/status":              a.status,
 		"POST /api/scan":               a.scanNow,
 		"POST /api/notifications/test": a.testNotification,
@@ -92,6 +96,7 @@ func (a *API) register(mux *http.ServeMux) {
 			writeJSON(w, status, content)
 		})
 	}
+	mux.HandleFunc("GET /api/backup", a.backup)
 	mux.HandleFunc("POST /api/devices/{id}/port-scan", a.scanPorts)
 }
 
@@ -127,15 +132,31 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 
 // readJSON reads a request's body strictly: a misspelt field is an error, not silently nothing.
 func readJSON(r *http.Request, into any) error {
-	if kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || kind != "application/json" {
-		return problem{http.StatusUnsupportedMediaType, "send the request as application/json"}
+	content, err := readBody(r, largestBody)
+	if err != nil {
+		return err
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(nil, r.Body, largestBody))
+	return parseJSON(content, into)
+}
+
+func readBody(r *http.Request, largest int64) ([]byte, error) {
+	if kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || kind != "application/json" {
+		return nil, problem{http.StatusUnsupportedMediaType, "send the request as application/json"}
+	}
+	content, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, largest))
+	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+		return nil, problem{http.StatusRequestEntityTooLarge, "the request is too large"}
+	}
+	if err != nil {
+		return nil, problem{http.StatusBadRequest, "the request can't be read: " + err.Error()}
+	}
+	return content, nil
+}
+
+func parseJSON(content []byte, into any) error {
+	decoder := json.NewDecoder(bytes.NewReader(content))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(into); err != nil {
-		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-			return problem{http.StatusRequestEntityTooLarge, "the request is too large"}
-		}
 		return problem{http.StatusBadRequest, "the request can't be read: " + err.Error()}
 	}
 	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
@@ -404,6 +425,51 @@ func (a *API) editOwner(r *http.Request, id int64) (int, any, error) {
 	}
 	owner, err := a.Store.UpdateOwner(r.Context(), id, body.Name)
 	return http.StatusOK, owner, err
+}
+
+// backup answers with a file to keep. It is indented, so that people can read it too.
+func (a *API) backup(w http.ResponseWriter, r *http.Request) {
+	now := time.Now()
+	backup, err := a.Store.Backup(r.Context(), now)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", now.Format(`attachment; filename="lancensus-2006-01-02.json"`))
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	if err = encoder.Encode(backup); err != nil {
+		slog.Debug("A backup wasn't fully sent", "error", err)
+	}
+}
+
+func (a *API) restore(r *http.Request) (int, any, error) {
+	content, err := readBody(r, largestBackup)
+	if err != nil {
+		return 0, nil, err
+	}
+	// First only what kind of file it is, as a newer backup can have fields that would be refused with a less helpful error
+	var kind struct {
+		Format  string `json:"format"`
+		Version int    `json:"version"`
+	}
+	if json.Unmarshal(content, &kind) != nil {
+		kind.Format = ""
+	}
+	if err = store.CheckBackup(kind.Format, kind.Version); err != nil {
+		return 0, nil, err
+	}
+	var backup store.Backup
+	if err = parseJSON(content, &backup); err != nil {
+		return 0, nil, err
+	}
+	done, err := a.Store.Restore(r.Context(), backup, time.Now())
+	if err == nil {
+		slog.Info("Restored a backup", "from", backup.CreatedAt, "added", done.Added, "updated", done.Updated)
+	}
+	return http.StatusOK, done, err
 }
 
 func (a *API) status(*http.Request) (int, any, error) {

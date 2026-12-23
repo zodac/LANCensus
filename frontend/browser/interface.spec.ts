@@ -143,6 +143,29 @@ test("categories and owners are added, renamed and deleted, except those from th
     await expect(page.getByRole("button", { name: "Edit Sam" })).toHaveCount(0)
 })
 
+test("a backup brings a deleted device back", async ({ page, request }) => {
+    const details = { name: "Kept / <i>safe</i>", notes: "In the attic" }
+    const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:04" } })).json() as FoundDevice
+    await request.patch(`/api/devices/${String(added.id)}`, { data: details })
+    await page.goto("/about")
+    const downloading = page.waitForEvent("download")
+    await page.getByRole("link", { name: "Download a backup" }).click()
+    const download = await downloading
+    expect(download.suggestedFilename()).toMatch(/^lancensus-\d{4}-\d\d-\d\d\.json$/)
+    await request.delete(`/api/devices/${String(added.id)}`)
+
+    const picker = page.getByLabel("Backup file")
+    await picker.setInputFiles({ name: "photo.json", mimeType: "application/json", buffer: Buffer.from("null") })
+    await expect(page.getByRole("alert")).toHaveText("photo.json isn't a LANCensus backup")
+    await picker.setInputFiles(await download.path())
+    await page.getByRole("dialog").getByRole("button", { name: "Restore" }).click()
+    await expect(page.getByText(/^Restored: 1 device added/)).toBeVisible()
+    const back = (await devices(request)).find(device => device.macs[0]?.mac === "00:11:22:00:00:04")
+    expect(back).toMatchObject({ ...details, known: true })
+    const file = await (await request.get("/api/backup")).text()
+    expect(file).toContain(`"ip": "${process.env["WIFI_IP"] ?? "?"}"`)
+})
+
 test("a port scan finds an open port", async ({ page, request }) => {
     const wifi = (await devices(request)).find(device => device.ip === process.env["WIFI_IP"])
     await page.goto(`/devices/${String(wifi?.id)}`)
