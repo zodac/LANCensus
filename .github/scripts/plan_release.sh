@@ -18,7 +18,7 @@
 # ------------------------------------------------------------------------------
 set -euo pipefail
 
-IMAGE_FILES=(.dockerignore Dockerfile LICENSE backend frontend)
+IMAGE_FILES=(.dockerignore Dockerfile LICENSE assets/logo.svg backend frontend)
 
 version="$(< VERSION)"
 if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then

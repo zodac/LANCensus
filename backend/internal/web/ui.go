@@ -1,0 +1,53 @@
+package web
+
+import (
+	"embed"
+	"errors"
+	"io/fs"
+	"net/http"
+	"strings"
+)
+
+// The Dockerfile puts the built frontend in ui/. Without it, as in the tests, the program has only the API.
+//
+//go:embed all:ui
+var embedded embed.FS
+
+// EmbeddedUI returns the interface that was built into the program.
+func EmbeddedUI() (fs.FS, error) {
+	return fs.Sub(embedded, "ui")
+}
+
+// contentPolicy lets a page use nothing but the app's own files, whatever a device's name or vendor holds.
+const contentPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; " +
+	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// registerUI serves the interface's files, and its one page at each address that it has a view for (frontend/src/app.tsx).
+func registerUI(mux *http.ServeMux, files fs.FS) {
+	page := func(w http.ResponseWriter, r *http.Request) { serveFile(w, r, files, "index.html") }
+	for _, pattern := range []string{"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /about"} {
+		mux.HandleFunc(pattern, page)
+	}
+	mux.HandleFunc("GET /logo.svg", func(w http.ResponseWriter, r *http.Request) { serveFile(w, r, files, "logo.svg") })
+	mux.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {
+		serveFile(w, r, files, "assets/"+r.PathValue("name"))
+	})
+}
+
+func serveFile(w http.ResponseWriter, r *http.Request, files fs.FS, name string) {
+	info, err := fs.Stat(files, name)
+	if err != nil || !info.Mode().IsRegular() {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrInvalid) {
+			writeError(w, r, err)
+			return
+		}
+		writeError(w, r, problem{http.StatusNotFound, "not found"})
+		return
+	}
+	cache := "no-cache"
+	if strings.HasPrefix(name, "assets/") {
+		cache = "public, max-age=31536000, immutable" // the name changes with the content
+	}
+	w.Header().Set("Cache-Control", cache)
+	http.ServeFileFS(w, r, files, name) // #nosec G703 -- an fs.FS refuses paths that leave it
+}

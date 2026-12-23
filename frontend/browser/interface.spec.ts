@@ -1,0 +1,215 @@
+// The whole app in a real browser. It scans a network with two other containers, "laptop-wifi" and "laptop-cable".
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
+
+interface FoundDevice {
+    id: number
+    name: string
+    ip: string
+    macs: Array<{ mac: string }>
+}
+
+const problems: string[] = []
+
+async function devices(request: APIRequestContext): Promise<FoundDevice[]> {
+    return await (await request.get("/api/devices")).json() as FoundDevice[]
+}
+
+// The two containers that are one laptop
+async function laptop(request: APIRequestContext): Promise<FoundDevice[]> {
+    const ips = [process.env["WIFI_IP"], process.env["CABLE_IP"]]
+    return (await devices(request)).filter(device => ips.includes(device.ip))
+}
+
+async function sidewaysScroll(page: Page): Promise<number> {
+    return await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+}
+
+test.beforeEach(({ page }) => {
+    problems.length = 0
+    page.on("console", message => {
+        if (message.type() === "error") {
+            problems.push(message.text())
+        }
+    })
+    page.on("pageerror", error => problems.push(error.message))
+    page.on("request", request => {
+        if (new URL(request.url()).origin !== new URL(process.env["APP_ADDRESS"] ?? "").origin) {
+            problems.push(`A request left the app: ${request.url()}`)
+        }
+    })
+})
+
+test.afterEach(() => {
+    expect(problems).toEqual([])
+})
+
+test("a laptop's Wi-Fi and Ethernet become one device, and can be split again", async ({ page, request }) => {
+    await expect.poll(async () => (await laptop(request)).length).toBe(2)
+    const [wifi, cable] = await laptop(request)
+    await page.goto("/")
+    for (const device of [wifi, cable]) {
+        await page.getByRole("row").filter({ hasText: device?.macs[0]?.mac }).getByRole("checkbox").check()
+    }
+    await page.getByRole("button", { name: "Merge" }).click()
+    await page.getByRole("dialog").getByRole("radio").first().check()
+    await page.getByRole("dialog").getByRole("button", { name: "Merge" }).click()
+    await expect(page.getByRole("dialog")).toBeHidden()
+    const row = page.getByRole("row").filter({ hasText: "+1" })
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText("Online")
+    expect(await laptop(request)).toHaveLength(1)
+
+    await row.getByRole("link").first().click()
+    for (const device of [wifi, cable]) {
+        await expect(page.getByRole("button", { name: `Split off ${device?.macs[0]?.mac ?? "?"}` })).toBeVisible()
+    }
+    await page.getByRole("button", { name: /^Split off/ }).first().click()
+    await page.getByRole("dialog").getByRole("button", { name: "Split" }).click()
+    await expect(page.getByRole("button", { name: /^Split off/ })).toHaveCount(0)
+    expect(await laptop(request)).toHaveLength(2)
+})
+
+test("a refresh loses neither an edit in progress nor the filters", async ({ page, request }) => {
+    const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:01", name: "Before" } })).json() as FoundDevice
+    await page.clock.install()
+    await page.goto(`/devices/${String(added.id)}`)
+    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByLabel("Name").fill("AC/DC <b>speaker</b>")
+    await page.getByLabel("Category").selectOption("Phone")
+    await request.patch(`/api/devices/${String(added.id)}`, { data: { name: "Changed elsewhere" } })
+    const refreshed = page.waitForResponse("**/api/status")
+    await page.clock.fastForward(61_000)
+    await refreshed
+    await expect(page.locator("h1")).toHaveText("Changed elsewhere")
+    await expect(page.getByLabel("Name")).toHaveValue("AC/DC <b>speaker</b>")
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.locator("h1")).toHaveText("AC/DC <b>speaker</b>")
+
+    await page.getByRole("link", { name: "Back to the devices" }).click()
+    await page.getByLabel("Category").selectOption("Phone")
+    await page.getByLabel("Search devices").fill("ac/dc")
+    await page.getByRole("button", { name: "Offline" }).click()
+    await expect(page.locator("tbody tr")).toHaveCount(1)
+    await page.reload()
+    await expect(page.getByLabel("Category")).toHaveValue(/\d+/)
+    await expect(page.getByRole("button", { name: "Offline" })).toHaveAttribute("aria-pressed", "true")
+    await expect(page.locator("tbody tr")).toHaveCount(1)
+})
+
+test("new devices are marked as known, and ticked ones deleted", async ({ page, request }) => {
+    await page.goto("/")
+    const row = page.getByRole("row").filter({ has: page.getByRole("button", { name: /^New/ }) }).first()
+    const mac = /([0-9a-f]{2}:){5}[0-9a-f]{2}/.exec(await row.innerText())?.[0] ?? "?"
+    const sameRow = page.getByRole("row").filter({ hasText: mac })
+    await row.getByRole("button", { name: /^New/ }).click()
+    await expect(sameRow.getByRole("button", { name: /^New/ })).toHaveCount(0)
+    await expect(page).toHaveURL("/")
+
+    await request.post("/api/devices", { data: { mac: "00:11:22:00:00:02", name: "Old thing" } })
+    await page.reload()
+    await page.getByLabel("Select Old thing").check()
+    await page.getByRole("button", { name: "Delete" }).click()
+    await expect(page.getByRole("dialog")).toContainText("Old thing")
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
+    await expect(page.getByRole("dialog")).toBeHidden()
+    await expect(page.getByLabel("Select Old thing")).toHaveCount(0)
+})
+
+test("categories and owners are added, renamed and deleted, except those from the settings", async ({ page }) => {
+    await page.goto("/labels")
+    await expect(page.getByRole("button", { name: "Edit Phone" })).toHaveCount(0)
+    await page.getByRole("button", { name: "Add" }).first().click()
+    await page.getByLabel("Name").fill("Phone")
+    await page.getByRole("radio", { name: "camera" }).check()
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByRole("alert")).toHaveText("That name is already in use")
+    problems.length = 0 // the browser itself reports the refusal
+    await page.getByLabel("Name").fill("Camera")
+    await page.getByRole("button", { name: "Save" }).click()
+    await page.getByRole("button", { name: "Edit Camera" }).click()
+    await expect(page.getByRole("radio", { name: "camera" })).toBeChecked()
+    await page.getByLabel("Name").fill("Webcam")
+    await page.getByRole("button", { name: "Save" }).click()
+    await page.getByRole("button", { name: "Delete Webcam" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
+    await expect(page.getByText("Webcam")).toHaveCount(0)
+
+    await page.getByRole("button", { name: "Add" }).last().click()
+    await page.getByLabel("Name").fill("Sam")
+    await page.keyboard.press("Enter")
+    await expect(page.getByRole("button", { name: "Edit Sam" })).toBeVisible()
+    await page.getByRole("button", { name: "Delete Sam" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
+    await expect(page.getByRole("button", { name: "Edit Sam" })).toHaveCount(0)
+})
+
+test("a port scan finds an open port", async ({ page, request }) => {
+    const wifi = (await devices(request)).find(device => device.ip === process.env["WIFI_IP"])
+    await page.goto(`/devices/${String(wifi?.id)}`)
+    await page.getByLabel("First port").fill("5400")
+    await page.getByLabel("Last port").fill("5500")
+    await page.getByRole("button", { name: "Scan ports" }).click()
+    await expect(page.getByText("Finished: 1 open port.")).toBeVisible()
+    await expect(page.getByRole("link", { name: "5432" })).toBeVisible()
+})
+
+test("it scans on request, and shows on every page when a scan fails", async ({ page }) => {
+    await page.goto("/about")
+    await expect(page.getByText("Working")).toBeVisible()
+    await page.getByRole("button", { name: "Scan now" }).click()
+    await expect(page.getByRole("button", { name: "Scanning…" })).toBeDisabled()
+    await expect(page.getByRole("button", { name: "Scan now" })).toBeEnabled({ timeout: 20_000 })
+
+    await page.route("**/api/status", async route => {
+        const response = await route.fetch()
+        const status = await response.json() as { targets: object[] }
+        const [target] = status.targets
+        await route.fulfill({ json: { ...status, targets: [{ ...target, error: "the interface is down", failingSince: new Date().toISOString() }] } })
+    })
+    for (const path of ["/", "/labels", "/about"]) {
+        await page.goto(path)
+        await expect(page.locator(".warnings")).toContainText("the interface is down")
+    }
+})
+
+test("it works from the keyboard", async ({ page }) => {
+    await page.goto("/")
+    const add = page.getByRole("button", { name: "Add device" })
+    await add.focus()
+    await page.keyboard.press("Enter")
+    await expect(page.getByLabel("MAC address")).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(add).toBeFocused()
+    await page.locator("tbody a.name").first().focus()
+    await page.keyboard.press("Enter")
+    await expect(page).toHaveURL(/\/devices\/\d+/)
+    await expect(page.locator("main")).toBeFocused()
+})
+
+test("a phone never scrolls sideways, and has a menu", async ({ page, request }) => {
+    const long = "A-very-long-name-without-any-space-".repeat(5)
+    const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:03", name: long } })).json() as FoundDevice
+    await page.setViewportSize({ width: 320, height: 640 })
+    for (const path of ["/", `/devices/${String(added.id)}`, "/labels", "/about"]) {
+        await page.goto(path)
+        await expect(page.locator("main .panel").first()).toBeVisible()
+        expect(await sidewaysScroll(page), path).toBe(0)
+    }
+    const link = page.getByRole("link", { name: "Categories and owners" })
+    await expect(link).toBeHidden()
+    await page.getByRole("button", { name: "Menu" }).click()
+    await link.click()
+    await expect(page.locator("h1")).toHaveText("Categories and owners")
+    await expect(link).toBeHidden()
+})
+
+test("the theme follows the browser", async ({ page }) => {
+    const background = async (scheme: "dark" | "light"): Promise<string> => {
+        await page.emulateMedia({ colorScheme: scheme })
+        return await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+    }
+    await page.goto("/")
+    expect(await background("dark")).toBe("rgb(15, 23, 42)")
+    expect(await background("light")).toBe("rgb(241, 245, 249)")
+})

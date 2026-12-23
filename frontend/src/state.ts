@@ -1,0 +1,138 @@
+// What the whole app shares: the last answers of the server, and keeping them fresh.
+import { batch, createSignal } from "solid-js"
+import { createStore, reconcile } from "solid-js/store"
+import { get, post, type AppStatus, type Category, type Device, type Owner } from "./api"
+import type { Filters, Sort } from "./devices"
+import { messageOf } from "./format"
+
+const REFRESH_EVERY = 60_000
+const SCAN_POLL_EVERY = 1000
+
+interface State {
+    loaded: boolean
+    devices: Device[]
+    categories: Category[]
+    owners: Owner[]
+    status: AppStatus | undefined
+    now: Date
+}
+
+const [state, setState] = createStore<State>({ loaded: false, devices: [], categories: [], owners: [], status: undefined, now: new Date() })
+export { state }
+
+// Why the last refresh failed, or "".
+export const [refreshProblem, setRefreshProblem] = createSignal("")
+// Why the last action without a dialog of its own failed, or "".
+export const [actionProblem, setActionProblem] = createSignal("")
+export const [scanning, setScanning] = createSignal(false)
+
+let started = 0
+let applied = 0
+
+// Fetches everything again. An answer that a newer one has overtaken is dropped, as it could undo an edit on the screen.
+export async function refresh(): Promise<void> {
+    const turn = ++started
+    try {
+        const [devices, categories, owners, status] = await Promise.all([
+            get<Device[]>("/api/devices"),
+            get<Category[]>("/api/categories"),
+            get<Owner[]>("/api/owners"),
+            get<AppStatus>("/api/status"),
+        ])
+        if (turn < applied) {
+            return
+        }
+        applied = turn
+        batch(() => {
+            // Reconciled, so that only what changed is drawn again
+            setState("devices", reconcile(devices))
+            setState("categories", reconcile(categories))
+            setState("owners", reconcile(owners))
+            setState("status", reconcile(status))
+            setState({ loaded: true, now: new Date() })
+            setRefreshProblem("")
+        })
+    } catch (error) {
+        if (turn >= applied) {
+            setRefreshProblem(messageOf(error))
+        }
+    }
+}
+
+export function keepFresh(): void {
+    void refresh()
+    setInterval(() => void refresh(), REFRESH_EVERY)
+    // A phone stops the timer while the page is hidden
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            void refresh()
+        }
+    })
+}
+
+// For a button without a dialog: does something, shows a failure at the top of the page, and refreshes.
+export async function act(action: () => Promise<void>): Promise<void> {
+    setActionProblem("")
+    try {
+        await action()
+    } catch (error) {
+        setActionProblem(messageOf(error))
+    }
+    await refresh()
+}
+
+// Starts a scan, or joins the one that is running, and waits for its end.
+export async function scanNow(): Promise<void> {
+    setScanning(true)
+    await act(async () => {
+        const before = (await get<AppStatus>("/api/status")).lastScan
+        await post("/api/scan", {})
+        for (let status: AppStatus | undefined; status === undefined || status.scanning || status.lastScan === before;) {
+            await new Promise(resolve => setTimeout(resolve, SCAN_POLL_EVERY))
+            status = await get<AppStatus>("/api/status")
+        }
+    })
+    setScanning(false)
+}
+
+// ── The list's search, filters and sort. They outlive a visit to another page, and all but the search a visit to the app ──
+
+const VIEW_KEY = "lancensus.view"
+
+interface View {
+    filters: Filters
+    sort: Sort
+}
+
+export const anyFilters: Filters = { tab: "all", onlyNew: false, category: "", owner: "", target: "" }
+
+function rememberedView(): View {
+    const view: View = { filters: anyFilters, sort: { column: "ip", descending: false } }
+    try {
+        const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}") as Partial<View>
+        return { filters: { ...view.filters, ...saved.filters }, sort: { ...view.sort, ...saved.sort } }
+    } catch {
+        return view // storage can be blocked, or hold nonsense
+    }
+}
+
+const [view, setView] = createSignal(rememberedView())
+export const [query, setQuery] = createSignal("")
+
+export function filters(): Filters {
+    return view().filters
+}
+
+export function sort(): Sort {
+    return view().sort
+}
+
+export function changeView(change: { filters?: Partial<Filters>, sort?: Sort }): void {
+    const next = { filters: { ...filters(), ...change.filters }, sort: change.sort ?? sort() }
+    setView(next)
+    try {
+        localStorage.setItem(VIEW_KEY, JSON.stringify(next))
+    } catch {
+        // Then it is only remembered until the page closes
+    }
+}

@@ -1,3 +1,15 @@
+FROM --platform=$BUILDPLATFORM node:26.14.0-alpine AS frontend
+
+WORKDIR /src/frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+
+COPY assets/logo.svg /src/assets/
+COPY frontend/ .
+RUN npm run build
+
+
 FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS builder
 
 RUN apk add --no-cache libcap-setcap
@@ -8,6 +20,7 @@ COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 
 COPY backend/ .
+COPY --from=frontend /src/frontend/dist/ internal/web/ui/
 
 ARG TARGETOS TARGETARCH
 ARG VERSION="development"

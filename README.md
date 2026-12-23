@@ -21,8 +21,25 @@ sign-in yet, so first change `HOST` in `docker-compose.yml` to `127.0.0.1`:
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
 docker build -t zodac/lancensus .
 docker compose up -d
-curl http://127.0.0.1:8282/api/devices
 ```
+
+Then open <http://127.0.0.1:8282>.
+
+To work on the interface with that running, and see each change at once (Node.js 26):
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+## Categories
+
+`CATEGORIES` sets the categories at startup, each a name and an icon: `Phone:phone,Laptop:laptop`. More can be added in the app. The icons are
+`camera`, `car`, `desktop`, `device`, `game`, `home`, `laptop`, `light`, `network`, `phone`, `plug`, `printer`, `router`, `server`, `speaker`,
+`storage`, `tablet`, `tv` and `watch`.
+
+## Releases
 
 A push to `main` that changes the app is released as a GitHub pre-release. Docker images start at 1.0.0.
 

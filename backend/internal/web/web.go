@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -23,7 +24,7 @@ type Pinger interface {
 }
 
 // Handler returns every route. Requests that change something are refused if another site's page made them.
-func Handler(database Pinger, api *API) http.Handler {
+func Handler(database Pinger, api *API, ui fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), healthTimeout)
@@ -36,11 +37,14 @@ func Handler(database Pinger, api *API) http.Handler {
 		w.WriteHeader(http.StatusOK)
 	})
 	api.register(mux)
+	registerUI(mux, ui)
 	protection := http.NewCrossOriginProtection()
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, problem{http.StatusForbidden, "requests from other sites are refused"})
 	}))
 	return protection.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", contentPolicy)
+		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)
 	}))

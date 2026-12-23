@@ -82,6 +82,17 @@ func TestSender(t *testing.T) {
 	}
 }
 
+func TestItself(t *testing.T) {
+	own := []netip.Prefix{netip.MustParsePrefix("10.0.0.5/24"), netip.MustParsePrefix("192.168.1.5/24")}
+	got := itself(theirs, own, netip.MustParsePrefix("192.168.1.0/24"))
+	if len(got) != 1 || got[0].IP != netip.MustParseAddr("192.168.1.5") || !slices.Equal(got[0].MAC, theirs) {
+		t.Errorf("got %v", got)
+	}
+	if got = itself(theirs, own, netip.MustParsePrefix("172.16.0.0/24")); len(got) != 0 {
+		t.Errorf("got %v in a subnet without an address", got)
+	}
+}
+
 func TestDefaultInterface(t *testing.T) {
 	routes := "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n" +
 		"wlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n" +
@@ -126,6 +137,13 @@ func TestRealNetwork(t *testing.T) {
 	if !slices.ContainsFunc(replies, func(r Reply) bool { return r.IP == neighbour }) {
 		t.Errorf("%s isn't in %v", neighbour, replies)
 	}
+	ifi, err := usable(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(replies, func(r Reply) bool { return slices.Equal(r.MAC, ifi.HardwareAddr) }) {
+		t.Errorf("this machine isn't in %v", replies)
+	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
@@ -134,10 +152,6 @@ func TestRealNetwork(t *testing.T) {
 	}
 
 	// A socket for every type of frame also sees what this machine sends
-	ifi, err := usable(name)
-	if err != nil {
-		t.Fatal(err)
-	}
 	fd, _, err := open(ifi, syscall.ETH_P_ALL)
 	if err != nil {
 		t.Fatal(err)

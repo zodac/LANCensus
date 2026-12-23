@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/zodac/LANCensus/internal/database"
@@ -56,7 +57,7 @@ func newSite(t *testing.T) *site {
 			return nil
 		},
 	}
-	s.server = httptest.NewServer(Handler(s.api.Store, s.api))
+	s.server = httptest.NewServer(Handler(s.api.Store, s.api, fstest.MapFS{}))
 	t.Cleanup(s.server.Close)
 	return s
 }
@@ -176,7 +177,7 @@ func TestOtherSitesAreRefused(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/scan", http.NoBody)
 		request.Header.Set(header, value)
-		Handler(s.api.Store, s.api).ServeHTTP(recorder, request)
+		Handler(s.api.Store, s.api, fstest.MapFS{}).ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusForbidden {
 			t.Errorf("%s: %s gave %d", header, value, recorder.Code)
 		}

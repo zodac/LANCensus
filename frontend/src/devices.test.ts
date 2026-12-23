@@ -1,0 +1,96 @@
+import { expect, test } from "vitest"
+import type { Device, Mac } from "./api"
+import { countDevices, mainMac, narrow, search, sortDevices, targetsOf, type Column, type Filters } from "./devices"
+import { ago } from "./format"
+
+const labels = {
+    categories: [{ id: 1, name: "Phone", icon: "phone", colour: "sky", fromEnvironment: true }],
+    owners: [{ id: 5, name: "Zoë", fromEnvironment: false }],
+}
+const anything: Filters = { tab: "all", onlyNew: false, category: "", owner: "", target: "" }
+
+function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Partial<Mac> = {}): Mac {
+    return {
+        mac: address, vendor: "", dnsName: "", status: "online", firstSeen: null, lastSeen: null, onlineSince: null,
+        addresses: ip === "" ? [] : [{ target, ip, lastSeen: "2026-01-01T00:00:00Z" }], ...more,
+    }
+}
+
+function device(id: number, more: Partial<Device> = {}): Device {
+    return {
+        id, name: "", categoryId: null, ownerId: null, notes: "", known: true, createdAt: "", status: "online", ip: "",
+        firstSeen: null, lastSeen: null, onlineSince: null, macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
+    }
+}
+
+const devices = [
+    device(1, { name: "Router 10", ip: "10.0.0.10", status: "offline", lastSeen: "2026-01-01T00:00:00Z" }),
+    device(2, { name: "router 9", ip: "10.0.0.9", categoryId: 1, ownerId: 5, lastSeen: "2026-01-02T00:00:00Z" }),
+    device(3, { known: false, status: "unknown" }),
+]
+
+function ids(list: Device[]): number[] {
+    return list.map(one => one.id)
+}
+
+test("the search looks at every text, and needs every word", () => {
+    const find = (query: string): number[] => ids(search(devices, query, anything, labels))
+    expect(find("")).toEqual([1, 2, 3])
+    expect(find("ROUTER")).toEqual([1, 2])
+    expect(find("  router phone ")).toEqual([2])
+    expect(find("zoë")).toEqual([2])
+    expect(find("00:00:03")).toEqual([3])
+    expect(find("10.0.0.1")).toEqual([1])
+    expect(find("unnamed")).toEqual([3])
+    expect(find("nothing")).toEqual([])
+})
+
+test("filters combine", () => {
+    const find = (filters: Partial<Filters>): number[] => {
+        const all = { ...anything, ...filters }
+        return ids(narrow(search(devices, "", all, labels), all))
+    }
+    expect(find({ category: "1" })).toEqual([2])
+    expect(find({ category: "none" })).toEqual([1, 3])
+    expect(find({ category: "none", tab: "offline" })).toEqual([1])
+    expect(find({ owner: "5", tab: "offline" })).toEqual([])
+    expect(find({ onlyNew: true })).toEqual([3])
+    expect(find({ onlyNew: true, tab: "online" })).toEqual([])
+    expect(find({ target: "eth0:10.0.0.0/8" })).toEqual([1, 2])
+})
+
+test("an unknown device is counted, but neither as online nor offline", () => {
+    expect(countDevices(devices)).toEqual({ total: 3, online: 1, offline: 1, unknown: 1, new: 1 })
+})
+
+test("sorting puts IPs in numeric order, and empty cells last both ways", () => {
+    const sorted = (column: Column, descending: boolean): number[] => ids(sortDevices(devices, { column, descending }, labels))
+    expect(sorted("ip", false)).toEqual([2, 1, 3])
+    expect(sorted("ip", true)).toEqual([1, 2, 3])
+    expect(sorted("device", false)).toEqual([2, 1, 3])
+    expect(sorted("device", true)).toEqual([1, 2, 3])
+    expect(sorted("lastSeen", false)).toEqual([2, 1, 3])
+    expect(sorted("status", false)).toEqual([2, 3, 1])
+    expect(sorted("owner", true)).toEqual([2, 1, 3])
+    expect(sorted("vendor", false)).toEqual([1, 2, 3])
+})
+
+test("the MAC shown is the one with the IP shown", () => {
+    const wifi = mac("00:00:00:00:00:0a", "10.0.0.5", undefined, { status: "offline" })
+    const cable = mac("00:00:00:00:00:0b", "10.0.0.6", "eth1:10.0.0.0/8")
+    const laptop = device(4, { ip: "10.0.0.6", macs: [wifi, cable] })
+    expect(mainMac(laptop)).toBe(cable)
+    expect(mainMac({ ...laptop, ip: "" })).toBe(wifi)
+    expect(targetsOf([laptop])).toEqual(["eth0:10.0.0.0/8", "eth1:10.0.0.0/8"])
+})
+
+test("times are relative", () => {
+    const now = new Date("2026-03-10T12:00:00Z")
+    expect(ago(null, now)).toBe("Never")
+    expect(ago("2026-03-10T12:00:30Z", now)).toBe("Just now")
+    expect(ago("2026-03-10T11:59:01Z", now)).toBe("Just now")
+    expect(ago("2026-03-10T11:58:59Z", now)).toBe("1 minute ago")
+    expect(ago("2026-03-10T09:00:00Z", now)).toBe("3 hours ago")
+    expect(ago("2026-03-01T09:00:00Z", now)).toBe("1 week ago")
+    expect(ago("2024-01-01T00:00:00Z", now)).toBe("2 years ago")
+})

@@ -2,8 +2,8 @@
 # ------------------------------------------------------------------------------
 # Script Name:  generate_notices.sh
 #
-# Description:  Writes THIRD_PARTY_NOTICES.txt: the licence texts of everything compiled into the program (Go itself and
-#               the Go modules). Their licences ask for these to go with every copy, so the Docker image includes the file.
+# Description:  Writes THIRD_PARTY_NOTICES.txt: the licence texts of everything compiled into the program (Go itself,
+#               the Go modules, and the npm packages of the interface). Their licences ask for these to go with every copy, so the Docker image includes the file.
 #               publish.yml runs this for each release and commits the result, so nobody needs to run it by hand. Between
 #               releases the committed file can therefore be behind the dependencies.
 #
@@ -63,6 +63,24 @@ mkdir -p "${CACHE_DIR}"
             while read -r module version root file; do
                 print_licence "${module} ${version} (${file#"${root}/"})" "${file}"
             done < /tmp/licences'
+
+    # Only the packages that can end up in the interface, and not the tools that build it
+    node_image="$(grep -oP '^FROM .*\Knode:\S+' Dockerfile)"
+    # shellcheck disable=SC2016  # expanded by the container's shell
+    docker run --rm -u "${host_uid}:${host_gid}" -e HOME=/tmp -v "${PWD}/frontend:/src:ro" -w /tmp "${node_image}" sh -euc '
+            cp /src/package.json /src/package-lock.json .
+            npm ci --omit=dev --ignore-scripts --no-audit --no-fund >&2
+            npm ls --omit=dev --all --parseable | tail -n +2 | sort -u > packages
+            [ -s packages ] || { echo "No npm packages found" >&2; exit 1; }
+            line="$(printf "=%.0s" $(seq 80))"
+            while read -r dir; do
+                licence="$(find "${dir}" -maxdepth 1 -type f -iname "licen[cs]e*" | head -n 1)"
+                name="$(node -p "const p = require(process.argv[1]); p.name + \" \" + p.version" "${dir}/package.json")"
+                [ -n "${licence}" ] || { echo "No licence file in: ${name}" >&2; exit 1; }
+                printf "\n%s\n%s (%s)\n%s\n\n" "${line}" "${name}" "${licence##*/}" "${line}"
+                cat "${licence}"
+                echo
+            done < packages'
 } > "${notices}"
 
 if [[ "${1:-}" == "--check" ]]; then

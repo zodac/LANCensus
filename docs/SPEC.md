@@ -40,8 +40,8 @@ export, IP history, API tokens, Linux packages, 32-bit builds, Swagger UI, selec
 | Sign-in | `coreos/go-oidc` and `golang.org/x/oauth2` |
 | Logging | `log/slog` |
 | Scanner | ARP over a raw `AF_PACKET` socket. Written from the protocol, not from `arp-scan`'s code, which is GPL |
-| Frontend | SolidJS, TypeScript and Vite, built in the Dockerfile and embedded in the program. The build output is never committed |
-| Styling | **Proposed:** one small stylesheet of our own, and only the icons in use as inline SVG (see [Interface](#interface)) |
+| Frontend | SolidJS 1.9 (the stable Vite plugin doesn't support 2 yet), TypeScript 6 (nor does its linter 7) and Vite, built in the Dockerfile and embedded in the program. The build output is never committed |
+| Styling | One small stylesheet of our own, and icons drawn for this app as inline SVG (see [Interface](#interface)) |
 
 Go lives in `backend/` (module `github.com/zodac/LANCensus`, program `lancensus`), the UI in `frontend/`.
 
@@ -91,14 +91,15 @@ addresses use `inet`.
 9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow. Subnets larger than a
    `/16` are refused.
 10. An interface that is down or has its cable out is a failed target, as a scan on it would hear nothing and make every device look offline.
-11. A target that is no longer scanned can't keep a device online. A device is "Unknown" only if none of its targets is being scanned.
+11. The machine that runs LANCensus never answers its own requests, so each successful scan adds its MAC and address on that interface and subnet.
+12. A target that is no longer scanned can't keep a device online. A device is "Unknown" only if none of its targets is being scanned.
 
 ### Devices
 
 - **List:** name, category, owner, IP (a link to `http://<ip>`), MAC, vendor, last seen or online since, known, online. Refreshes every minute
   without losing the search, filters, sort or an edit in progress.
-- **Search** by any text shown. **Filter** by category, owner, target, known and online, in any combination. **Sort** by any column, with IPs in
-  numeric order. The browser remembers filters and sort.
+- **Search** by any text shown except times, and by DNS name. Every word must match. **Filter** by category, owner, target, known and online, in any
+  combination. **Sort** by any column, with IPs in numeric order. Empty cells sort last. The browser remembers filters and sort.
 - **Counts** of total, online, offline and new devices, as the tiles in [Device list](#device-list) describe.
 - **Edit** name, category, owner, notes and known. Names may hold any character, `/` included.
 - **Add** a device by hand from its MAC, with an optional name. It starts as known. A MAC that already exists returns the existing device and changes
@@ -126,7 +127,7 @@ leaves its devices without it. One removed from the environment becomes an ordin
 - Events: a new device. **Proposed:** also a chosen device going offline or returning, through a per-device switch, in the uptime step.
 - All the devices found by one scan go in one message, naming each device's IP, MAC, vendor and interface. Every new device is also logged.
 - Sent outside the scan loop, with a timeout and a few retries. A stopped Apprise never delays a scan.
-- A test button reports whether Apprise accepted the message.
+- A test button on the About page reports whether Apprise accepted the message.
 
 ### Network tools
 
@@ -160,15 +161,16 @@ of its code or images are ever copied into the app, its MIT notice must go with 
 
 The home page, from top to bottom:
 
-1. Tiles for total, online, offline and new. They follow the search and menus, but not the tabs or the **New** toggle.
+1. Tiles for total (with how many are unknown, if any), online, offline and new. They follow the search and menus, but not the tabs or the **New**
+   toggle.
 2. One row of controls: tabs for all, online and offline; a **New** toggle that combines with any tab; search; and menus for category, owner and
-   scan target.
+   scan target. Then **Add device**.
 3. The table. The **device** column holds the category's icon, the name, a "New" badge, the MAC in small monospaced text ("+1" if there are more)
    and the category as a coloured pill. Then owner, IP, vendor, status as a pill with a dot, and last seen as relative time, with the exact time
    on hover. Clicking a row opens the device, and clicking an IP opens it in the browser.
 
-"New" means not yet known. Clicking the badge marks the device as known. Ticking rows shows a bar with **Merge** and **Delete**. On a phone, vendor,
-owner and last seen are hidden, and the page never scrolls sideways.
+"New" means not yet known. Clicking the badge marks the device as known. Ticking rows shows a bar with **Merge** and **Delete**, which
+only ever act on ticked rows that the filters show. On a phone, vendor, owner and last seen are hidden, and the page never scrolls sideways.
 
 ### Device page
 
@@ -260,7 +262,7 @@ Until step 6, `OIDC_ENABLED=true` stops startup, so that nobody believes the app
 | `TIMEOUT` | Seconds between scans | `120` |
 | `OFFLINE_AFTER_MISSED_SCANS` | Grace period | `3` |
 | `PRESENCE_RETENTION_DAYS` | How long to keep uptime data | `365` |
-| `CATEGORIES` | Seeded categories with icons, such as `Phone:phone,Laptop:laptop`. Each gets the next colour of the set | A short built-in list |
+| `CATEGORIES` | Seeded categories with icons, such as `Phone:phone,Laptop:laptop`. The README lists the icons, and any other name is drawn as a plain device. Each gets the next colour of the set | A short built-in list |
 | `OWNERS` | Seeded owners, separated by commas | None |
 | `APPRISE_URL` † | Full notify address, such as `http://127.0.0.1:8000/notify/lancensus` | None (off) |
 | `APPRISE_TAG` | Which of Apprise's services to use | None (untagged ones) |
@@ -315,9 +317,9 @@ Adapt the workflows and scripts in `reference/.github`, which follow the owner's
 - **Before 1.0.0** the GitHub release is a pre-release, and no image is published. From 1.0.0, `zodac/lancensus:<version>` and `latest` go to Docker
   Hub.
 - The publish workflow can also be started by hand. It is then a dry run unless told otherwise, and releases nothing.
-- The frontend's gate steps come with it in step 4, and the vendor list's update in step 3.
 - **The gate**, `.github/scripts/lint_and_tests.sh`, runs the same locally and on GitHub: workflows, shell, Go tests with the race detector and
-  `golangci-lint`, `govulncheck`, frontend types, lint and tests, licence notices, import script, Dockerfile lint, image scan, size limits, Markdown.
+  `golangci-lint`, `govulncheck`, frontend types, lint and tests, licence notices, import script, Dockerfile lint, image scan, size limits, Markdown,
+  and the image in a real browser on a network without internet access.
 - Independent gate steps run at the same time. Tests that need PostgreSQL start a throwaway container.
 - The scanner sits behind an interface so that its rules are tested without a network. Its packets are tested for real between network namespaces
   or containers.

@@ -142,6 +142,17 @@ func sender(own []netip.Prefix, subnet netip.Prefix) netip.Addr {
 	return netip.IPv4Unspecified()
 }
 
+// itself is this machine's part of a scan's result, as nothing answers its own requests.
+func itself(mac net.HardwareAddr, own []netip.Prefix, subnet netip.Prefix) []Reply {
+	replies := []Reply{}
+	for _, p := range own {
+		if subnet.Contains(p.Addr()) {
+			replies = append(replies, Reply{MAC: mac, IP: p.Addr()})
+		}
+	}
+	return replies
+}
+
 // hosts lists a subnet's addresses, without the two that no device can have.
 func hosts(subnet netip.Prefix) []netip.Addr {
 	all := []netip.Addr{}
@@ -154,7 +165,7 @@ func hosts(subnet netip.Prefix) []netip.Addr {
 	return all
 }
 
-// Scan asks for every address of a target, and returns each answer once.
+// Scan asks for every address of a target, and returns each answer once, and this machine's own addresses there.
 func (Scanner) Scan(ctx context.Context, target Target) ([]Reply, error) {
 	ifi, err := usable(target.Interface)
 	if err != nil {
@@ -167,7 +178,8 @@ func (Scanner) Scan(ctx context.Context, target Target) ([]Reply, error) {
 	defer func() { _ = syscall.Close(fd) }()
 
 	s := session{fd: fd, mac: ifi.HardwareAddr, subnet: target.Subnet, found: map[string]Reply{}, answered: map[netip.Addr]bool{}}
-	from := sender(addresses(ifi), target.Subnet)
+	own := addresses(ifi)
+	from := sender(own, target.Subnet)
 	for range rounds {
 		for _, ip := range hosts(target.Subnet) {
 			if s.answered[ip] {
@@ -188,7 +200,7 @@ func (Scanner) Scan(ctx context.Context, target Target) ([]Reply, error) {
 	if _, err = usable(target.Interface); err != nil {
 		return nil, err
 	}
-	replies := make([]Reply, 0, len(s.found))
+	replies := itself(ifi.HardwareAddr, own, target.Subnet)
 	for _, r := range s.found {
 		replies = append(replies, r)
 	}

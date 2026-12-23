@@ -1,0 +1,127 @@
+import { createEffect, createMemo, createSignal, For, Match, on, onMount, Show, Switch, type JSX } from "solid-js"
+import { countDevices, displayName, type Counts } from "./devices"
+import { count, exact } from "./format"
+import { Icon } from "./icons"
+import { About } from "./pages/about"
+import { DeviceList } from "./pages/device-list"
+import { DevicePage } from "./pages/device"
+import { Labels } from "./pages/labels"
+import { CloseButton } from "./parts"
+import { deviceId, Link, navigate, path } from "./router"
+import { actionProblem, anyFilters, changeView, keepFresh, refreshProblem, scanning, scanNow, setActionProblem, setQuery, state } from "./state"
+
+function counts(): Counts {
+    return countDevices(state.devices)
+}
+
+function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
+    return (
+        <nav id="sidebar" class="sidebar" classList={{ open: props.open }} aria-label="Main" onClick={event => {
+            if ((event.target as Element).closest("a")) {
+                props.onLeave()
+            }
+        }}>
+            <div class="brand"><img src="/logo.svg" alt="" width="32" height="32" />LANCensus</div>
+            <div class="network">
+                <div class="split"><span>Network</span><span>{counts().online}/{counts().total}</span></div>
+                <progress max={Math.max(counts().total, 1)} value={counts().online} aria-label="Devices online" />
+                <div class="split"><span class="text-online">{counts().online} online</span><span>{counts().offline} offline</span></div>
+            </div>
+            <div class="links">
+                <Link to="/" current={path() === "/" || deviceId(path()) !== undefined}><Icon name="devices" />Devices</Link>
+                <Link to="/labels" current={path() === "/labels"}><Icon name="labels" />Categories and owners</Link>
+                <Link to="/about" current={path() === "/about"}><Icon name="about" />About</Link>
+            </div>
+            <div class="version">LANCensus {state.status?.version}</div>
+        </nav>
+    )
+}
+
+function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
+    const showNew = (): void => {
+        setQuery("")
+        changeView({ filters: { ...anyFilters, onlyNew: true } })
+        navigate("/")
+    }
+    return (
+        <header class="top-bar">
+            <button type="button" class="plain menu-button" aria-label="Menu" aria-expanded={props.menuOpen} aria-controls="sidebar" onClick={() => { props.onMenu() }}>
+                <Icon name="menu" />
+            </button>
+            <span class="online-count"><b class="text-online">{counts().online}</b> / {counts().total} <span class="wide">devices online</span></span>
+            <Show when={counts().new > 0}>
+                <button type="button" class="pill new" title="Show the new devices" onClick={showNew}>{counts().new} new</button>
+            </Show>
+            <button type="button" class="main scan" disabled={scanning()} onClick={() => void scanNow()}>
+                <Icon name="search" />{scanning() ? "Scanning…" : "Scan now"}
+            </button>
+        </header>
+    )
+}
+
+function Warnings(): JSX.Element {
+    const failing = createMemo(() => (state.status?.targets ?? []).filter(target => target.error !== ""))
+    return (
+        <div class="warnings" role="status">
+            <Show when={refreshProblem() !== ""}>
+                <p class="problem">{refreshProblem()}.<Show when={state.loaded}> What you see may be out of date.</Show></p>
+            </Show>
+            <Show when={actionProblem() !== ""}>
+                <p class="problem split"><span>{actionProblem()}</span><CloseButton label="Dismiss" onClick={() => setActionProblem("")} /></p>
+            </Show>
+            <For each={failing()}>
+                {target => (
+                    <p class="problem">
+                        <b>{target.target}</b> can't be scanned: {target.error}. It has failed since {exact(target.failingSince)}.
+                    </p>
+                )}
+            </For>
+        </div>
+    )
+}
+
+function pageTitle(): string {
+    const id = deviceId(path())
+    const device = state.devices.find(one => one.id === id)
+    if (device) {
+        return `${displayName(device)} · LANCensus`
+    }
+    const fresh = counts().new > 0 ? ` (${count(counts().new, "new device")})` : ""
+    return `LANCensus${fresh}`
+}
+
+export function App(): JSX.Element {
+    let main: HTMLElement | undefined
+    const [menuOpen, setMenuOpen] = createSignal(false)
+    onMount(keepFresh)
+    createEffect(() => {
+        document.title = pageTitle()
+    })
+    // Otherwise the focus stays on a link that is gone, and a screen reader says nothing
+    createEffect(on(path, () => main?.focus({ preventScroll: true }), { defer: true }))
+
+    return (
+        <div class="layout" onKeyDown={event => {
+            if (event.key === "Escape") {
+                setMenuOpen(false)
+            }
+        }}>
+            <Sidebar open={menuOpen()} onLeave={() => setMenuOpen(false)} />
+            <Show when={menuOpen()}><div class="backdrop" onClick={() => setMenuOpen(false)} /></Show>
+            <div class="content">
+                <TopBar menuOpen={menuOpen()} onMenu={() => setMenuOpen(open => !open)} />
+                <Warnings />
+                <main ref={main} tabindex="-1">
+                    <Show when={state.loaded} fallback={<p class="quiet">{refreshProblem() === "" ? "Loading…" : "Nothing to show yet."}</p>}>
+                        <Switch fallback={<p>There is no such page. <Link to="/">Go to the devices</Link></p>}>
+                            <Match when={path() === "/"}><DeviceList /></Match>
+                            <Match when={deviceId(path())} keyed>{id => <DevicePage id={id} />}</Match>
+                            <Match when={path() === "/labels"}><Labels /></Match>
+                            <Match when={path() === "/about"}><About /></Match>
+                        </Switch>
+                    </Show>
+                </main>
+            </div>
+        </div>
+    )
+}

@@ -11,10 +11,13 @@
 #                 markdown   markdownlint
 #                 compose    docker-compose.yml is valid
 #                 go         gofmt, go vet, go test -race with a real PostgreSQL, golangci-lint
+#                 frontend   types, ESLint, stylelint and unit tests
 #                 network    the scanner's packets, against another container on a Docker network
-#                 vuln       govulncheck: known vulnerabilities in the Go code the app really calls
+#                 vuln       govulncheck: known vulnerabilities in the Go code the app really calls, and npm audit of the
+#                            packages that are built into the interface
 #                 notices    every dependency has a licence file, for the notices made at release
 #                 image      hadolint, then build the image, scan it with grype, check its size and start it
+#                 browser    the image in a real browser, on a network with no internet access
 #
 #               The steps are independent, so they all run at the same time. Each one's output is shown when it ends.
 #
@@ -33,7 +36,7 @@ GRYPE_IMAGE="anchore/grype:v0.124.0"
 SCRIPTS_DIR=".github/scripts"
 RUNTIME_IMAGE="lancensus:gate"
 CACHE_DIR="${GATE_CACHE_DIR:-${HOME}/.cache/lancensus-gate}"
-ALL_STEPS=(workflows shell markdown compose go network vuln notices image)
+ALL_STEPS=(workflows shell markdown compose go frontend network vuln notices image browser)
 
 host_uid="$(id -u)"
 host_gid="$(id -g)"
@@ -96,6 +99,19 @@ step_network() {
 
 step_vuln() {
     in_go_image "${GO_IMAGE}" go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+    local node_image
+    node_image="$(grep -oP '^FROM .*\Knode:\S+' Dockerfile)"
+    docker run --rm -u "${host_uid}:${host_gid}" -e HOME=/tmp -v "${PWD}/frontend:/src:ro" -w /src "${node_image}" npm audit --omit=dev
+}
+
+step_frontend() {
+    "${SCRIPTS_DIR}/lint_frontend.sh"
+}
+
+step_browser() {
+    # Its own tag, as the image step may run at the same time. Whichever comes second takes the layers of the first
+    docker build --quiet -t "${RUNTIME_IMAGE}-browser" .
+    "${SCRIPTS_DIR}/test_browser.sh" "${RUNTIME_IMAGE}-browser"
 }
 
 step_notices() {

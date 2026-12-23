@@ -1,0 +1,141 @@
+// The requests of docs/SPEC.md's API section, and what they answer.
+
+export type Status = "online" | "offline" | "unknown"
+
+export interface Address {
+    target: string
+    ip: string
+    lastSeen: string
+}
+
+export interface Mac {
+    mac: string
+    vendor: string
+    dnsName: string
+    status: Status
+    firstSeen: string | null
+    lastSeen: string | null
+    onlineSince: string | null
+    addresses: Address[]
+}
+
+export interface Device {
+    id: number
+    name: string
+    categoryId: number | null
+    ownerId: number | null
+    notes: string
+    known: boolean
+    createdAt: string
+    status: Status
+    ip: string
+    firstSeen: string | null
+    lastSeen: string | null
+    onlineSince: string | null
+    macs: Mac[]
+}
+
+export interface Category {
+    id: number
+    name: string
+    icon: string
+    colour: string
+    fromEnvironment: boolean
+}
+
+export interface Owner {
+    id: number
+    name: string
+    fromEnvironment: boolean
+}
+
+export interface Target {
+    target: string
+    interface: string
+    error: string
+    failingSince: string | null
+    lastSuccess: string | null
+    found: number
+}
+
+export interface AppStatus {
+    version: string
+    notifications: boolean
+    scanning: boolean
+    lastScan: string | null
+    targets: Target[]
+}
+
+type Method = "GET" | "POST" | "PATCH" | "DELETE"
+
+async function send(method: Method, path: string, body?: object, signal?: AbortSignal): Promise<Response> {
+    let response: Response
+    try {
+        response = await fetch(path, {
+            method,
+            signal,
+            headers: body ? { "Content-Type": "application/json" } : {},
+            body: body ? JSON.stringify(body) : undefined,
+        })
+    } catch (error) {
+        if (signal?.aborted === true) {
+            throw error
+        }
+        throw new Error("LANCensus can't be reached", { cause: error })
+    }
+    if (!response.ok) {
+        throw new Error(await problemIn(response))
+    }
+    return response
+}
+
+// The app explains its errors. A reverse proxy in front of it may answer with something else.
+async function problemIn(response: Response): Promise<string> {
+    try {
+        const { error } = await response.json() as { error?: unknown }
+        if (typeof error === "string" && error !== "") {
+            return error.charAt(0).toUpperCase() + error.slice(1)
+        }
+    } catch {
+        // Not JSON
+    }
+    return `The server answered ${String(response.status)} ${response.statusText}`.trimEnd()
+}
+
+export async function get<T>(path: string): Promise<T> {
+    return await (await send("GET", path)).json() as T
+}
+
+export async function post<T>(path: string, body: object): Promise<T> {
+    return await (await send("POST", path, body)).json() as T
+}
+
+// For requests whose answer is empty, or isn't needed.
+export async function change(method: Method, path: string, body?: object): Promise<void> {
+    await send(method, path, body)
+}
+
+// Calls onPort for each open port as it is found. Returns whether the scan got to its end.
+export async function scanPorts(id: number, range: { from: number, to: number }, signal: AbortSignal, onPort: (port: number) => void): Promise<boolean> {
+    const response = await send("POST", `/api/devices/${String(id)}/port-scan`, range, signal)
+    let finished = false
+    for await (const line of lines(response)) {
+        const { port, done } = JSON.parse(line) as { port?: number, done?: boolean }
+        if (port !== undefined) {
+            onPort(port)
+        }
+        finished = done ?? finished
+    }
+    return finished
+}
+
+async function* lines(response: Response): AsyncGenerator<string> {
+    const reader = response.body?.getReader()
+    const decoder = new TextDecoder()
+    let rest = ""
+    for (let part = await reader?.read(); part?.done === false; part = await reader?.read()) {
+        const pieces = (rest + decoder.decode(part.value, { stream: true })).split("\n")
+        rest = pieces.pop() ?? ""
+        yield* pieces.filter(piece => piece !== "")
+    }
+}

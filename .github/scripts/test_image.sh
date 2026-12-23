@@ -4,7 +4,7 @@
 #
 # Description:  Checks a built image: that it keeps to the size limits of docs/SPEC.md, and that it starts the way
 #               docker-compose.yml runs it (non-root, read-only, no capability but NET_RAW), becomes healthy on the
-#               port it is given, finds another container by scanning, and notices when that one leaves.
+#               port it is given, finds another container by scanning, serves the interface, and notices when that one leaves.
 #
 # Usage:        .github/scripts/test_image.sh <image>      (from the repository root)
 #
@@ -101,6 +101,8 @@ expect_neighbour() {
     fail "The neighbour is '${found}', not ${1}"
 }
 expect_neighbour online
+page="$(curl -fsS --max-time 5 "http://${subnet}.10:${port}/")"
+[[ "${page}" == *'<script type="module"'* ]] || fail "The interface isn't in the image"
 docker stop --timeout 1 "${name}-neighbour" >/dev/null
 expect_neighbour offline
 

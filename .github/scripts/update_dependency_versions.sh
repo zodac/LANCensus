@@ -7,13 +7,15 @@
 #                 - golangci-lint, likewise: lint_and_tests.sh and ai-sandbox-configuration/Dockerfile
 #                 - PostgreSQL, in lint_and_tests.sh and docker-compose.yml
 #                 - The linters' and scanners' versions in .github/scripts
+#                 - Node.js, in the Dockerfile
 #                 - Go modules, direct and indirect
+#                 - npm packages, direct and indirect. The browser tests' Docker image follows @playwright/test
 #                 - The list of MAC address vendors
 #                 - Git submodules, to their highest X.Y.Z tag
 #                 - The sandbox's Debian packages, with the ai-sandbox submodule's own updater
 #                 - GitHub Actions, to their latest release
 #
-#               Docker images stay within their current MAJOR version (Go modules do too, by
+#               Docker images and npm packages stay within their current MAJOR version (Go modules do too, by
 #               design): a new major needs its code changes, so it is reported at the end instead of applied.
 #               Pre-releases are never used.
 #
@@ -157,6 +159,7 @@ update_postgres() {
 
 update_images() {
     update_go || warn "Go was not updated"
+    update_image node "" -alpine "${DOCKERFILE}" || warn "Node.js was not updated"
     update_image golangci/golangci-lint v "" "${GATE_SCRIPT}" "${SANDBOX_DOCKERFILE}" || warn "golangci-lint was not updated"
     update_image anchore/grype v "" "${GATE_SCRIPT}" || warn "grype was not updated"
     update_postgres || warn "PostgreSQL was not updated"
@@ -188,6 +191,40 @@ update_go_modules() {
     [[ "${new}" == v* ]] || return 1
     sed -i "s|^GOVULNCHECK_VERSION=.*|GOVULNCHECK_VERSION=\"${new}\"|" "${GATE_SCRIPT}"
     report "govulncheck" "${old}" "${new}"
+}
+
+# ── npm packages ──────────────────────────────────────────────────────────────
+
+update_npm_packages() {
+    local node_image host_uid host_gid before after name new old latest outdated playwright
+    node_image="$(grep -oP '^FROM .*\Knode:\S+' "${DOCKERFILE}")"
+    host_uid="$(id -u)"
+    host_gid="$(id -g)"
+    before="$(<frontend/package-lock.json)"
+    # Pinned exactly, as its Docker image must be of the same version and may be published later
+    playwright="$(curl_get https://registry.npmjs.org/@playwright/test/latest | jq -r .version)"
+    if [[ "${playwright}" == 1.* ]] && curl_get -o /dev/null \
+        -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+        "https://mcr.microsoft.com/v2/playwright/manifests/v${playwright}-noble"; then
+        sed -i -E "s|(\"@playwright/test\": \")[^\"]+|\1${playwright}|" frontend/package.json
+    else
+        warn "Playwright ${playwright} has no Docker image yet, skipping it"
+    fi
+    docker run --rm -u "${host_uid}:${host_gid}" -e HOME=/tmp -v "${PWD}/frontend:/src" -w /src "${node_image}" \
+        npm update --save --package-lock-only --ignore-scripts --no-audit --no-fund >/dev/null || return 1
+    after="$(<frontend/package-lock.json)"
+    while read -r name new; do
+        old="$(jq -r --arg name "node_modules/${name}" '.packages[$name].version // "new"' <<< "${before}")"
+        report "${name}" "${old}" "${new}"
+    done < <(jq -r '.packages as $all | $all[""] | (.dependencies + .devDependencies) | keys[]
+        | "\(.) \($all["node_modules/" + .].version)"' <<< "${after}" || true)
+
+    # It exits with 1 when it finds any
+    outdated="$(docker run --rm -u "${host_uid}:${host_gid}" -e HOME=/tmp -v "${PWD}/frontend:/src:ro" -w /src "${node_image}" \
+        npm outdated --json || true)"
+    while read -r name new latest; do
+        NEW_MAJORS+=("${name}: ${new} → ${latest}")
+    done < <(jq -r 'to_entries[] | select(.value.wanted != .value.latest) | "\(.key) \(.value.wanted) \(.value.latest)"' <<< "${outdated}" || true)
 }
 
 # ── Submodules ────────────────────────────────────────────────────────────────
@@ -246,6 +283,8 @@ echo "🔍 Docker images"
 update_images
 echo "🔍 Go modules"
 update_go_modules || warn "The Go modules were not updated"
+echo "🔍 npm packages"
+update_npm_packages || warn "The npm packages were not updated"
 echo "🔍 Vendor list"
 "${SCRIPTS_DIR}/update_vendor_list.sh" || warn "The vendor list was not updated"
 echo "🔍 Submodules"

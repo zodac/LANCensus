@@ -83,6 +83,11 @@ func run(ctx context.Context) error {
 		return err
 	}
 
+	ui, err := web.EmbeddedUI()
+	if err != nil {
+		return fmt.Errorf("open the interface: %w", err)
+	}
+
 	options := monitor.Options{
 		Interfaces: settings.Interfaces, Scans: settings.Scans, Interval: settings.ScanInterval, Missed: settings.OfflineAfterMissedScans,
 		AppURL: settings.AppURL, Vendor: makers.Name, Lookup: monitor.LookupName,
@@ -101,5 +106,5 @@ func run(ctx context.Context) error {
 	defer group.Wait()
 	defer stop()
 	group.Go(func() { scans.Run(ctx) })
-	return web.Serve(ctx, settings.Listen, web.Handler(devices, api))
+	return web.Serve(ctx, settings.Listen, web.Handler(devices, api, ui))
 }
