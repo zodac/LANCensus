@@ -91,7 +91,8 @@ func run(ctx context.Context) error {
 
 	options := monitor.Options{
 		Interfaces: settings.Interfaces, Scans: settings.Scans, Interval: settings.ScanInterval, Missed: settings.OfflineAfterMissedScans,
-		AppURL: settings.AppURL, Vendor: makers.Name, Lookup: monitor.LookupName,
+		Retention: time.Duration(settings.PresenceRetentionDays) * 24 * time.Hour,
+		AppURL:    settings.AppURL, Vendor: makers.Name, Lookup: monitor.LookupName,
 	}
 	api := &web.API{Version: version, Store: devices, Ports: portscan.New(), Vendor: makers.Name, Wake: arp.Wake}
 	if settings.AppriseURL != "" {

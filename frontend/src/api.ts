@@ -27,6 +27,7 @@ export interface Device {
     ownerId: number | null
     notes: string
     known: boolean
+    alerts: boolean // a notification when it goes offline or returns
     createdAt: string
     status: Status
     ip: string
@@ -34,6 +35,17 @@ export interface Device {
     lastSeen: string | null
     onlineSince: string | null
     macs: Mac[]
+}
+
+export interface Period {
+    status: Status
+    from: string
+    until: string
+}
+
+export interface Uptime {
+    percentages: Array<{ days: number, percent: number | null }> // null: it wasn't scanned in that time
+    timeline: Period[]
 }
 
 export interface Category {

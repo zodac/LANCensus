@@ -787,6 +787,85 @@ dt {
     width: 100%;
 }
 
+.uptimes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.uptimes button {
+    display: grid;
+    text-align: left;
+}
+
+.uptimes button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.timeline {
+    display: block;
+    width: 100%;
+    height: 28px;
+}
+
+.timeline .online,
+.swatch-online {
+    fill: var(--online);
+    background: var(--online);
+}
+
+.timeline .offline,
+.swatch-offline {
+    fill: var(--quiet);
+    background: var(--quiet);
+}
+
+.timeline .unknown,
+.swatch-unknown {
+    fill: var(--page);
+    background: var(--page);
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 8px 0;
+}
+
+.legend li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.legend span {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+}
+
+/* As low as in the timeline */
+.legend .swatch-offline {
+    height: 5px;
+}
+
+.legend .swatch-unknown {
+    border: 1px solid var(--quiet);
+}
+
+summary {
+    cursor: pointer;
+}
+
+.times {
+    max-height: 240px;
+    margin-top: 8px;
+    overflow-y: auto;
+}
+
 /* Categories, owners and About */
 
 .columns {

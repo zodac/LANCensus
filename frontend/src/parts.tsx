@@ -5,7 +5,7 @@ import { ago, exact, messageOf } from "./format"
 import { DeviceIcon, Icon } from "./icons"
 import { mayEdit, state } from "./state"
 
-const statusNames: Record<Status, string> = { online: "Online", offline: "Offline", unknown: "Unknown" }
+export const statusNames: Record<Status, string> = { online: "Online", offline: "Offline", unknown: "Unknown" }
 
 export function StatusPill(props: { status: Status }): JSX.Element {
     return <span class={`pill ${props.status}`}><span class="dot" />{statusNames[props.status]}</span>

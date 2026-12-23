@@ -89,7 +89,8 @@ func record(ctx context.Context, tx pgx.Tx, target string, at time.Time, seen []
 		args      []any
 	}{
 		{"update the MACs", `
-			UPDATE device_mac m SET vendor = s.vendor, first_seen = coalesce(m.first_seen, $3), last_seen = greatest(m.last_seen, $3)
+			UPDATE device_mac m SET vendor = s.vendor, first_seen = coalesce(m.first_seen, $3), last_seen = greatest(m.last_seen, $3),
+				tracked_from = coalesce(m.tracked_from, $3)
 			FROM unnest($1::text[], $2::text[]) AS s (mac, vendor) WHERE m.mac = s.mac::macaddr`, []any{macs, makers, at}},
 		{"update the addresses", `
 			INSERT INTO mac_address (mac, target, ip, last_seen)

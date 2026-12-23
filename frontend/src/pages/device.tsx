@@ -1,14 +1,16 @@
-import { createMemo, createSignal, For, onCleanup, Show, type JSX } from "solid-js"
-import { change, post, scanPorts, type Device, type Mac } from "../api"
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js"
+import { change, get, post, scanPorts, type Device, type Mac, type Uptime } from "../api"
 import { categoryOf, displayName, mainMac, ownerOf } from "../devices"
 import { count, exact, messageOf } from "../format"
 import { Icon } from "../icons"
 import { AddressLink, Ago, CategoryIcon, CategoryPill, Choice, Field, FormDialog, labelOptions, NewBadge, Problem, StatusPill } from "../parts"
 import { Link, navigate } from "../router"
 import { act, mayEdit, refresh, state } from "../state"
+import { percentText } from "../uptime"
 import { DeleteDialog } from "./delete-dialog"
+import { UptimePanel } from "./uptime"
 
-function Header(props: { device: Device, onEdit(): void, onDelete(): void }): JSX.Element {
+function Header(props: { device: Device, uptime: Uptime | undefined, onEdit(): void, onDelete(): void }): JSX.Element {
     const category = createMemo(() => categoryOf(props.device, state.categories))
     const details = (): string => [ownerOf(props.device, state.owners)?.name, mainMac(props.device)?.vendor]
         .filter(text => text !== undefined && text !== "").join(" · ")
@@ -46,6 +48,10 @@ function Header(props: { device: Device, onEdit(): void, onDelete(): void }): JS
                 <Show when={props.device.onlineSince} fallback={<div><dt>Last seen</dt><dd><Ago time={props.device.lastSeen} /></dd></div>}>
                     {since => <div><dt>Online since</dt><dd class="text-online"><Ago time={since()} /></dd></div>}
                 </Show>
+                <div>
+                    <dt>Uptime, 30 days</dt>
+                    <dd>{props.uptime ? percentText(props.uptime.percentages.find(one => one.days === 30)?.percent) : "…"}</dd>
+                </div>
             </dl>
         </section>
     )
@@ -160,6 +166,7 @@ function EditDialog(props: { initial: Device, onClose(): void }): JSX.Element {
     const [owner, setOwner] = createSignal(String(props.initial.ownerId ?? ""))
     const [notes, setNotes] = createSignal(props.initial.notes)
     const [known, setKnown] = createSignal(props.initial.known)
+    const [alerts, setAlerts] = createSignal(props.initial.alerts)
     const save = async (): Promise<void> => {
         await change("PATCH", `/api/devices/${String(props.initial.id)}`, {
             name: name(),
@@ -167,6 +174,7 @@ function EditDialog(props: { initial: Device, onClose(): void }): JSX.Element {
             ownerId: owner() === "" ? null : Number(owner()),
             notes: notes(),
             known: known(),
+            alerts: alerts(),
         })
         await refresh()
     }
@@ -185,6 +193,10 @@ function EditDialog(props: { initial: Device, onClose(): void }): JSX.Element {
                 {id => <textarea id={id} rows="6" maxlength="10000" value={notes()} onInput={event => setNotes(event.currentTarget.value)} />}
             </Field>
             <label class="option"><input type="checkbox" checked={known()} onChange={event => setKnown(event.currentTarget.checked)} />Known</label>
+            <label class="option"><input type="checkbox" checked={alerts()} onChange={event => setAlerts(event.currentTarget.checked)} />Notify when it goes offline or returns</label>
+            <Show when={alerts() && state.status?.notifications === false}>
+                <p class="quiet">Notifications are off, as APPRISE_URL isn't set.</p>
+            </Show>
         </FormDialog>
     )
 }
@@ -207,11 +219,21 @@ export function DevicePage(props: { id: number }): JSX.Element {
     const [editing, setEditing] = createSignal(false)
     const [deleting, setDeleting] = createSignal(false)
     const [splitting, setSplitting] = createSignal<Mac>()
+    const [uptime, setUptime] = createSignal<{ id: number, value: Uptime }>()
+    const uptimeOf = (id: number): Uptime | undefined => uptime()?.id === id ? uptime()?.value : undefined
+    // With each refresh of the list, which has no uptime. That one also reports when the server can't be reached
+    const refreshed = (): { id: number | undefined, at: Date } => ({ id: device()?.id, at: state.now })
+    createEffect(on(refreshed, ({ id }) => {
+        if (id !== undefined) {
+            get<{ uptime: Uptime }>(`/api/devices/${String(id)}`).then(found => setUptime({ id, value: found.uptime }), () => undefined)
+        }
+    }))
     return (
         <Show when={device()} fallback={<p>This device doesn't exist any more. <Link to="/">Go to the devices</Link></p>}>
             {found => (
                 <>
-                    <Header device={found()} onEdit={() => setEditing(true)} onDelete={() => setDeleting(true)} />
+                    <Header device={found()} uptime={uptimeOf(found().id)} onEdit={() => setEditing(true)} onDelete={() => setDeleting(true)} />
+                    <UptimePanel uptime={uptimeOf(found().id)} />
                     <Addresses device={found()} onSplit={setSplitting} />
                     <section class="panel">
                         <h2>Notes</h2>

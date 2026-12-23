@@ -181,6 +181,30 @@ test("a backup brings a deleted device back", async ({ page, request }) => {
     expect(file).toContain(`"ip": "${process.env["WIFI_IP"] ?? "?"}"`)
 })
 
+test("a device's page shows its uptime, and alerts can be switched on", async ({ page, request }) => {
+    const wifi = (await devices(request)).find(device => device.ip === process.env["WIFI_IP"])
+    await page.goto(`/devices/${String(wifi?.id)}`)
+    await expect(page.locator(".facts")).toContainText(/Uptime, 30 days\s*100%/)
+    await expect(page.getByRole("img", { name: "Online in the last 30 days: 100%" })).toBeVisible()
+    await page.getByRole("button", { name: "24 hours" }).click()
+    await expect(page.getByRole("img", { name: "Online in the last 24 hours: 100%" })).toBeVisible()
+    await page.getByText("Show the times").click()
+    await expect(page.locator(".times li").first()).toContainText("Online:")
+    await expect(page.locator(".times li").last()).toContainText("Unknown:") // before it was first seen
+
+    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByLabel("Notify when it goes offline or returns").check()
+    await expect(page.getByText("APPRISE_URL isn't set")).toBeVisible()
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await page.getByRole("button", { name: "Edit" }).click()
+    await expect(page.getByLabel("Notify when it goes offline or returns")).toBeChecked()
+
+    const never = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:06" } })).json() as FoundDevice
+    await page.goto(`/devices/${String(never.id)}`)
+    await expect(page.locator(".facts")).toContainText(/Uptime, 30 days\s*No data/)
+})
+
 test("a port scan finds an open port", async ({ page, request }) => {
     const wifi = (await devices(request)).find(device => device.ip === process.env["WIFI_IP"])
     await page.goto(`/devices/${String(wifi?.id)}`)
@@ -302,7 +326,7 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
     await pretendToBe(page, { name: "Zoë", role: "viewer" })
     const [first] = await devices(request)
     // Every button that is left. The user menu is a <summary>
-    const allowed = /^(All|Online|Offline|New|Device.*|Owner|IP address.*|Vendor|Status|Last seen|\d+ new|Menu)$/
+    const allowed = /^(All|Online|Offline|New|Device.*|Owner|IP address.*|Vendor|Status|Last seen|\d+ new|Menu|(24 hours|\d+ days)\s+.+)$/
     for (const path of ["/", `/devices/${String(first?.id)}`, "/labels", "/about"]) {
         await page.goto(path)
         await expect(page.locator("main .panel").first()).toBeVisible()

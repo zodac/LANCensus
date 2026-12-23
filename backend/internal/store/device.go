@@ -30,6 +30,7 @@ type Device struct {
 	OwnerID     *int64     `json:"ownerId"`
 	Notes       string     `json:"notes"`
 	Known       bool       `json:"known"`
+	Alerts      bool       `json:"alerts"` // send a notification when it goes offline or returns
 	CreatedAt   time.Time  `json:"createdAt"`
 	Status      Status     `json:"status"`
 	IP          string     `json:"ip"` // the lowest of those most recently seen, or empty
@@ -37,6 +38,7 @@ type Device struct {
 	LastSeen    *time.Time `json:"lastSeen"`
 	OnlineSince *time.Time `json:"onlineSince"`
 	MACs        []MAC      `json:"macs"`
+	Uptime      *Uptime    `json:"uptime,omitempty"` // only when one device is asked for
 }
 
 // MAC is one of a device's network cards.
@@ -85,13 +87,13 @@ func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int
 	err := pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
 		index := map[int64]int{}
 		rows, err := tx.Query(ctx, `
-			SELECT id, name, category_id, owner_id, notes, known, created_at FROM device
+			SELECT id, name, category_id, owner_id, notes, known, alerts, created_at FROM device
 			WHERE $1::bigint IS NULL OR id = $1 ORDER BY id`, id)
 		if err != nil {
 			return err
 		}
 		var d Device
-		if _, err = pgx.ForEachRow(rows, []any{&d.ID, &d.Name, &d.CategoryID, &d.OwnerID, &d.Notes, &d.Known, &d.CreatedAt}, func() error {
+		if _, err = pgx.ForEachRow(rows, []any{&d.ID, &d.Name, &d.CategoryID, &d.OwnerID, &d.Notes, &d.Known, &d.Alerts, &d.CreatedAt}, func() error {
 			index[d.ID] = len(devices)
 			devices = append(devices, d)
 			return nil
@@ -175,15 +177,9 @@ func macStatus(present bool, addresses []Address) Status {
 
 // summarise fills in what a device takes from its MACs.
 func (d *Device) summarise() {
-	d.Status = Offline
-	var current, latest []Address
+	var all, current, latest []Address
 	for _, m := range d.MACs {
-		switch {
-		case m.Status == Online:
-			d.Status = Online
-		case m.Status == Unknown && d.Status == Offline:
-			d.Status = Unknown
-		}
+		all = append(all, m.Addresses...)
 		d.FirstSeen = earlier(d.FirstSeen, m.FirstSeen)
 		d.OnlineSince = earlier(d.OnlineSince, m.OnlineSince)
 		if d.LastSeen == nil || (m.LastSeen != nil && m.LastSeen.After(*d.LastSeen)) {
@@ -201,6 +197,7 @@ func (d *Device) summarise() {
 			}
 		}
 	}
+	d.Status = macStatus(d.OnlineSince != nil, all)
 	if len(current) == 0 {
 		current = latest
 	}
@@ -255,6 +252,7 @@ type Changes struct {
 	Name       *string
 	Notes      *string
 	Known      *bool
+	Alerts     *bool
 	CategoryID **int64 // to nil: no category
 	OwnerID    **int64
 }
@@ -281,8 +279,13 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, c Changes) error {
 	result, err := s.pool.Exec(ctx, `
 		UPDATE device SET name = coalesce($2, name), notes = coalesce($3, notes), known = coalesce($4, known),
 			category_id = CASE WHEN $5 THEN $6 ELSE category_id END,
-			owner_id = CASE WHEN $7 THEN $8 ELSE owner_id END
-		WHERE id = $1`, id, c.Name, c.Notes, c.Known, c.CategoryID != nil, category, c.OwnerID != nil, owner)
+			owner_id = CASE WHEN $7 THEN $8 ELSE owner_id END,
+			alerts = coalesce($9, alerts),
+			-- Switched on while it is offline: the first alert is that it returns
+			alerted_offline = CASE WHEN $9 AND NOT alerts THEN NOT EXISTS (
+				SELECT FROM device_mac m JOIN presence p ON p.mac = m.mac WHERE m.device_id = device.id AND p.online_until IS NULL)
+				ELSE alerted_offline END
+		WHERE id = $1`, id, c.Name, c.Notes, c.Known, c.CategoryID != nil, category, c.OwnerID != nil, owner, c.Alerts)
 	if isCode(err, foreignKeyViolation) {
 		return InvalidError("that category or owner doesn't exist")
 	}

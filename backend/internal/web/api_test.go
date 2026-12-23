@@ -143,6 +143,22 @@ func TestDevicesAPI(t *testing.T) {
 	s.ask("GET", path, "", 404)
 }
 
+func TestUptimeAPI(t *testing.T) {
+	s := newSite(t)
+	s.seen("02:00:00:00:00:0a", "127.0.0.1")
+	got := decode[store.Device](t, s.ask("PATCH", "/api/devices/1", `{"alerts":true}`, 200))
+	if !got.Alerts || got.Uptime == nil || len(got.Uptime.Percentages) != 4 || len(got.Uptime.Timeline) != 1 || *got.Uptime.Percentages[2].Percent != 100 {
+		t.Errorf("got %+v", got)
+	}
+	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0b"}`, 201)
+	if text := s.ask("GET", "/api/devices/2", "", 200); !strings.Contains(text, `{"days":30,"percent":null}`) || !strings.Contains(text, `"timeline":[]`) {
+		t.Errorf("a device that was never seen: %s", text)
+	}
+	if list := s.ask("GET", "/api/devices", "", 200); strings.Contains(list, "uptime") {
+		t.Errorf("the list has the uptime: %s", list)
+	}
+}
+
 func TestBackupAPI(t *testing.T) {
 	s := newSite(t)
 	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a","name":"TV <lounge>"}`, 201)

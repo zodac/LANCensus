@@ -13,7 +13,7 @@ import (
 
 const (
 	backupFormat  = "lancensus-backup"
-	backupVersion = 1
+	backupVersion = 2 // 2 added the alerts
 )
 
 // Backup is everything about the devices except when each was online. It has their last addresses too, as after a loss not every
@@ -49,6 +49,7 @@ type BackupDevice struct {
 	Owner    string      `json:"owner"`    // empty: none
 	Notes    string      `json:"notes"`
 	Known    bool        `json:"known"`
+	Alerts   *bool       `json:"alerts"` // null in version 1, which had none
 	MACs     []BackupMAC `json:"macs"`
 }
 
@@ -121,7 +122,7 @@ func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 		}
 
 		if rows, err = tx.Query(ctx, `
-			SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), d.notes, d.known, m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
+			SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), d.notes, d.known, d.alerts, m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
 			FROM device d JOIN device_mac m ON m.device_id = d.id
 			LEFT JOIN category c ON c.id = d.category_id LEFT JOIN owner o ON o.id = d.owner_id
 			ORDER BY d.id, m.mac`); err != nil {
@@ -132,7 +133,7 @@ func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 			d          BackupDevice
 			m          BackupMAC
 		)
-		into := []any{&id, &d.Name, &d.Category, &d.Owner, &d.Notes, &d.Known, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen}
+		into := []any{&id, &d.Name, &d.Category, &d.Owner, &d.Notes, &d.Known, &d.Alerts, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen}
 		_, err = pgx.ForEachRow(rows, into, func() error {
 			if id != before {
 				before = id
@@ -315,8 +316,8 @@ func restoreDevice(
 	if err != nil {
 		return 0, false, err
 	}
-	if _, err = tx.Exec(ctx, "UPDATE device SET name = $2, category_id = $3, owner_id = $4, notes = $5, known = $6 WHERE id = $1",
-		id, d.Name, category, owner, d.Notes, d.Known); err != nil {
+	if _, err = tx.Exec(ctx, "UPDATE device SET name = $2, category_id = $3, owner_id = $4, notes = $5, known = $6, alerts = coalesce($7, alerts) WHERE id = $1",
+		id, d.Name, category, owner, d.Notes, d.Known, d.Alerts); err != nil {
 		return 0, false, err
 	}
 	for _, m := range d.MACs {

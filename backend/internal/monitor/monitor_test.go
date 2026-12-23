@@ -228,6 +228,44 @@ func TestOneMessageForOneScan(t *testing.T) {
 	}
 }
 
+func TestAlertsAreSent(t *testing.T) {
+	notifier := make(fakeNotifier, 10)
+	replies := append(answers(1, "192.168.1.2"), answers(2, "192.168.1.3")...)
+	network := &fakeNetwork{replies: replies}
+	m, s := newMonitor(t, network, func(o *Options) { o.Notifier, o.Retention = notifier, 24*time.Hour })
+	round := func(wantTitle, wantBody string) {
+		t.Helper()
+		m.scanAll(t.Context())
+		m.group.Wait()
+		title, body := "", ""
+		if len(notifier) > 0 {
+			sent := <-notifier
+			title, body = sent.title, sent.body
+		}
+		if title != wantTitle || !strings.HasPrefix(body, wantBody) {
+			t.Errorf("sent %q\n%s", title, body)
+		}
+	}
+	round("2 new devices on the network", "")
+	name, on := "NAS", true
+	for id, changes := range map[int64]store.Changes{1: {Name: &name, Alerts: &on}, 2: {Alerts: &on}} {
+		if err := s.UpdateDevice(t.Context(), id, changes); err != nil {
+			t.Fatal(err)
+		}
+	}
+	network.set(func() { network.replies = replies[1:] })
+	round("", "")
+	round("", "")
+	round("NAS is offline", "NAS (192.168.1.2) is offline, last seen on ")
+	round("", "")
+	network.set(func() { network.replies = replies })
+	round("NAS is back online", "NAS (192.168.1.2) is back online")
+	network.set(func() { network.replies = nil })
+	round("", "")
+	round("", "")
+	round("2 devices went offline or returned", "NAS (192.168.1.2) is offline")
+}
+
 func TestSlowNotificationsDontDelayScans(t *testing.T) {
 	network := &fakeNetwork{replies: answers(1, "192.168.1.2")}
 	m, _ := newMonitor(t, network, func(o *Options) { o.Notifier = make(fakeNotifier) }) // nobody receives

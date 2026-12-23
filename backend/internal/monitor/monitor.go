@@ -22,6 +22,7 @@ const (
 	dnsAtOnce      = 8
 	graceSlack     = 10 * time.Second
 	longestMessage = 50 // devices named in one notification
+	pruneEvery     = 24 * time.Hour
 )
 
 // Network is what the monitor needs from the network. The real one is arp.Scanner.
@@ -42,6 +43,7 @@ type Options struct {
 	Scans      []config.Scan
 	Interval   time.Duration
 	Missed     int
+	Retention  time.Duration // of presence and coverage. 0: for ever
 	AppURL     string
 
 	Vendor   func(mac net.HardwareAddr) string
@@ -75,6 +77,7 @@ type Monitor struct {
 	options Options
 	wake    chan struct{}
 	group   sync.WaitGroup // work that a scan leaves behind: DNS and notifications
+	pruned  time.Time      // only the scan loop uses it
 
 	lock     sync.Mutex // for the rest
 	scanning bool
@@ -171,6 +174,11 @@ func (m *Monitor) scanAll(ctx context.Context) {
 			slog.Error("Couldn't update the devices of a failed scan", "error", err)
 		}
 	}
+	alerts, err := m.store.Alerts(ctx, time.Now(), m.Rules())
+	if err != nil {
+		slog.Error("Couldn't check which devices went offline or returned", "error", err)
+	}
+	m.prune(ctx)
 
 	now := time.Now()
 	m.lock.Lock()
@@ -178,6 +186,49 @@ func (m *Monitor) scanAll(ctx context.Context) {
 	m.lock.Unlock()
 	if len(recorded.Moved) > 0 {
 		m.group.Go(func() { m.followUp(ctx, recorded, from) })
+	}
+	if len(alerts) > 0 {
+		m.group.Go(func() { m.sendAlerts(ctx, alerts) })
+	}
+}
+
+// prune deletes old uptime data once a day, and tries again after the next scan if that fails.
+func (m *Monitor) prune(ctx context.Context) {
+	now := time.Now()
+	if m.options.Retention == 0 || now.Sub(m.pruned) < pruneEvery {
+		return
+	}
+	if err := m.store.Prune(ctx, now.Add(-m.options.Retention)); err != nil {
+		slog.Error("Couldn't delete old uptime data", "error", err)
+		return
+	}
+	m.pruned = now
+}
+
+// sendAlerts tells which of the devices with alerts on went offline or returned, all in one message.
+func (m *Monitor) sendAlerts(ctx context.Context, alerts []store.Alert) {
+	lines := make([]string, len(alerts))
+	var title string
+	for i, one := range alerts {
+		name, state := one.Name, "is offline"
+		if name == "" {
+			name = one.MAC
+		}
+		if one.Online {
+			state = "is back online"
+		}
+		slog.Info("A device with alerts "+state, "name", one.Name, "ip", one.IP, "mac", one.MAC, "lastSeen", one.LastSeen)
+		title = name + " " + state
+		lines[i] = fmt.Sprintf("%s (%s) %s", name, one.IP, state)
+		if !one.Online {
+			lines[i] += one.LastSeen.Local().Format(", last seen on 2 January at 15:04")
+		}
+	}
+	if len(alerts) > 1 {
+		title = fmt.Sprintf("%d devices went offline or returned", len(alerts))
+	}
+	if m.options.Notifier != nil {
+		m.options.Notifier.SendWithRetries(ctx, title, messageBody(lines, m.options.AppURL))
 	}
 }
 
@@ -364,14 +415,18 @@ func message(lines []string, appURL string) (title, body string) {
 	if len(lines) > 1 {
 		title = fmt.Sprintf("%d new devices on the network", len(lines))
 	}
+	return title, messageBody(lines, appURL)
+}
+
+func messageBody(lines []string, appURL string) string {
 	if extra := len(lines) - longestMessage; extra > 0 {
 		lines = append(slices.Clone(lines[:longestMessage]), fmt.Sprintf("and %d more", extra))
 	}
-	body = strings.Join(lines, "\n")
+	body := strings.Join(lines, "\n")
 	if appURL != "" {
 		body += "\n\n" + appURL
 	}
-	return title, body
+	return body
 }
 
 // LookupName asks DNS for the name of an address.

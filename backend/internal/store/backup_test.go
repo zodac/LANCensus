@@ -55,8 +55,8 @@ func fill(f fixture) Backup {
 	if err = f.Merge(t.Context(), laptop.ID, []int64{f.deviceOf(0, macB).ID}); err != nil {
 		t.Fatal(err)
 	}
-	name, notes, known, categoryID, ownerID := `AC/DC "laptop"`, "one\ntwo", true, &category.ID, &owner.ID
-	if err = f.UpdateDevice(t.Context(), laptop.ID, Changes{&name, &notes, &known, &categoryID, &ownerID}); err != nil {
+	name, notes, on, categoryID, ownerID := `AC/DC "laptop"`, "one\ntwo", true, &category.ID, &owner.ID
+	if err = f.UpdateDevice(t.Context(), laptop.ID, Changes{&name, &notes, &on, &on, &categoryID, &ownerID}); err != nil {
 		t.Fatal(err)
 	}
 	return f.backup()
@@ -68,7 +68,7 @@ func TestBackupOnAFreshSystem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(b.Devices) != 2 || len(b.Devices[0].MACs) != 2 || b.Devices[0].Category != "Büro / PC" || b.Devices[1].Known {
+	if len(b.Devices) != 2 || len(b.Devices[0].MACs) != 2 || b.Devices[0].Category != "Büro / PC" || b.Devices[1].Known || !*b.Devices[0].Alerts || *b.Devices[1].Alerts {
 		t.Fatalf("got %s", content)
 	}
 
@@ -149,6 +149,19 @@ func TestRestoreAfterAScan(t *testing.T) {
 	}
 }
 
+// Version 1 had no alerts: restoring one leaves them alone.
+func TestRestoreAnOldBackup(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.5"))
+	b := f.backup()
+	b.Version, b.Devices[0].Alerts = 1, nil
+	f.alertsOn(macA)
+	f.restore(b, at(1))
+	if !f.deviceOf(1, macA).Alerts {
+		t.Error("the alerts were switched off")
+	}
+}
+
 // A device that was merged since the backup is taken apart again.
 func TestRestoreUndoesAMerge(t *testing.T) {
 	f := newFixture(t)
@@ -174,7 +187,7 @@ func TestRestoreRefusesABadBackup(t *testing.T) {
 	f := newFixture(t)
 	for want, spoil := range map[string]func(b *Backup){
 		"isn't a LANCensus backup": func(b *Backup) { b.Format = "" },
-		"newer version":            func(b *Backup) { b.Version = 2 },
+		"newer version":            func(b *Backup) { b.Version = 3 },
 		"in the backup twice":      func(b *Backup) { b.Devices[1].MACs[0].MAC = strings.ToUpper(macA) },
 		"isn't a device's MAC":     func(b *Backup) { b.Devices[1].MACs[0].MAC = "x" },
 		"no MAC address":           func(b *Backup) { b.Devices[1].MACs = nil },

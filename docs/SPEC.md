@@ -52,8 +52,8 @@ addresses use `inet`.
 
 | Table | Columns |
 | ----- | ------- |
-| `device` | `id`, `name`, `category_id`, `owner_id`, `notes`, `known`, `created_at` |
-| `device_mac` | `mac` (primary key), `device_id`, `vendor`, `dns_name`, `first_seen`, `last_seen` |
+| `device` | `id`, `name`, `category_id`, `owner_id`, `notes`, `known`, `alerts`, `alerted_offline` (the last alert sent was that it is offline), `created_at` |
+| `device_mac` | `mac` (primary key), `device_id`, `vendor`, `dns_name`, `first_seen`, `last_seen`, `tracked_from` (when the scans here first saw it) |
 | `mac_address` | `mac` and `target` (primary key together), `ip`, `last_seen`, `missed` (successful scans in a row without an answer) |
 | `presence` | `mac`, `online_from`, `online_until` (null while online) |
 | `coverage` | `target`, `covered_from`, `covered_until` |
@@ -101,7 +101,7 @@ addresses use `inet`.
 - **Search** by any text shown except times, and by DNS name. Every word must match. **Filter** by category, owner, target, known and online, in any
   combination. **Sort** by any column, with IPs in numeric order. Empty cells sort last. The browser remembers filters and sort.
 - **Counts** of total, online, offline and new devices, as the tiles in [Device list](#device-list) describe.
-- **Edit** name, category, owner, notes and known. Names may hold any character, `/` included.
+- **Edit** name, category, owner, notes, known and alerts. Names may hold any character, `/` included.
 - **Add** a device by hand from its MAC, with an optional name. It starts as known. A MAC that already exists returns the existing device and changes
   nothing.
 - **Delete** one or several, after a confirmation. A deleted device that is seen again returns as new and unknown.
@@ -115,16 +115,22 @@ leaves its devices without it. One removed from the environment becomes an ordin
 
 ### Uptime
 
-- Percentages for 24 hours and 7, 30 and 90 days: time online, divided by time covered, since the device was first seen. A device with several MACs
-  is online for the union of their times. Time without coverage counts as neither. With no coverage at all, show "no data", not 0%.
-- PostgreSQL multiranges (`range_agg`, `*`) do this in the query.
+- Percentages for 24 hours and 7, 30 and 90 days: time online, divided by time covered, since the scans here first saw the device. A date in a
+  restored backup doesn't count, as a backup has no presence. A device with several MACs is online for the union of their times. Time without
+  coverage counts as neither. With no coverage at all, show "no data", not 0%. A figure is rounded away from 0% and 100%, which mean never and
+  always.
+- PostgreSQL multiranges (`range_agg`, `*`) work out the online and offline periods in the query, and the percentages are sums of them.
 - The device page has a timeline with online, offline and unknown time.
-- Presence and coverage older than `PRESENCE_RETENTION_DAYS` are deleted daily. A period that is still open is kept.
+- Presence and coverage older than `PRESENCE_RETENTION_DAYS` are deleted daily. A presence that is still open is kept, and
+  coverage that goes on is cut there, as without presence it would count as offline.
 
 ### Notifications
 
 - One HTTP request to the owner's own [Apprise API](https://github.com/caronc/apprise-api) server. The program holds no service credentials.
-- Events: a new device. **Proposed:** also a chosen device going offline or returning, through a per-device switch, in the uptime step.
+- Events: a new device, and a chosen device going offline or returning, through a switch on each device that is off by default (its alerts).
+- An alert that a device is offline needs `OFFLINE_AFTER_MISSED_SCANS` missed scans, even just after an outage of the scanner. "Unknown" sends none.
+  What was last sent is stored, so a restart neither repeats an alert nor loses the change. Switching it on for a device that is offline sends
+  nothing until it returns.
 - All the devices found by one scan go in one message, naming each device's IP, MAC, vendor and interface. Every new device is also logged.
 - Sent outside the scan loop, with a timeout and a few retries. A stopped Apprise never delays a scan.
 - A test button on the About page reports whether Apprise accepted the message.
@@ -138,7 +144,7 @@ leaves its devices without it. One removed from the environment becomes an ordin
 ### Backup and restore
 
 - **Backup** is one JSON file, downloaded from the About page: categories, owners, and devices with every detail that a person entered (name,
-  category, owner, notes, known) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target. A detail that
+  category, owner, notes, known, alerts) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target. A detail that
   becomes editable later, such as the vendor, goes in it too.
 - The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
 - It leaves out presence and coverage. PostgreSQL's own `pg_dump` keeps everything.
@@ -187,10 +193,11 @@ only ever act on ticked rows that the filters show. On a phone, vendor, owner an
 ### Device page
 
 1. A header panel: icon, name, category, owner and status, with small boxes for IP, MAC, last seen or online since, and 30-day uptime.
-2. Panels below, all on one page without tabs: **Uptime** (percentages and timeline), **Addresses** (each MAC with its IP on each target, vendor,
-   DNS name, first and last seen, and **Split**), **Notes**, and **Network tools** (Wake-on-LAN and port scan).
-3. **Edit** opens a panel from the right with name, category, owner, notes and known, and **Save** and **Cancel**. **Delete**, next to it, asks
-   first and then returns to the list. Until the uptime step, leave its parts out and don't show placeholders.
+2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the timeline below them, and the same
+   times as a list), **Addresses** (each MAC with its IP on each target, vendor, DNS name, first and last seen, and **Split**), **Notes**, and
+   **Network tools** (Wake-on-LAN and port scan).
+3. **Edit** opens a panel from the right with name, category, owner, notes, known and alerts, and **Save** and **Cancel**. **Delete**, next to it, asks
+   first and then returns to the list.
 
 ### Colours and type
 

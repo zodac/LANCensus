@@ -210,6 +210,11 @@ func (a *API) listDevices(r *http.Request) (int, any, error) {
 
 func (a *API) getDevice(r *http.Request, id int64) (int, any, error) {
 	device, err := a.device(r, id)
+	if err != nil {
+		return 0, nil, err
+	}
+	uptime, err := a.Store.Uptime(r.Context(), id, time.Now(), a.Scans.Rules())
+	device.Uptime = &uptime
 	return http.StatusOK, device, err
 }
 
@@ -242,6 +247,7 @@ func (a *API) editDevice(r *http.Request, id int64) (int, any, error) {
 		Name       *string          `json:"name"`
 		Notes      *string          `json:"notes"`
 		Known      *bool            `json:"known"`
+		Alerts     *bool            `json:"alerts"`
 		CategoryID optional[*int64] `json:"categoryId"`
 		OwnerID    optional[*int64] `json:"ownerId"`
 	}
@@ -249,7 +255,7 @@ func (a *API) editDevice(r *http.Request, id int64) (int, any, error) {
 		return 0, nil, err
 	}
 	if err := a.Store.UpdateDevice(r.Context(), id, store.Changes{
-		Name: body.Name, Notes: body.Notes, Known: body.Known, CategoryID: body.CategoryID.value, OwnerID: body.OwnerID.value,
+		Name: body.Name, Notes: body.Notes, Known: body.Known, Alerts: body.Alerts, CategoryID: body.CategoryID.value, OwnerID: body.OwnerID.value,
 	}); err != nil {
 		return 0, nil, err
 	}

@@ -86,6 +86,14 @@ identity_providers:
         token_endpoint_auth_method: client_secret_basic
 ```
 
+## Uptime and notifications
+
+A device's page shows how much of the last 24 hours and 7, 30 and 90 days it was online. Time when LANCensus wasn't scanning counts as neither online
+nor offline. `PRESENCE_RETENTION_DAYS` sets how long this is kept: 365 days, unless you change it.
+
+With `APPRISE_URL` set to the notify address of your [Apprise API](https://github.com/caronc/apprise-api) server, LANCensus tells you about each new
+device. To hear when a device goes offline or returns as well, open it, choose **Edit** and tick **Notify when it goes offline or returns**.
+
 ## Backups
 
 **About > Backup** downloads a file with your devices, their names, notes, last IP addresses and other details, and the categories and owners.

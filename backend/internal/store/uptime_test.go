@@ -1,0 +1,252 @@
+package store
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// wantUptime checks a percentage, where -1 is "no data", and the timeline as "online 0-10, offline 10-20" in minutes.
+func (f fixture) wantUptime(minute int, mac string, days int, percent float64, timeline string) {
+	f.t.Helper()
+	u, err := f.Uptime(f.t.Context(), f.deviceOf(minute, mac).ID, at(minute), rules)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	i := slices.IndexFunc(u.Percentages, func(p Percentage) bool { return p.Days == days })
+	got := -1.0
+	if u.Percentages[i].Percent != nil {
+		got = *u.Percentages[i].Percent
+	}
+	if math.Abs(got-percent) > 0.01 {
+		f.t.Errorf("minute %d: %s was online for %.2f%% of %d days, want %.2f%%", minute, mac, got, days, percent)
+	}
+	periods := []string{}
+	for _, p := range u.Timeline {
+		periods = append(periods, fmt.Sprintf("%s %.0f-%.0f", p.Status, p.From.Sub(start).Minutes(), p.Until.Sub(start).Minutes()))
+	}
+	if got := strings.Join(periods, ", "); got != timeline {
+		f.t.Errorf("minute %d: the timeline of %s is %q, want %q", minute, mac, got, timeline)
+	}
+}
+
+func TestUptime(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan)
+	for minute := 10; minute <= 20; minute += 2 { // not there before minute 10, which doesn't count against it
+		f.scan(minute, lan, see(macA, "192.168.1.10"))
+	}
+	f.wantUptime(20, macA, 30, 100, "online 10-20")
+	f.wantUptime(21, macA, 30, 100, "online 10-21") // between two scans
+	for minute := 22; minute <= 30; minute += 2 {
+		f.scan(minute, lan)
+	}
+	f.wantUptime(30, macA, 30, 50, "online 10-20, offline 20-30")
+
+	// No answer to "was it online?" while the scanner was away
+	f.wantUptime(90, macA, 30, 50, "online 10-20, offline 20-30")
+	f.scan(90, lan, see(macA, "192.168.1.10"))
+	f.scan(95, lan, see(macA, "192.168.1.10"))
+	f.scan(100, lan, see(macA, "192.168.1.10"))
+	f.wantUptime(100, macA, 30, 200.0/3, "online 10-20, offline 20-30, online 90-100")
+}
+
+// Thirty days of hourly scans. The device is there for the first half of each day, and the scanner is away for the whole third day.
+func TestUptimeSurvivesARestartAndAnOutage(t *testing.T) {
+	f := newFixture(t)
+	hourly := Rules{Missed: 3, Grace: 4 * time.Hour}
+	const last = 30*24 - 1
+	for hour := range last + 1 {
+		if hour >= 48 && hour < 72 {
+			continue
+		}
+		if hour%100 == 0 { // a restart: only the database stays
+			f.Store = New(f.pool)
+		}
+		seen := []Sighting{}
+		if hour%24 < 12 {
+			seen = append(seen, see(macA, "192.168.1.10"))
+		}
+		if _, err := f.Record(t.Context(), lan, at(hour*60), seen, hourly); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u, err := f.Uptime(t.Context(), f.deviceOf(0, macA).ID, at(last*60), hourly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 29 days with 11 hours between the first and the last reply, and two stretches of scanning
+	want := 100 * float64(29*11) / float64(47+(last-72))
+	if got := u.Percentages[2]; got.Days != 30 || got.Percent == nil || math.Abs(*got.Percent-want) > 0.01 {
+		t.Errorf("got %+v, want %.2f%%", u.Percentages, want)
+	}
+	f.wantCoverage(lan, period{0, 47 * 60}, period{72 * 60, last * 60})
+}
+
+func TestUptimeWindows(t *testing.T) {
+	f := newFixture(t)
+	const dayOf = 24 * 60
+	// Online for days 0 to 5, and then offline. Written directly, as so many scans would take long
+	f.scan(0, lan, see(macA, "192.168.1.10"))
+	for _, sql := range []string{"UPDATE presence SET online_until = online_from + interval '5 days'", "UPDATE coverage SET covered_until = covered_from + interval '10 days'"} {
+		if _, err := f.pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	timeline := fmt.Sprintf("online 0-%d, offline %d-%d", 5*dayOf, 5*dayOf, 10*dayOf)
+	f.wantUptime(10*dayOf, macA, 1, 0, timeline)
+	f.wantUptime(10*dayOf, macA, 7, 200.0/7, timeline)
+	f.wantUptime(10*dayOf, macA, 30, 50, timeline)
+	f.wantUptime(93*dayOf, macA, 1, -1, fmt.Sprintf("online %d-%d, offline %d-%d", 3*dayOf, 5*dayOf, 5*dayOf, 10*dayOf))
+}
+
+func TestUptimeOfSeveralMACs(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"), see(macB, "192.168.1.11"))
+	f.scan(5, lan, see(macA, "192.168.1.10"))
+	f.scan(10, lan, see(macA, "192.168.1.10"))
+	f.scan(15, lan)
+	f.scan(20, lan, see(macB, "192.168.1.11"))
+	f.scan(25, lan, see(macB, "192.168.1.11"))
+	f.scan(30, lan)
+	f.scan(35, lan)
+	a, b := f.deviceOf(35, macA).ID, f.deviceOf(35, macB).ID
+	if err := f.Merge(t.Context(), a, []int64{b}); err != nil {
+		t.Fatal(err)
+	}
+	f.scan(40, lan)
+	f.wantUptime(40, macA, 30, 100*15.0/40, "online 0-10, offline 10-20, online 20-25, offline 25-40")
+}
+
+func TestNoUptime(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan)
+	if _, _, err := f.AddDevice(t.Context(), macA, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.scan(5, lan)
+	f.wantUptime(5, macA, 30, -1, "") // never seen
+}
+
+// The coverage from before a restore says nothing about a device whose presence was deleted.
+func TestUptimeAfterARestore(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"))
+	f.scan(5, lan, see(macA, "192.168.1.10"))
+	b := f.backup()
+	if err := f.DeleteDevice(t.Context(), f.deviceOf(5, macA).ID); err != nil {
+		t.Fatal(err)
+	}
+	f.restore(b, at(6))
+	f.wantUptime(6, macA, 30, -1, "")
+	f.scan(10, lan, see(macA, "192.168.1.10"))
+	f.scan(15, lan, see(macA, "192.168.1.10"))
+	f.wantUptime(15, macA, 30, 100, "online 10-15")
+}
+
+func TestPrune(t *testing.T) {
+	f := newFixture(t)
+	for minute := 0; minute <= 60; minute += 5 {
+		seen := []Sighting{see(macB, "192.168.1.11")}
+		if minute <= 10 || minute >= 50 {
+			seen = append(seen, see(macA, "192.168.1.10"))
+		}
+		f.scan(minute, lan, seen...)
+	}
+	f.scan(0, other)
+	if err := f.Prune(t.Context(), at(20)); err != nil {
+		t.Fatal(err)
+	}
+	f.wantPresence(macA, period{50, -1})
+	f.wantPresence(macB, period{0, -1}) // still open
+	f.wantCoverage(lan, period{20, 60})
+	f.wantCoverage(other)
+	f.wantUptime(60, macA, 30, 25, "offline 20-50, online 50-60")
+	f.wantUptime(60, macB, 30, 100, "online 20-60")
+	f.scan(65, lan) // goes on in the same period
+	f.wantCoverage(lan, period{20, 65})
+}
+
+func (f fixture) wantAlerts(minute int, want ...string) {
+	f.t.Helper()
+	alerts, err := f.Alerts(f.t.Context(), at(minute), rules)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	got := []string{}
+	for _, a := range alerts {
+		got = append(got, fmt.Sprintf("%s %s %t %.0f", a.MAC, a.IP, a.Online, a.LastSeen.Sub(start).Minutes()))
+	}
+	if !slices.Equal(got, want) {
+		f.t.Errorf("minute %d: alerts %q, want %q", minute, got, want)
+	}
+}
+
+func (f fixture) alertsOn(mac string) {
+	f.t.Helper()
+	on := true
+	if err := f.UpdateDevice(f.t.Context(), f.deviceOf(0, mac).ID, Changes{Alerts: &on}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestAlerts(t *testing.T) {
+	f := newFixture(t)
+	a, b := see(macA, "192.168.1.10"), see(macB, "192.168.1.11")
+	f.scan(0, lan, a, b)
+	f.alertsOn(macA)
+	f.wantAlerts(0)
+	f.scan(2, lan)
+	f.scan(4, lan)
+	f.wantAlerts(4)
+	f.scan(6, lan)
+	f.wantAlerts(6, macA+" 192.168.1.10 false 0") // and not B
+	f.alertsOn(macA)                              // saved again, without a change
+	f.scan(8, lan)
+	f.wantAlerts(8) // once
+	f.scan(10, lan, a)
+	f.wantAlerts(10, macA+" 192.168.1.10 true 10")
+	f.wantAlerts(10)
+
+	f.alertsOn(macB) // offline already, which its owner can see
+	f.wantAlerts(10)
+	f.scan(12, lan, a, b)
+	f.wantAlerts(12, macB+" 192.168.1.11 true 12")
+}
+
+// After an outage, one scan without a reply is no more reason for an alert than at any other time.
+func TestAlertsAfterAnOutage(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"), see(macB, "192.168.1.11"))
+	f.alertsOn(macA)
+	f.alertsOn(macB)
+	if err := f.Settle(t.Context(), at(60), rules); err != nil {
+		t.Fatal(err)
+	}
+	f.wantAlerts(60) // unknown isn't offline
+	f.scan(60, lan, see(macB, "192.168.1.11"))
+	f.wantAlerts(60)
+	f.scan(62, lan, see(macB, "192.168.1.11"))
+	f.scan(64, lan, see(macB, "192.168.1.11"))
+	f.wantAlerts(64, macA+" 192.168.1.10 false 0")
+}
+
+// A target that is no longer scanned neither hides that a device is offline nor makes it unknown.
+func TestStatusWithAnUnscannedTarget(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, other, see(macB, "192.168.5.2"))
+	f.scan(0, lan, see(macA, "192.168.1.10"))
+	if err := f.Merge(t.Context(), f.deviceOf(0, macA).ID, []int64{f.deviceOf(0, macB).ID}); err != nil {
+		t.Fatal(err)
+	}
+	f.alertsOn(macA)
+	for minute := 2; minute <= 30; minute += 2 {
+		f.scan(minute, lan)
+	}
+	f.want(30, macA, Offline)
+	f.wantAlerts(30, macA+" 192.168.1.10 false 0")
+	f.want(30+int(2*day/time.Minute), macA, Unknown)
+}
