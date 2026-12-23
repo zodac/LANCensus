@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        steps: [ 'workflows shell markdown compose', 'go vuln notices', 'image' ]
+        steps: [ 'workflows shell markdown compose', 'go network vuln notices', 'image' ]
     steps:
       # submodules: code-quality-config holds the linters' rules
       - name: Checkout code

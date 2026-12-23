@@ -38,7 +38,7 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Listen != "0.0.0.0:8840" || c.Location != time.UTC || c.LogLevel != slog.LevelInfo {
+	if c.Listen != "0.0.0.0:8282" || c.Location != time.UTC || c.LogLevel != slog.LevelInfo {
 		t.Errorf("listen %q, location %v, log level %v", c.Listen, c.Location, c.LogLevel)
 	}
 	if c.ScanInterval != 2*time.Minute || c.OfflineAfterMissedScans != 3 || c.PresenceRetentionDays != 365 {
@@ -81,7 +81,7 @@ func TestValues(t *testing.T) {
 
 func TestEmptyCountsAsNotSet(t *testing.T) {
 	c, err := loadWith("PORT", "", "TZ", " ", "OIDC_ENABLED", "")
-	if err != nil || c.Listen != "0.0.0.0:8840" {
+	if err != nil || c.Listen != "0.0.0.0:8282" {
 		t.Errorf("listen %q, error %v", c.Listen, err)
 	}
 }
@@ -93,8 +93,8 @@ func TestInvalid(t *testing.T) {
 		{"PG_CONNECT", "postgres://u:p@host:port/db", "isn't a valid PostgreSQL address"},
 		{"HOST", "example.com", "must be an IP address"},
 		{"PORT", "0", "from 1 to 65535"},
-		{"PORT", "8840x", "from 1 to 65535"},
-		{"PORT", "8840.0", "from 1 to 65535"},
+		{"PORT", "8282x", "from 1 to 65535"},
+		{"PORT", "8282.0", "from 1 to 65535"},
 		{"TZ", "Mars/Olympus", "must be a time zone"},
 		{"LOG_LEVEL", "loud", "must be debug, info, warn or error"},
 		{"TIMEOUT", "-1", "whole number"},

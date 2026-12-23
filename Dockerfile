@@ -24,7 +24,6 @@ COPY LICENSE THIRD_PARTY_NOTICES.txt /licences/
 COPY --from=builder /lancensus /lancensus
 
 USER 10001:10001
-EXPOSE 8840
 
 ENTRYPOINT ["/lancensus"]
 

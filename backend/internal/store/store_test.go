@@ -1,0 +1,406 @@
+package store
+
+import (
+	"errors"
+	"net/netip"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/zodac/LANCensus/internal/config"
+	"github.com/zodac/LANCensus/internal/database"
+	"github.com/zodac/LANCensus/internal/testdb"
+)
+
+const (
+	macA = "02:00:00:00:00:0a"
+	macB = "02:00:00:00:00:0b"
+	macC = "02:00:00:00:00:0c"
+
+	lan   = "eth0:192.168.1.0/24"
+	other = "eth0:192.168.5.0/24"
+)
+
+var (
+	start = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	rules = Rules{Missed: 3, Grace: 8 * time.Minute}
+)
+
+type fixture struct {
+	*Store
+	t    *testing.T
+	pool *pgxpool.Pool
+}
+
+func newFixture(t *testing.T) fixture {
+	t.Helper()
+	pool := testdb.Empty(t)
+	if err := database.Migrate(t.Context(), pool); err != nil {
+		t.Fatal(err)
+	}
+	return fixture{New(pool), t, pool}
+}
+
+func at(minutes int) time.Time { return start.Add(time.Duration(minutes) * time.Minute) }
+
+func see(mac, ip string) Sighting {
+	return Sighting{MAC: mac, IP: netip.MustParseAddr(ip), Vendor: "Maker"}
+}
+
+func (f fixture) scan(minute int, target string, seen ...Sighting) Recorded {
+	f.t.Helper()
+	recorded, err := f.Record(f.t.Context(), target, at(minute), seen, rules)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return recorded
+}
+
+// deviceOf returns the device that has a MAC.
+func (f fixture) deviceOf(minute int, mac string) Device {
+	f.t.Helper()
+	devices, err := f.Devices(f.t.Context(), at(minute), rules)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	i := slices.IndexFunc(devices, func(d Device) bool {
+		return slices.ContainsFunc(d.MACs, func(m MAC) bool { return m.MAC == mac })
+	})
+	if i < 0 {
+		f.t.Fatalf("no device has %s", mac)
+	}
+	return devices[i]
+}
+
+func (f fixture) want(minute int, mac string, want Status) {
+	f.t.Helper()
+	if got := f.deviceOf(minute, mac).Status; got != want {
+		f.t.Errorf("minute %d: %s is %s, want %s", minute, mac, got, want)
+	}
+}
+
+type period struct{ from, until int } // minutes; -1 is still open
+
+func (f fixture) periods(sql string, args ...any) []period {
+	f.t.Helper()
+	rows, err := f.pool.Query(f.t.Context(), sql, args...)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer rows.Close()
+	periods := []period{}
+	for rows.Next() {
+		var from time.Time
+		var until *time.Time
+		if err = rows.Scan(&from, &until); err != nil {
+			f.t.Fatal(err)
+		}
+		p := period{int(from.Sub(start).Minutes()), -1}
+		if until != nil {
+			p.until = int(until.Sub(start).Minutes())
+		}
+		periods = append(periods, p)
+	}
+	return periods
+}
+
+func (f fixture) wantPresence(mac string, want ...period) {
+	f.t.Helper()
+	if got := f.periods("SELECT online_from, online_until FROM presence WHERE mac = $1::text::macaddr ORDER BY 1", mac); !slices.Equal(got, want) {
+		f.t.Errorf("presence of %s: %v, want %v", mac, got, want)
+	}
+}
+
+func (f fixture) wantCoverage(target string, want ...period) {
+	f.t.Helper()
+	if got := f.periods("SELECT covered_from, covered_until FROM coverage WHERE target = $1 ORDER BY 1", target); !slices.Equal(got, want) {
+		f.t.Errorf("coverage of %s: %v, want %v", target, got, want)
+	}
+}
+
+func TestNewDevice(t *testing.T) {
+	f := newFixture(t)
+	first := f.scan(0, lan, see(macA, "192.168.1.10"))
+	if len(first.New) != 1 || len(first.Moved) != 1 {
+		t.Errorf("first scan: %+v", first)
+	}
+	if again := f.scan(2, lan, see(macA, "192.168.1.10")); len(again.New) != 0 || len(again.Moved) != 0 {
+		t.Errorf("second scan: %+v", again)
+	}
+	if moved := f.scan(4, lan, see(macA, "192.168.1.9")); len(moved.New) != 0 || len(moved.Moved) != 1 {
+		t.Errorf("after moving: %+v", moved)
+	}
+	d := f.deviceOf(4, macA)
+	if d.Known || d.Name != "" || d.IP != "192.168.1.9" || d.MACs[0].Vendor != "Maker" || !d.FirstSeen.Equal(at(0)) || !d.LastSeen.Equal(at(4)) ||
+		!d.OnlineSince.Equal(at(0)) {
+		t.Errorf("got %+v", d)
+	}
+}
+
+func TestOfflineAfterMissedScans(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"))
+	f.scan(2, lan, see(macA, "192.168.1.10"))
+	f.scan(4, lan)
+	f.scan(6, lan)
+	f.want(6, macA, Online)
+	f.wantPresence(macA, period{0, -1})
+	f.scan(8, lan)
+	f.want(8, macA, Offline)
+	f.wantPresence(macA, period{0, 2}) // when it was last seen, not when that was noticed
+	f.scan(10, lan, see(macA, "192.168.1.10"))
+	f.want(10, macA, Online)
+	f.wantPresence(macA, period{0, 2}, period{10, -1})
+	f.wantCoverage(lan, period{0, 10})
+}
+
+func TestAReplyResetsTheCount(t *testing.T) {
+	f := newFixture(t)
+	for minute := 0; minute <= 24; minute += 2 {
+		if minute%6 == 0 { // answers every third scan
+			f.scan(minute, lan, see(macA, "192.168.1.10"))
+		} else {
+			f.scan(minute, lan)
+		}
+	}
+	f.wantPresence(macA, period{0, -1})
+}
+
+// The old app marked every device offline when a scan failed.
+func TestFailedScans(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"))
+	f.scan(2, lan, see(macA, "192.168.1.10"))
+	settle := func(minute int) {
+		t.Helper()
+		if err := f.Settle(t.Context(), at(minute), rules); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settle(6)
+	f.want(6, macA, Online)
+	settle(12) // past the grace period
+	f.want(12, macA, Unknown)
+	f.wantPresence(macA, period{0, 2})
+	f.scan(20, lan, see(macA, "192.168.1.10"))
+	f.want(20, macA, Online)
+	f.wantPresence(macA, period{0, 2}, period{20, -1})
+	f.wantCoverage(lan, period{0, 2}, period{20, 20})
+}
+
+func TestShortRestartChangesNothing(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"))
+	f.scan(7, lan, see(macA, "192.168.1.10"))
+	f.wantPresence(macA, period{0, -1})
+	f.wantCoverage(lan, period{0, 7})
+}
+
+func TestLongRestart(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"), see(macB, "192.168.1.11"))
+	f.want(60, macA, Unknown) // started again, but not scanned yet
+	f.scan(60, lan, see(macA, "192.168.1.10"))
+	f.want(60, macA, Online)
+	f.want(60, macB, Offline)
+	f.wantPresence(macA, period{0, 0}, period{60, -1})
+	f.wantPresence(macB, period{0, 0})
+}
+
+func TestOneMACOnSeveralTargets(t *testing.T) {
+	f := newFixture(t)
+	router := func(minute int) {
+		f.scan(minute, other, see(macA, "192.168.5.1"))
+		f.scan(minute, lan, see(macA, "192.168.1.1"))
+	}
+	router(0)
+	router(2)
+	d := f.deviceOf(2, macA)
+	if len(d.MACs) != 1 || len(d.MACs[0].Addresses) != 2 || d.IP != "192.168.1.1" {
+		t.Errorf("got %+v", d)
+	}
+	// Silent on one, but still there on the other
+	for minute := 4; minute <= 12; minute += 2 {
+		f.scan(minute, lan)
+		f.scan(minute, other, see(macA, "192.168.5.1"))
+	}
+	f.want(12, macA, Online)
+	f.wantPresence(macA, period{0, -1})
+	if got := f.deviceOf(12, macA).IP; got != "192.168.5.1" {
+		t.Errorf("shows %s, which no longer answers", got)
+	}
+	// One target removed from the settings must not keep it online for ever
+	for minute := 14; minute <= 30; minute += 2 {
+		f.scan(minute, lan)
+	}
+	f.want(30, macA, Offline)
+	f.wantPresence(macA, period{0, 12})
+}
+
+func TestDNSName(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"), see(macB, "192.168.1.11"))
+	name := "Mine"
+	if err := f.UpdateDevice(t.Context(), f.deviceOf(0, macB).ID, Changes{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	for _, mac := range []string{macA, macB} {
+		if err := f.SetDNSName(t.Context(), mac, "phone.lan"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a, b := f.deviceOf(0, macA), f.deviceOf(0, macB); a.Name != "phone.lan" || b.Name != "Mine" || b.MACs[0].DNSName != "phone.lan" {
+		t.Errorf("names %q and %q", a.Name, b.Name)
+	}
+}
+
+func TestAddByHand(t *testing.T) {
+	f := newFixture(t)
+	id, created, err := f.AddDevice(t.Context(), "02-00-00-00-00-0A", "a/b", "Maker")
+	if err != nil || !created {
+		t.Fatalf("created %t, error %v", created, err)
+	}
+	// The old app made a second device for another letter case, and cut names at a slash
+	again, created, err := f.AddDevice(t.Context(), macA, "Other", "")
+	if err != nil || created || again != id {
+		t.Errorf("id %d, created %t, error %v", again, created, err)
+	}
+	if d := f.deviceOf(0, macA); d.Name != "a/b" || !d.Known || d.Status != Offline || d.IP != "" || d.LastSeen != nil {
+		t.Errorf("got %+v", d)
+	}
+	if r := f.scan(0, lan, see(macA, "192.168.1.10")); len(r.New) != 0 || len(r.Moved) != 1 {
+		t.Errorf("a device added by hand was new to the scan: %+v", r)
+	}
+	f.want(0, macA, Online)
+	for _, bad := range []string{"", "nonsense", "ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00", "02:00:00:00:00:00:00:01"} {
+		if _, _, err = f.AddDevice(t.Context(), bad, "", ""); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+	if _, _, err = f.AddDevice(t.Context(), macB, "a\x00b", ""); err == nil {
+		t.Error("a name with a zero byte was accepted")
+	}
+}
+
+func TestMergeAndSplit(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"), see(macB, "192.168.1.11"), see(macC, "192.168.1.12"))
+	name := "Laptop"
+	laptop := f.deviceOf(0, macA).ID
+	if err := f.UpdateDevice(t.Context(), laptop, Changes{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	b, c := f.deviceOf(0, macB).ID, f.deviceOf(0, macC).ID
+	for _, bad := range [][]int64{{}, {laptop}, {b, 999}} {
+		if err := f.Merge(t.Context(), laptop, bad); err == nil {
+			t.Errorf("merging %v was accepted", bad)
+		}
+	}
+	if err := f.Merge(t.Context(), laptop, []int64{b, c, b}); err != nil {
+		t.Fatal(err)
+	}
+	if r := f.scan(2, lan, see(macB, "192.168.1.11")); len(r.New) != 0 {
+		t.Errorf("a merged MAC became a device again: %+v", r)
+	}
+	f.scan(4, lan, see(macB, "192.168.1.11"))
+	f.scan(6, lan, see(macB, "192.168.1.11"))
+	d := f.deviceOf(6, macA)
+	if d.ID != laptop || d.Name != "Laptop" || len(d.MACs) != 3 || d.Status != Online || d.IP != "192.168.1.11" {
+		t.Errorf("got %+v", d)
+	}
+	f.wantPresence(macA, period{0, 0})
+
+	split, err := f.Split(t.Context(), laptop, macA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d = f.deviceOf(6, macA); d.ID != split || d.Status != Offline || len(d.MACs) != 1 {
+		t.Errorf("got %+v", d)
+	}
+	f.wantPresence(macA, period{0, 0})
+	var conflict ConflictError
+	if _, err = f.Split(t.Context(), split, macA); !errors.As(err, &conflict) {
+		t.Errorf("splitting off the only MAC gave %v", err)
+	}
+	if _, err = f.Split(t.Context(), split, macB); !errors.Is(err, ErrNotFound) {
+		t.Errorf("splitting off another device's MAC gave %v", err)
+	}
+}
+
+func TestDeletedDeviceReturnsAsNew(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"))
+	known := true
+	id := f.deviceOf(0, macA).ID
+	if err := f.UpdateDevice(t.Context(), id, Changes{Known: &known}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.DeleteDevice(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.DeleteDevice(t.Context(), id); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleting it twice gave %v", err)
+	}
+	if r := f.scan(2, lan, see(macA, "192.168.1.10")); len(r.New) != 1 || f.deviceOf(2, macA).Known {
+		t.Errorf("got %+v", r)
+	}
+	f.wantPresence(macA, period{2, -1})
+}
+
+func TestLabels(t *testing.T) {
+	f := newFixture(t)
+	seed := func(categories []config.Category, owners []string) {
+		t.Helper()
+		if err := f.Seed(t.Context(), categories, owners); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed([]config.Category{{Name: "Phone", Icon: "phone"}, {Name: "TV", Icon: "tv"}}, []string{"Ann"})
+	seed([]config.Category{{Name: "Phone", Icon: "phone"}}, nil) // TV and Ann were removed from the settings
+
+	categories, err := f.Categories(t.Context())
+	if err != nil || len(categories) != 2 || !categories[0].FromEnvironment || categories[1].FromEnvironment {
+		t.Fatalf("got %+v, error %v", categories, err)
+	}
+	owners, err := f.Owners(t.Context())
+	if err != nil || len(owners) != 1 || owners[0].FromEnvironment {
+		t.Fatalf("got %+v, error %v", owners, err)
+	}
+	phone, tv := categories[0], categories[1]
+	name := "Phones"
+	var conflict ConflictError
+	if _, err = f.UpdateCategory(t.Context(), phone.ID, &name, nil, nil); !errors.As(err, &conflict) {
+		t.Errorf("editing one from the settings gave %v", err)
+	}
+	if err = f.DeleteCategory(t.Context(), phone.ID); !errors.As(err, &conflict) {
+		t.Errorf("deleting one from the settings gave %v", err)
+	}
+	if _, err = f.AddCategory(t.Context(), " Phone ", "", ""); !errors.As(err, &conflict) {
+		t.Errorf("a second Phone gave %v", err)
+	}
+	if got, err := f.UpdateCategory(t.Context(), tv.ID, &name, nil, nil); err != nil || got.Name != "Phones" || got.Icon != "tv" {
+		t.Errorf("got %+v, error %v", got, err)
+	}
+	if _, err = f.AddOwner(t.Context(), " "); err == nil {
+		t.Error("an owner without a name was accepted")
+	}
+
+	f.scan(0, lan, see(macA, "192.168.1.10"))
+	id, category, owner := f.deviceOf(0, macA).ID, &tv.ID, &owners[0].ID
+	if err = f.UpdateDevice(t.Context(), id, Changes{CategoryID: &category, OwnerID: &owner}); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.DeleteCategory(t.Context(), tv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if d := f.deviceOf(0, macA); d.CategoryID != nil || d.OwnerID == nil {
+		t.Errorf("got %+v", d)
+	}
+	missing := new(int64(999))
+	var invalid InvalidError
+	if err = f.UpdateDevice(t.Context(), id, Changes{OwnerID: &missing}); !errors.As(err, &invalid) {
+		t.Errorf("an owner that doesn't exist gave %v", err)
+	}
+}

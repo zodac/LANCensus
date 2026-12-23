@@ -11,6 +11,7 @@
 #                 markdown   markdownlint
 #                 compose    docker-compose.yml is valid
 #                 go         gofmt, go vet, go test -race with a real PostgreSQL, golangci-lint
+#                 network    the scanner's packets, against another container on a Docker network
 #                 vuln       govulncheck: known vulnerabilities in the Go code the app really calls
 #                 notices    every dependency has a licence file, for the notices made at release
 #                 image      hadolint, then build the image, scan it with grype, check its size and start it
@@ -32,7 +33,7 @@ GRYPE_IMAGE="anchore/grype:v0.124.0"
 SCRIPTS_DIR=".github/scripts"
 RUNTIME_IMAGE="lancensus:gate"
 CACHE_DIR="${GATE_CACHE_DIR:-${HOME}/.cache/lancensus-gate}"
-ALL_STEPS=(workflows shell markdown compose go vuln notices image)
+ALL_STEPS=(workflows shell markdown compose go network vuln notices image)
 
 host_uid="$(id -u)"
 host_gid="$(id -g)"
@@ -56,6 +57,19 @@ step_go() {
     # shellcheck disable=SC2064  # expanded now, as the variable is gone by the time the trap runs
     trap "docker rm -f '${database}' >/dev/null 2>&1 || true" EXIT
     docker run -d --rm --name "${database}" --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=gate "${POSTGRES_IMAGE}" >/dev/null
+    # Over TCP, as PostgreSQL first starts without it to set itself up
+    local ready=false
+    for _ in {1..60}; do
+        if docker exec "${database}" pg_isready --quiet --host 127.0.0.1; then
+            ready=true
+            break
+        fi
+        sleep 0.5
+    done
+    if [[ "${ready}" != true ]]; then
+        echo "❌ PostgreSQL didn't start" >&2
+        exit 1
+    fi
     GO_DOCKER_ARGS=(--network "container:${database}" -e "TEST_PG_CONNECT=postgres://postgres:gate@127.0.0.1:5432/postgres")
     # shellcheck disable=SC2016  # expanded by the container's shell
     in_go_image "${GO_IMAGE}" bash -euc '
@@ -66,6 +80,18 @@ step_go() {
         go test -race -count=1 ./...'  # -count=1: never a cached result, as the database is outside the cache
     GO_DOCKER_ARGS=()
     in_go_image "${GOLANGCI_LINT_IMAGE}" golangci-lint run ./...
+}
+
+step_network() {
+    local name="lancensus-gate-network-${$}" subnet="10.213.78"
+    # shellcheck disable=SC2064  # expanded now, as the variable is gone by the time the trap runs
+    trap "docker rm -f '${name}' >/dev/null 2>&1 || true; docker network rm '${name}' >/dev/null 2>&1 || true" EXIT
+    in_go_image "${GO_IMAGE}" go test -c -o /cache/arp.test ./internal/arp
+    docker network create --subnet "${subnet}.0/24" "${name}" >/dev/null
+    docker run -d --name "${name}" --network "${name}" --ip "${subnet}.20" "${POSTGRES_IMAGE}" sleep 120 >/dev/null
+    # As root, as only then does Docker's NET_RAW reach a program without a file capability
+    docker run --rm --network "${name}" --cap-drop ALL --cap-add NET_RAW -e "TEST_NEIGHBOUR=${subnet}.20" \
+        -v "${CACHE_DIR}/arp.test:/arp.test:ro" "${GO_IMAGE}" /arp.test -test.run TestRealNetwork -test.v
 }
 
 step_vuln() {

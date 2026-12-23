@@ -1,0 +1,39 @@
+package portscan
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/netip"
+	"slices"
+	"testing"
+)
+
+var loopback = netip.MustParseAddr("127.0.0.1")
+
+func TestScan(t *testing.T) {
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	open := netip.MustParseAddrPort(listener.Addr().String()).Port()
+
+	for _, limits := range [][2]uint16{{open, open}, {open - 5, open}, {1, 65535}} {
+		found := []uint16{}
+		if err = New().Scan(t.Context(), loopback, limits[0], limits[1], func(p uint16) { found = append(found, p) }); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(found, open) {
+			t.Errorf("%v: %d isn't in %v", limits, open, found)
+		}
+	}
+}
+
+func TestStop(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := New().Scan(ctx, loopback, 1, 65535, func(uint16) {}); !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v", err)
+	}
+}

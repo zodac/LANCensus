@@ -1,0 +1,246 @@
+package arp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const (
+	rounds       = 2 // a sleeping phone often misses the first
+	perRequest   = time.Millisecond
+	afterRound   = time.Second
+	smallestBits = 16
+)
+
+// Target is a subnet to scan on an interface.
+type Target struct {
+	Interface string
+	Subnet    netip.Prefix
+}
+
+// String is how a target is stored, and is also how SCANS writes it. Without a subnet it is only the interface.
+func (t Target) String() string {
+	if !t.Subnet.IsValid() {
+		return t.Interface
+	}
+	return t.Interface + ":" + t.Subnet.String()
+}
+
+// Duration is about how long a scan of the target takes.
+func (t Target) Duration() time.Duration {
+	if !t.Subnet.IsValid() {
+		return 0
+	}
+	return rounds * (time.Duration(1<<(32-t.Subnet.Bits()))*perRequest + afterRound)
+}
+
+// Reply is a device's answer.
+type Reply struct {
+	MAC net.HardwareAddr
+	IP  netip.Addr
+}
+
+// Scanner scans real networks.
+type Scanner struct{}
+
+// DefaultInterface returns the interface of the default route, or the one with the lowest metric if there are several.
+func (Scanner) DefaultInterface() (string, error) {
+	routes, err := os.ReadFile("/proc/net/route")
+	if err != nil {
+		return "", fmt.Errorf("read the routes: %w", err)
+	}
+	return defaultInterface(string(routes))
+}
+
+func defaultInterface(routes string) (string, error) {
+	best, bestMetric := "", 0
+	for line := range strings.Lines(routes) {
+		f := strings.Fields(line) // Iface Destination Gateway Flags RefCnt Use Metric Mask ...
+		if len(f) < 8 || f[1] != "00000000" || f[7] != "00000000" {
+			continue
+		}
+		if metric, err := strconv.Atoi(f[6]); err == nil && (best == "" || metric < bestMetric) {
+			best, bestMetric = f[0], metric
+		}
+	}
+	if best == "" {
+		return "", errors.New("this machine has no default route: name the interface to scan in IFACES")
+	}
+	return best, nil
+}
+
+// Subnets returns the subnets that the machine has an address in, on an interface.
+func (Scanner) Subnets(interfaceName string) ([]netip.Prefix, error) {
+	ifi, err := usable(interfaceName)
+	if err != nil {
+		return nil, err
+	}
+	subnets := []netip.Prefix{}
+	for _, own := range addresses(ifi) {
+		subnet := own.Masked()
+		if own.Addr().IsLinkLocalUnicast() || slices.Contains(subnets, subnet) {
+			continue
+		}
+		if subnet.Bits() < smallestBits {
+			return nil, fmt.Errorf("%s is too large to scan: the largest is a /%d. Name a smaller part of it in SCANS", subnet, smallestBits)
+		}
+		subnets = append(subnets, subnet)
+	}
+	if len(subnets) == 0 {
+		return nil, fmt.Errorf("%s has no IPv4 address", interfaceName)
+	}
+	return subnets, nil
+}
+
+// usable returns an interface that is connected. A scan on one with its cable out sends without an error and hears nothing,
+// which would look as if every device had left.
+func usable(name string) (*net.Interface, error) {
+	ifi, err := net.InterfaceByName(name)
+	if err != nil {
+		return nil, fmt.Errorf("there is no interface %s", name)
+	}
+	if len(ifi.HardwareAddr) != 6 {
+		return nil, fmt.Errorf("%s isn't an Ethernet or Wi-Fi interface", name)
+	}
+	if ifi.Flags&net.FlagUp == 0 || ifi.Flags&net.FlagRunning == 0 {
+		return nil, fmt.Errorf("%s is down or not connected", name)
+	}
+	return ifi, nil
+}
+
+func addresses(ifi *net.Interface) []netip.Prefix {
+	prefixes := []netip.Prefix{}
+	all, err := ifi.Addrs()
+	if err != nil {
+		return prefixes
+	}
+	for _, address := range all {
+		if p, err := netip.ParsePrefix(address.String()); err == nil && p.Addr().Is4() {
+			prefixes = append(prefixes, p)
+		}
+	}
+	return prefixes
+}
+
+// sender is the machine's own address in the subnet. Without one it is 0.0.0.0, as some devices ignore a sender from outside
+// their subnet.
+func sender(own []netip.Prefix, subnet netip.Prefix) netip.Addr {
+	for _, p := range own {
+		if subnet.Contains(p.Addr()) {
+			return p.Addr()
+		}
+	}
+	return netip.IPv4Unspecified()
+}
+
+// hosts lists a subnet's addresses, without the two that no device can have.
+func hosts(subnet netip.Prefix) []netip.Addr {
+	all := []netip.Addr{}
+	for ip := subnet.Masked().Addr(); subnet.Contains(ip); ip = ip.Next() {
+		all = append(all, ip)
+	}
+	if subnet.Bits() < 31 {
+		return all[1 : len(all)-1]
+	}
+	return all
+}
+
+// Scan asks for every address of a target, and returns each answer once.
+func (Scanner) Scan(ctx context.Context, target Target) ([]Reply, error) {
+	ifi, err := usable(target.Interface)
+	if err != nil {
+		return nil, err
+	}
+	fd, address, err := open(ifi, etherARP)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = syscall.Close(fd) }()
+
+	s := session{fd: fd, mac: ifi.HardwareAddr, subnet: target.Subnet, found: map[string]Reply{}, answered: map[netip.Addr]bool{}}
+	from := sender(addresses(ifi), target.Subnet)
+	for range rounds {
+		for _, ip := range hosts(target.Subnet) {
+			if s.answered[ip] {
+				continue
+			}
+			if err = send(fd, request(ifi.HardwareAddr, from, ip), address); err != nil {
+				return nil, fmt.Errorf("send on %s: %w", target.Interface, err)
+			}
+			if err = s.receive(ctx, time.Now().Add(perRequest)); err != nil {
+				return nil, err
+			}
+		}
+		if err = s.receive(ctx, time.Now().Add(afterRound)); err != nil {
+			return nil, err
+		}
+	}
+	// It may have been unplugged halfway
+	if _, err = usable(target.Interface); err != nil {
+		return nil, err
+	}
+	replies := make([]Reply, 0, len(s.found))
+	for _, r := range s.found {
+		replies = append(replies, r)
+	}
+	return replies, nil
+}
+
+// send waits if the network card's queue is full.
+func send(fd int, frame []byte, address *syscall.SockaddrLinklayer) error {
+	for attempt := 0; ; attempt++ {
+		err := syscall.Sendto(fd, frame, 0, address)
+		if !errors.Is(err, syscall.ENOBUFS) || attempt == 100 {
+			return err
+		}
+		time.Sleep(perRequest)
+	}
+}
+
+type session struct {
+	fd       int
+	mac      net.HardwareAddr
+	subnet   netip.Prefix
+	found    map[string]Reply // by MAC and IP
+	answered map[netip.Addr]bool
+}
+
+// receive collects answers until the deadline, and always reads the ones already waiting.
+func (s *session) receive(ctx context.Context, deadline time.Time) error {
+	buffer := make([]byte, 2048)
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		flags := 0
+		if time.Until(deadline) < receiveTimeout {
+			flags = syscall.MSG_DONTWAIT
+		}
+		n, _, err := syscall.Recvfrom(s.fd, buffer, flags)
+		switch {
+		case err == nil:
+			if r, ok := reply(buffer[:n], s.mac); ok && s.subnet.Contains(r.IP) {
+				s.found[r.MAC.String()+r.IP.String()] = r
+				s.answered[r.IP] = true
+			}
+		case errors.Is(err, syscall.EAGAIN), errors.Is(err, syscall.EINTR):
+			if !time.Now().Before(deadline) {
+				return nil
+			}
+			if flags != 0 {
+				time.Sleep(perRequest / 5)
+			}
+		default:
+			return fmt.Errorf("receive: %w", err)
+		}
+	}
+}

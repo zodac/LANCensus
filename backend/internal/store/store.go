@@ -1,0 +1,100 @@
+// Package store reads and writes devices, categories, owners and what the scans find.
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/zodac/LANCensus/internal/arp"
+)
+
+// ErrNotFound means that something doesn't exist.
+var ErrNotFound = errors.New("not found")
+
+// InvalidError is a request that can never work. Its text is for the user.
+type InvalidError string
+
+func (e InvalidError) Error() string { return string(e) }
+
+// ConflictError is a request that doesn't fit the current state. Its text is for the user.
+type ConflictError string
+
+func (e ConflictError) Error() string { return string(e) }
+
+const (
+	longestName  = 200
+	longestNotes = 10_000
+
+	// membershipLock is held by everything that creates, joins or removes devices, so that a scan and a person never do so at
+	// the same moment. It must differ from the migrations' lock.
+	membershipLock = 0x4c414e44
+)
+
+// Store is the database.
+type Store struct {
+	pool *pgxpool.Pool
+}
+
+// New returns a Store.
+func New(pool *pgxpool.Pool) *Store {
+	return &Store{pool: pool}
+}
+
+// Ping checks the connection.
+func (s *Store) Ping(ctx context.Context) error {
+	return s.pool.Ping(ctx)
+}
+
+// membership runs changes to which devices exist and which MACs they have.
+func (s *Store) membership(ctx context.Context, change func(tx pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", membershipLock); err != nil {
+			return fmt.Errorf("lock: %w", err)
+		}
+		return change(tx)
+	})
+}
+
+// ParseMAC checks a MAC address, and returns it in lower case with colons.
+func ParseMAC(text string) (string, error) {
+	mac, err := net.ParseMAC(strings.TrimSpace(text))
+	if err != nil || !arp.ValidMAC(mac) {
+		return "", InvalidError("that isn't a device's MAC address, such as 00:11:22:aa:bb:cc")
+	}
+	return mac.String(), nil
+}
+
+// validText refuses what PostgreSQL can't store, and anything unreasonably long.
+func validText(what, text string, longest int) error {
+	if !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
+		return InvalidError("the " + what + " holds a character that can't be stored")
+	}
+	if utf8.RuneCountInString(text) > longest {
+		return InvalidError(fmt.Sprintf("the %s is longer than %d characters", what, longest))
+	}
+	return nil
+}
+
+func isCode(err error, code string) bool {
+	databaseError, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && databaseError.Code == code
+}
+
+const (
+	uniqueViolation     = "23505"
+	foreignKeyViolation = "23503"
+)
+
+// Colours are the names of the colours a category can have. The interface gives each a shade for its dark and light themes.
+var Colours = []string{"sky", "violet", "amber", "green", "pink", "teal", "orange", "indigo", "lime", "red"}
+
+var iconName = regexp.MustCompile(`^[a-z0-9-]{1,50}$`)

@@ -26,7 +26,7 @@ func TestHealth(t *testing.T) {
 		{http.MethodGet, "/", nil, http.StatusNotFound},
 	} {
 		recorder := httptest.NewRecorder()
-		Handler(fakeDatabase{test.err}).ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), test.method, test.path, http.NoBody))
+		Handler(fakeDatabase{test.err}, &API{}).ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), test.method, test.path, http.NoBody))
 		if recorder.Code != test.want {
 			t.Errorf("%s %s with error %v: got %d, want %d", test.method, test.path, test.err, recorder.Code, test.want)
 		}
@@ -52,7 +52,7 @@ func TestServeAndCheckHealth(t *testing.T) {
 
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, address, Handler(fakeDatabase{})) }()
+	go func() { done <- Serve(ctx, address, Handler(fakeDatabase{}, &API{})) }()
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if err = CheckHealth(t.Context(), address); err == nil {
 			break
@@ -68,7 +68,7 @@ func TestServeAndCheckHealth(t *testing.T) {
 }
 
 func TestCheckHealthFailsWithTheDatabase(t *testing.T) {
-	server := httptest.NewServer(Handler(fakeDatabase{errors.New("down")}))
+	server := httptest.NewServer(Handler(fakeDatabase{errors.New("down")}, &API{}))
 	defer server.Close()
 	if err := CheckHealth(t.Context(), server.Listener.Addr().String()); err == nil {
 		t.Error("healthy with the database down")

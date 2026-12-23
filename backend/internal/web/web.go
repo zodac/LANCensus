@@ -22,8 +22,8 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// Handler returns every route.
-func Handler(database Pinger) http.Handler {
+// Handler returns every route. Requests that change something are refused if another site's page made them.
+func Handler(database Pinger, api *API) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), healthTimeout)
@@ -35,7 +35,15 @@ func Handler(database Pinger) http.Handler {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	return mux
+	api.register(mux)
+	protection := http.NewCrossOriginProtection()
+	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, r, problem{http.StatusForbidden, "requests from other sites are refused"})
+	}))
+	return protection.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		mux.ServeHTTP(w, r)
+	}))
 }
 
 // Serve answers requests until the context ends, then lets the ones in progress finish.

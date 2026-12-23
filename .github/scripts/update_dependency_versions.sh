@@ -8,6 +8,7 @@
 #                 - PostgreSQL, in lint_and_tests.sh and docker-compose.yml
 #                 - The linters' and scanners' versions in .github/scripts
 #                 - Go modules, direct and indirect
+#                 - The list of MAC address vendors
 #                 - Git submodules, to their highest X.Y.Z tag
 #                 - The sandbox's Debian packages, with the ai-sandbox submodule's own updater
 #                 - GitHub Actions, to their latest release
@@ -245,6 +246,8 @@ echo "🔍 Docker images"
 update_images
 echo "🔍 Go modules"
 update_go_modules || warn "The Go modules were not updated"
+echo "🔍 Vendor list"
+"${SCRIPTS_DIR}/update_vendor_list.sh" || warn "The vendor list was not updated"
 echo "🔍 Submodules"
 update_submodules || warn "The submodules were not updated"
 echo "🔍 Sandbox Debian packages"

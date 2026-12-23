@@ -1,0 +1,367 @@
+package store
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"net/netip"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Status tells whether a device is on the network.
+type Status string
+
+// The statuses. Unknown means that its network isn't being scanned.
+const (
+	Online  Status = "online"
+	Offline Status = "offline"
+	Unknown Status = "unknown"
+)
+
+// Device is a device with everything known about it.
+type Device struct {
+	ID          int64      `json:"id"`
+	Name        string     `json:"name"`
+	CategoryID  *int64     `json:"categoryId"`
+	OwnerID     *int64     `json:"ownerId"`
+	Notes       string     `json:"notes"`
+	Known       bool       `json:"known"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	Status      Status     `json:"status"`
+	IP          string     `json:"ip"` // the lowest of those most recently seen, or empty
+	FirstSeen   *time.Time `json:"firstSeen"`
+	LastSeen    *time.Time `json:"lastSeen"`
+	OnlineSince *time.Time `json:"onlineSince"`
+	MACs        []MAC      `json:"macs"`
+}
+
+// MAC is one of a device's network cards.
+type MAC struct {
+	MAC         string     `json:"mac"`
+	Vendor      string     `json:"vendor"`
+	DNSName     string     `json:"dnsName"`
+	Status      Status     `json:"status"`
+	FirstSeen   *time.Time `json:"firstSeen"`
+	LastSeen    *time.Time `json:"lastSeen"`
+	OnlineSince *time.Time `json:"onlineSince"`
+	Addresses   []Address  `json:"addresses"`
+}
+
+// Address is a MAC's IP address on one target.
+type Address struct {
+	Target   string    `json:"target"`
+	IP       string    `json:"ip"`
+	LastSeen time.Time `json:"lastSeen"`
+
+	covered bool // the target is being scanned
+	missed  int
+}
+
+// Devices returns every device, by ID.
+func (s *Store) Devices(ctx context.Context, now time.Time, rules Rules) ([]Device, error) {
+	return s.devices(ctx, now, rules, nil)
+}
+
+// Device returns one device.
+func (s *Store) Device(ctx context.Context, id int64, now time.Time, rules Rules) (Device, error) {
+	devices, err := s.devices(ctx, now, rules, &id)
+	if err != nil {
+		return Device{}, err
+	}
+	if len(devices) == 0 {
+		return Device{}, ErrNotFound
+	}
+	return devices[0], nil
+}
+
+func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int64) ([]Device, error) {
+	devices := []Device{}
+	// One snapshot, so that a scan or an edit between the queries can't be half seen
+	options := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	err := pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
+		index := map[int64]int{}
+		rows, err := tx.Query(ctx, `
+			SELECT id, name, category_id, owner_id, notes, known, created_at FROM device
+			WHERE $1::bigint IS NULL OR id = $1 ORDER BY id`, id)
+		if err != nil {
+			return err
+		}
+		var d Device
+		if _, err = pgx.ForEachRow(rows, []any{&d.ID, &d.Name, &d.CategoryID, &d.OwnerID, &d.Notes, &d.Known, &d.CreatedAt}, func() error {
+			index[d.ID] = len(devices)
+			devices = append(devices, d)
+			return nil
+		}); err != nil {
+			return err
+		}
+
+		addresses, err := readAddresses(ctx, tx, id, now.Add(-rules.Grace))
+		if err != nil {
+			return err
+		}
+		rows, err = tx.Query(ctx, `
+			SELECT m.device_id, m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen, p.online_from
+			FROM device_mac m LEFT JOIN presence p ON p.mac = m.mac AND p.online_until IS NULL
+			WHERE $1::bigint IS NULL OR m.device_id = $1 ORDER BY m.mac`, id)
+		if err != nil {
+			return err
+		}
+		var (
+			m        MAC
+			deviceID int64
+		)
+		_, err = pgx.ForEachRow(rows, []any{&deviceID, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen, &m.OnlineSince}, func() error {
+			one := m
+			one.Addresses = addresses[m.MAC]
+			if one.Addresses == nil {
+				one.Addresses = []Address{}
+			}
+			one.Status = macStatus(one.OnlineSince != nil, one.Addresses)
+			if one.Status != Online {
+				one.OnlineSince = nil
+			}
+			device := &devices[index[deviceID]]
+			device.MACs = append(device.MACs, one)
+			return nil
+		})
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the devices: %w", err)
+	}
+	for i := range devices {
+		devices[i].summarise()
+	}
+	return devices, nil
+}
+
+func readAddresses(ctx context.Context, tx pgx.Tx, id *int64, limit time.Time) (map[string][]Address, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT a.mac::text, a.target, host(a.ip), a.last_seen, a.missed,
+			EXISTS (SELECT FROM coverage c WHERE c.target = a.target AND c.covered_until >= $2)
+		FROM mac_address a JOIN device_mac m ON m.mac = a.mac
+		WHERE $1::bigint IS NULL OR m.device_id = $1 ORDER BY a.target`, id, limit)
+	if err != nil {
+		return nil, err
+	}
+	addresses := map[string][]Address{}
+	var (
+		mac string
+		a   Address
+	)
+	_, err = pgx.ForEachRow(rows, []any{&mac, &a.Target, &a.IP, &a.LastSeen, &a.missed, &a.covered}, func() error {
+		addresses[mac] = append(addresses[mac], a)
+		return nil
+	})
+	return addresses, err
+}
+
+// macStatus needs a target that is being scanned to call a MAC online or offline. One that was never seen is offline.
+func macStatus(present bool, addresses []Address) Status {
+	covered := slices.ContainsFunc(addresses, func(a Address) bool { return a.covered })
+	switch {
+	case !covered && len(addresses) > 0:
+		return Unknown
+	case present:
+		return Online
+	default:
+		return Offline
+	}
+}
+
+// summarise fills in what a device takes from its MACs.
+func (d *Device) summarise() {
+	d.Status = Offline
+	var current, latest []Address
+	for _, m := range d.MACs {
+		switch {
+		case m.Status == Online:
+			d.Status = Online
+		case m.Status == Unknown && d.Status == Offline:
+			d.Status = Unknown
+		}
+		d.FirstSeen = earlier(d.FirstSeen, m.FirstSeen)
+		d.OnlineSince = earlier(d.OnlineSince, m.OnlineSince)
+		if d.LastSeen == nil || (m.LastSeen != nil && m.LastSeen.After(*d.LastSeen)) {
+			d.LastSeen = m.LastSeen
+		}
+		for _, a := range m.Addresses {
+			if a.covered && a.missed == 0 {
+				current = append(current, a)
+			}
+			if len(latest) > 0 && a.LastSeen.After(latest[0].LastSeen) {
+				latest = nil
+			}
+			if len(latest) == 0 || a.LastSeen.Equal(latest[0].LastSeen) {
+				latest = append(latest, a)
+			}
+		}
+	}
+	if len(current) == 0 {
+		current = latest
+	}
+	if len(current) > 0 {
+		d.IP = slices.MinFunc(current, func(a, b Address) int { return compareIPs(a.IP, b.IP) }).IP
+	}
+}
+
+func earlier(a, b *time.Time) *time.Time {
+	if a == nil || (b != nil && b.Before(*a)) {
+		return b
+	}
+	return a
+}
+
+func compareIPs(a, b string) int {
+	x, errX := netip.ParseAddr(a)
+	y, errY := netip.ParseAddr(b)
+	if errX != nil || errY != nil {
+		return cmp.Compare(a, b)
+	}
+	return x.Compare(y)
+}
+
+// AddDevice adds a device by hand. If the MAC exists, it returns its device's ID and changes nothing.
+func (s *Store) AddDevice(ctx context.Context, mac, name, vendor string) (id int64, created bool, err error) {
+	if mac, err = ParseMAC(mac); err != nil {
+		return 0, false, err
+	}
+	if err = validText("name", name, longestName); err != nil {
+		return 0, false, err
+	}
+	err = s.membership(ctx, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, "SELECT device_id FROM device_mac WHERE mac = $1::text::macaddr", mac).Scan(&id)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		created = true
+		// Known, as somebody just typed it in
+		return tx.QueryRow(ctx, `
+			WITH d AS (INSERT INTO device (name, known) VALUES ($2, true) RETURNING id)
+			INSERT INTO device_mac (mac, device_id, vendor) SELECT $1::text::macaddr, id, $3 FROM d RETURNING device_id`, mac, name, vendor).Scan(&id)
+	})
+	if err != nil {
+		return 0, false, fmt.Errorf("add a device: %w", err)
+	}
+	return id, created, nil
+}
+
+// Changes holds the new values of a device's details. Nil leaves one alone.
+type Changes struct {
+	Name       *string
+	Notes      *string
+	Known      *bool
+	CategoryID **int64 // to nil: no category
+	OwnerID    **int64
+}
+
+// UpdateDevice edits a device.
+func (s *Store) UpdateDevice(ctx context.Context, id int64, c Changes) error {
+	if c.Name != nil {
+		if err := validText("name", *c.Name, longestName); err != nil {
+			return err
+		}
+	}
+	if c.Notes != nil {
+		if err := validText("notes", *c.Notes, longestNotes); err != nil {
+			return err
+		}
+	}
+	var category, owner *int64
+	if c.CategoryID != nil {
+		category = *c.CategoryID
+	}
+	if c.OwnerID != nil {
+		owner = *c.OwnerID
+	}
+	result, err := s.pool.Exec(ctx, `
+		UPDATE device SET name = coalesce($2, name), notes = coalesce($3, notes), known = coalesce($4, known),
+			category_id = CASE WHEN $5 THEN $6 ELSE category_id END,
+			owner_id = CASE WHEN $7 THEN $8 ELSE owner_id END
+		WHERE id = $1`, id, c.Name, c.Notes, c.Known, c.CategoryID != nil, category, c.OwnerID != nil, owner)
+	if isCode(err, foreignKeyViolation) {
+		return InvalidError("that category or owner doesn't exist")
+	}
+	return changed(result.RowsAffected(), err, "edit a device")
+}
+
+func changed(rows int64, err error, what string) error {
+	if err != nil {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteDevice deletes a device and everything about it.
+func (s *Store) DeleteDevice(ctx context.Context, id int64) error {
+	return s.membership(ctx, func(tx pgx.Tx) error {
+		result, err := tx.Exec(ctx, "DELETE FROM device WHERE id = $1", id)
+		return changed(result.RowsAffected(), err, "delete a device")
+	})
+}
+
+// Merge gives a device the MACs of others, and deletes the others.
+func (s *Store) Merge(ctx context.Context, id int64, others []int64) error {
+	slices.Sort(others)
+	others = slices.Compact(others)
+	if len(others) == 0 || slices.Contains(others, id) {
+		return InvalidError("name one or more other devices to merge into this one")
+	}
+	return s.membership(ctx, func(tx pgx.Tx) error {
+		var found int
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM device WHERE id = $1 OR id = ANY ($2)", id, others).Scan(&found); err != nil {
+			return fmt.Errorf("find the devices: %w", err)
+		}
+		if found != len(others)+1 {
+			return ErrNotFound
+		}
+		if _, err := tx.Exec(ctx, "UPDATE device_mac SET device_id = $1 WHERE device_id = ANY ($2)", id, others); err != nil {
+			return fmt.Errorf("move the MACs: %w", err)
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM device WHERE id = ANY ($1)", others); err != nil {
+			return fmt.Errorf("delete the merged devices: %w", err)
+		}
+		return nil
+	})
+}
+
+// Split moves one of a device's MACs to a new device, and returns that one's ID.
+func (s *Store) Split(ctx context.Context, id int64, mac string) (int64, error) {
+	mac, err := ParseMAC(mac)
+	if err != nil {
+		return 0, err
+	}
+	var created int64
+	err = s.membership(ctx, func(tx pgx.Tx) error {
+		var total, matching int
+		if err := tx.QueryRow(ctx, `
+			SELECT count(*), count(*) FILTER (WHERE mac = $2::text::macaddr) FROM device_mac WHERE device_id = $1`,
+			id, mac).Scan(&total, &matching); err != nil {
+			return fmt.Errorf("find the MAC: %w", err)
+		}
+		if matching == 0 {
+			return ErrNotFound
+		}
+		if total == 1 {
+			return ConflictError("a device's only MAC address can't be split off")
+		}
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO device (name, known)
+			SELECT m.dns_name, d.known FROM device d JOIN device_mac m ON m.device_id = d.id WHERE m.mac = $1::text::macaddr
+			RETURNING id`, mac).Scan(&created); err != nil {
+			return fmt.Errorf("create a device: %w", err)
+		}
+		if _, err := tx.Exec(ctx, "UPDATE device_mac SET device_id = $1 WHERE mac = $2::text::macaddr", created, mac); err != nil {
+			return fmt.Errorf("move the MAC: %w", err)
+		}
+		return nil
+	})
+	return created, err
+}

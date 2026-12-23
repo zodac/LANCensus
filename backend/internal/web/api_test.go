@@ -1,0 +1,224 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/zodac/LANCensus/internal/database"
+	"github.com/zodac/LANCensus/internal/monitor"
+	"github.com/zodac/LANCensus/internal/portscan"
+	"github.com/zodac/LANCensus/internal/store"
+	"github.com/zodac/LANCensus/internal/testdb"
+)
+
+var testRules = store.Rules{Missed: 3, Grace: time.Hour}
+
+type fakeScans struct{ requests int }
+
+func (f *fakeScans) Rescan() bool { f.requests++; return true }
+func (*fakeScans) Rules() store.Rules {
+	return testRules
+}
+func (*fakeScans) State() monitor.State {
+	return monitor.State{Targets: []monitor.TargetState{{Target: "eth0:127.0.0.0/24", Interface: "eth0"}, {Target: "eth1", Interface: "eth1"}}}
+}
+
+type site struct {
+	t      *testing.T
+	server *httptest.Server
+	api    *API
+	woken  []string
+}
+
+func newSite(t *testing.T) *site {
+	t.Helper()
+	pool := testdb.Empty(t)
+	if err := database.Migrate(t.Context(), pool); err != nil {
+		t.Fatal(err)
+	}
+	s := &site{t: t}
+	s.api = &API{
+		Version: "1.2.3", Store: store.New(pool), Scans: &fakeScans{}, Ports: portscan.New(),
+		Vendor: func(net.HardwareAddr) string { return "Maker" },
+		Wake: func(name string, mac net.HardwareAddr) error {
+			s.woken = append(s.woken, name+" "+mac.String())
+			return nil
+		},
+	}
+	s.server = httptest.NewServer(Handler(s.api.Store, s.api))
+	t.Cleanup(s.server.Close)
+	return s
+}
+
+// ask sends a request, checks the status and returns the answer.
+func (s *site) ask(method, path, body string, want int) string {
+	s.t.Helper()
+	request, err := http.NewRequestWithContext(s.t.Context(), method, s.server.URL+path, strings.NewReader(body))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := s.server.Client().Do(request)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	content, err := io.ReadAll(response.Body)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if response.StatusCode != want {
+		s.t.Errorf("%s %s %s: got %d %s, want %d", method, path, body, response.StatusCode, content, want)
+	}
+	if want >= 400 && want != http.StatusMethodNotAllowed {
+		var problem struct{ Error string }
+		if json.Unmarshal(content, &problem) != nil || problem.Error == "" {
+			s.t.Errorf("%s %s: no error in %s", method, path, content)
+		}
+	}
+	return string(content)
+}
+
+func decode[T any](t *testing.T, content string) T {
+	t.Helper()
+	var value T
+	if err := json.Unmarshal([]byte(content), &value); err != nil {
+		t.Fatalf("%v in %s", err, content)
+	}
+	return value
+}
+
+func (s *site) seen(mac, ip string) {
+	s.t.Helper()
+	if _, err := s.api.Store.Record(s.t.Context(), "eth0:127.0.0.0/24", time.Now(),
+		[]store.Sighting{{MAC: mac, IP: netip.MustParseAddr(ip)}}, testRules); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func TestDevicesAPI(t *testing.T) {
+	s := newSite(t)
+	if got := s.ask("GET", "/api/devices", "", 200); strings.TrimSpace(got) != "[]" {
+		t.Errorf("no devices gave %s", got)
+	}
+	added := decode[store.Device](t, s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0A","name":"TV / lounge"}`, 201))
+	if added.Name != "TV / lounge" || added.MACs[0].Vendor != "Maker" {
+		t.Errorf("got %+v", added)
+	}
+	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a","name":"Other"}`, 200)
+	path := fmt.Sprintf("/api/devices/%d", added.ID)
+
+	category := decode[store.Category](t, s.ask("POST", "/api/categories", `{"name":"TV"}`, 201))
+	s.ask("PATCH", path, fmt.Sprintf(`{"categoryId":%d,"notes":"<b>"}`, category.ID), 200)
+	edited := decode[store.Device](t, s.ask("PATCH", path, `{"known":false}`, 200)) // leaves the rest alone
+	if edited.CategoryID == nil || edited.Notes != "<b>" || edited.Known || edited.Name != "TV / lounge" {
+		t.Errorf("got %+v", edited)
+	}
+	if edited = decode[store.Device](t, s.ask("PATCH", path, `{"categoryId":null}`, 200)); edited.CategoryID != nil {
+		t.Errorf("got %+v", edited)
+	}
+
+	other := decode[store.Device](t, s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0b"}`, 201))
+	merged := decode[store.Device](t, s.ask("POST", path+"/merge", fmt.Sprintf(`{"ids":[%d]}`, other.ID), 200))
+	if len(merged.MACs) != 2 {
+		t.Errorf("got %+v", merged)
+	}
+	if split := decode[store.Device](t, s.ask("POST", path+"/split", `{"mac":"02:00:00:00:00:0b"}`, 201)); split.ID == added.ID {
+		t.Errorf("got %+v", split)
+	}
+	s.ask("POST", path+"/split", `{"mac":"02:00:00:00:00:0a"}`, 409)
+	s.ask("DELETE", path, "", 204)
+	s.ask("GET", path, "", 404)
+}
+
+func TestBadRequests(t *testing.T) {
+	s := newSite(t)
+	for _, test := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{"POST", "/api/devices", ``, 400},
+		{"POST", "/api/devices", `{"mac":"x"}`, 400},
+		{"POST", "/api/devices", `{"mac":"02:00:00:00:00:0a","title":"x"}`, 400},
+		{"POST", "/api/devices", `{"mac":"02:00:00:00:00:0a"} {}`, 400},
+		{"POST", "/api/devices", `{"name":"` + strings.Repeat("x", 70_000) + `"}`, 413},
+		{"PATCH", "/api/devices/1", `{}`, 404},
+		{"PATCH", "/api/devices/x", `{}`, 404},
+		{"POST", "/api/devices/1/merge", `{"ids":[]}`, 400},
+		{"POST", "/api/devices/1/wake", ``, 404},
+		{"POST", "/api/devices/1/port-scan", `{"from":1,"to":2}`, 404},
+		{"POST", "/api/devices/1/port-scan", `{"from":0,"to":2}`, 400},
+		{"POST", "/api/devices/1/port-scan", `{"from":1,"to":70000}`, 400},
+		{"POST", "/api/categories", `{"name":""}`, 400},
+		{"POST", "/api/categories", `{"name":"x","colour":"url(x)"}`, 400},
+		{"DELETE", "/api/owners/1", ``, 404},
+		{"POST", "/api/notifications/test", ``, 409},
+		{"GET", "/api/scan", ``, 405}, // nothing that changes state is a GET
+	} {
+		s.ask(test.method, test.path, test.body, test.want)
+	}
+}
+
+func TestOtherSitesAreRefused(t *testing.T) {
+	s := newSite(t)
+	for header, value := range map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"} {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/scan", http.NoBody)
+		request.Header.Set(header, value)
+		Handler(s.api.Store, s.api).ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusForbidden {
+			t.Errorf("%s: %s gave %d", header, value, recorder.Code)
+		}
+	}
+	if got := s.api.Scans.(*fakeScans).requests; got != 0 {
+		t.Errorf("%d scans were started", got)
+	}
+}
+
+func TestStatusAndNotifications(t *testing.T) {
+	s := newSite(t)
+	if got := s.ask("GET", "/api/status", "", 200); !strings.Contains(got, `"version":"1.2.3","notifications":false,"scanning":false`) {
+		t.Errorf("got %s", got)
+	}
+	s.ask("POST", "/api/scan", "", 202)
+	var failure error
+	s.api.Notify = func(context.Context, string, string) error { return failure }
+	s.ask("POST", "/api/notifications/test", "", 204)
+	failure = errors.New("no")
+	s.ask("POST", "/api/notifications/test", "", 502)
+}
+
+func TestWake(t *testing.T) {
+	s := newSite(t)
+	never := decode[store.Device](t, s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a"}`, 201))
+	s.ask("POST", fmt.Sprintf("/api/devices/%d/wake", never.ID), "", 204)
+	s.seen("02:00:00:00:00:0a", "127.0.0.1")
+	s.ask("POST", fmt.Sprintf("/api/devices/%d/wake", never.ID), "", 204)
+	if want := []string{"eth0 02:00:00:00:00:0a", "eth1 02:00:00:00:00:0a", "eth0 02:00:00:00:00:0a"}; !slices.Equal(s.woken, want) {
+		t.Errorf("woke %v, want %v", s.woken, want)
+	}
+}
+
+func TestPortScan(t *testing.T) {
+	s := newSite(t)
+	d := decode[store.Device](t, s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a"}`, 201))
+	path := fmt.Sprintf("/api/devices/%d/port-scan", d.ID)
+	s.ask("POST", path, `{"from":1,"to":2}`, 409) // no address yet
+	s.seen("02:00:00:00:00:0a", "127.0.0.1")
+	port := netip.MustParseAddrPort(s.server.Listener.Addr().String()).Port()
+	got := s.ask("POST", path, fmt.Sprintf(`{"from":%d,"to":%d}`, port, port), 200)
+	if want := fmt.Sprintf("{\"port\":%d}\n{\"done\":true}\n", port); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

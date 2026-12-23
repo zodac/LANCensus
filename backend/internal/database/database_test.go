@@ -1,46 +1,15 @@
 package database
 
 import (
-	"context"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
-	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-)
 
-// emptySchema returns a pool on a schema of its own, dropped after the test. The gate provides TEST_PG_CONNECT.
-func emptySchema(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	address := os.Getenv("TEST_PG_CONNECT")
-	if address == "" {
-		t.Skip("TEST_PG_CONNECT isn't set: run .github/scripts/lint_and_tests.sh go")
-	}
-	config, err := pgxpool.ParseConfig(address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema := pgx.Identifier{strings.ToLower(t.Name())}.Sanitize()
-	config.ConnConfig.RuntimeParams["search_path"] = schema
-	pool, err := Open(t.Context(), config, 30*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = pool.Exec(t.Context(), "CREATE SCHEMA "+schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if _, err := pool.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
-			t.Error(err)
-		}
-		pool.Close()
-	})
-	return pool
-}
+	"github.com/zodac/LANCensus/internal/testdb"
+)
 
 func version(t *testing.T, pool *pgxpool.Pool) int {
 	t.Helper()
@@ -60,7 +29,7 @@ func migrations(sql ...string) fstest.MapFS {
 }
 
 func TestMigrateTwice(t *testing.T) {
-	pool := emptySchema(t)
+	pool := testdb.Empty(t)
 	for range 2 {
 		if err := Migrate(t.Context(), pool); err != nil {
 			t.Fatal(err)
@@ -69,7 +38,7 @@ func TestMigrateTwice(t *testing.T) {
 }
 
 func TestMigrateTogether(t *testing.T) {
-	pool := emptySchema(t)
+	pool := testdb.Empty(t)
 	var group sync.WaitGroup
 	for range 4 {
 		group.Go(func() {
@@ -82,7 +51,7 @@ func TestMigrateTogether(t *testing.T) {
 }
 
 func TestOnlyNewMigrationsRun(t *testing.T) {
-	pool := emptySchema(t)
+	pool := testdb.Empty(t)
 	if err := migrate(t.Context(), pool, migrations("CREATE TABLE a ()")); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +64,7 @@ func TestOnlyNewMigrationsRun(t *testing.T) {
 }
 
 func TestFailedMigrationChangesNothing(t *testing.T) {
-	pool := emptySchema(t)
+	pool := testdb.Empty(t)
 	if err := migrate(t.Context(), pool, migrations("CREATE TABLE a ()")); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +81,7 @@ func TestFailedMigrationChangesNothing(t *testing.T) {
 }
 
 func TestNewerDatabaseIsRefused(t *testing.T) {
-	pool := emptySchema(t)
+	pool := testdb.Empty(t)
 	if err := migrate(t.Context(), pool, migrations("", "")); err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +91,7 @@ func TestNewerDatabaseIsRefused(t *testing.T) {
 }
 
 func TestMisnumberedMigrationIsRefused(t *testing.T) {
-	pool := emptySchema(t)
+	pool := testdb.Empty(t)
 	for _, name := range []string{"0002_x.sql", "x.sql"} {
 		if err := migrate(t.Context(), pool, fstest.MapFS{name: &fstest.MapFile{}}); err == nil {
 			t.Errorf("%s was accepted", name)
@@ -131,7 +100,7 @@ func TestMisnumberedMigrationIsRefused(t *testing.T) {
 }
 
 func TestSchemaRules(t *testing.T) {
-	pool := emptySchema(t)
+	pool := testdb.Empty(t)
 	if err := Migrate(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}

@@ -255,7 +255,7 @@ func (r *reader) listen() string {
 	if _, err := netip.ParseAddr(host); err != nil {
 		r.problem("HOST", "must be an IP address, not %q", host)
 	}
-	return net.JoinHostPort(host, strconv.Itoa(r.number("PORT", 8840, 65_535)))
+	return net.JoinHostPort(host, strconv.Itoa(r.number("PORT", 8282, 65_535)))
 }
 
 func (r *reader) location() *time.Location {

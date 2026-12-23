@@ -1,0 +1,255 @@
+package monitor
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/netip"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/zodac/LANCensus/internal/arp"
+	"github.com/zodac/LANCensus/internal/config"
+	"github.com/zodac/LANCensus/internal/database"
+	"github.com/zodac/LANCensus/internal/store"
+	"github.com/zodac/LANCensus/internal/testdb"
+)
+
+var lan = netip.MustParsePrefix("192.168.1.0/24")
+
+// fakeNetwork has one interface, eth0.
+type fakeNetwork struct {
+	lock        sync.Mutex
+	routeError  error
+	subnetError error
+	scanError   error
+	replies     []arp.Reply
+
+	scans, running, most atomic.Int32
+	hold                 time.Duration
+}
+
+func (f *fakeNetwork) set(change func()) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	change()
+}
+
+func (f *fakeNetwork) DefaultInterface() (string, error) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	return "eth0", f.routeError
+}
+
+func (f *fakeNetwork) Subnets(string) ([]netip.Prefix, error) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	if f.subnetError != nil {
+		return nil, f.subnetError
+	}
+	return []netip.Prefix{lan}, nil
+}
+
+func (f *fakeNetwork) Scan(_ context.Context, target arp.Target) ([]arp.Reply, error) {
+	f.most.Store(max(f.most.Load(), f.running.Add(1)))
+	defer f.running.Add(-1)
+	time.Sleep(f.hold)
+	f.scans.Add(1)
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	replies := []arp.Reply{}
+	for _, r := range f.replies {
+		if target.Subnet.Contains(r.IP) {
+			replies = append(replies, r)
+		}
+	}
+	return replies, f.scanError
+}
+
+type sentMessage struct{ title, body string }
+
+type fakeNotifier chan sentMessage
+
+func (f fakeNotifier) SendWithRetries(_ context.Context, title, body string) {
+	f <- sentMessage{title, body}
+}
+
+func answers(mac byte, ips ...string) []arp.Reply {
+	replies := []arp.Reply{}
+	for _, ip := range ips {
+		replies = append(replies, arp.Reply{MAC: net.HardwareAddr{2, 0, 0, 0, 0, mac}, IP: netip.MustParseAddr(ip)})
+	}
+	return replies
+}
+
+func newMonitor(t *testing.T, network Network, change func(*Options)) (*Monitor, *store.Store) {
+	t.Helper()
+	pool := testdb.Empty(t)
+	if err := database.Migrate(t.Context(), pool); err != nil {
+		t.Fatal(err)
+	}
+	s := store.New(pool)
+	options := Options{
+		Interval: time.Hour, Missed: 3,
+		Vendor: func(net.HardwareAddr) string { return "Maker" },
+		Lookup: func(context.Context, netip.Addr) string { return "" },
+	}
+	if change != nil {
+		change(&options)
+	}
+	return New(s, network, options), s
+}
+
+func waitFor(t *testing.T, what string, condition func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !condition(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting until %s", what)
+		}
+	}
+}
+
+// The old app started a second loop for each rescan.
+func TestNeverTwoScansAtOnce(t *testing.T) {
+	network := &fakeNetwork{hold: 20 * time.Millisecond}
+	m, _ := newMonitor(t, network, nil)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { m.Run(ctx); close(done) }()
+
+	waitFor(t, "a scan runs", func() bool { return m.State().Scanning })
+	if m.Rescan() {
+		t.Error("a rescan started during a scan")
+	}
+	waitFor(t, "it ends", func() bool { return !m.State().Scanning })
+	before := network.scans.Load()
+	var group sync.WaitGroup
+	for range 20 {
+		group.Go(func() { m.Rescan() })
+	}
+	group.Wait()
+	waitFor(t, "the rescan ends", func() bool { return network.scans.Load() > before && !m.State().Scanning })
+	time.Sleep(100 * time.Millisecond)
+	if got := network.scans.Load() - before; got > 2 {
+		t.Errorf("20 requests together caused %d scans", got)
+	}
+	if network.most.Load() != 1 {
+		t.Errorf("%d scans ran at once", network.most.Load())
+	}
+	stop()
+	<-done
+}
+
+func TestLowestAddressWins(t *testing.T) {
+	network := &fakeNetwork{replies: answers(1, "192.168.1.20", "192.168.1.3", "192.168.1.100")}
+	m, s := newMonitor(t, network, nil)
+	m.scanAll(t.Context())
+	devices, err := s.Devices(t.Context(), time.Now(), m.Rules())
+	if err != nil || len(devices) != 1 || devices[0].IP != "192.168.1.3" {
+		t.Errorf("got %+v, error %v", devices, err)
+	}
+}
+
+func TestFailuresAreReported(t *testing.T) {
+	network := &fakeNetwork{replies: answers(1, "192.168.1.2")}
+	m, s := newMonitor(t, network, nil)
+	check := func(what, wantError string) {
+		t.Helper()
+		m.scanAll(t.Context())
+		targets := m.State().Targets
+		if len(targets) != 1 || targets[0].Target != "eth0:192.168.1.0/24" || targets[0].Error != wantError || (targets[0].FailingSince != nil) != (wantError != "") {
+			t.Errorf("%s: got %+v", what, targets)
+		}
+		devices, err := s.Devices(t.Context(), time.Now(), m.Rules())
+		if err != nil || len(devices) != 1 || devices[0].Status != store.Online {
+			t.Errorf("%s: got %+v, error %v", what, devices, err)
+		}
+	}
+	check("working", "")
+	network.set(func() { network.scanError = errors.New("broken") })
+	for range 5 { // more than the scans that may be missed
+		check("scan failed", "broken")
+	}
+	since := *m.State().Targets[0].FailingSince
+	network.set(func() { network.scanError, network.subnetError = nil, errors.New("unplugged") })
+	check("no address", "unplugged")
+	network.set(func() { network.routeError = errors.New("no route") })
+	check("no route", "no route")
+	if got := *m.State().Targets[0].FailingSince; !got.Equal(since) {
+		t.Errorf("failing since %v, want %v", got, since)
+	}
+	network.set(func() { network.routeError, network.subnetError = nil, nil })
+	check("working again", "")
+}
+
+func TestFailureFromTheStart(t *testing.T) {
+	m, _ := newMonitor(t, &fakeNetwork{subnetError: errors.New("unplugged")}, func(o *Options) {
+		o.Interfaces = []string{"eth0"}
+		o.Scans = []config.Scan{{Interface: "eth0", Subnet: netip.MustParsePrefix("192.168.5.0/24")}}
+	})
+	for range 2 {
+		m.scanAll(t.Context())
+		targets := m.State().Targets
+		if len(targets) != 2 || targets[0].Target != "eth0" || targets[0].Error != "unplugged" || targets[1].Error != "" {
+			t.Errorf("got %+v", targets)
+		}
+	}
+}
+
+func TestOneMessageForOneScan(t *testing.T) {
+	notifier := make(fakeNotifier, 10)
+	network := &fakeNetwork{replies: append(answers(1, "192.168.1.2"), answers(2, "192.168.1.3")...)}
+	m, s := newMonitor(t, network, func(o *Options) {
+		o.Notifier, o.AppURL = notifier, "https://lan.example.com"
+		o.Lookup = func(_ context.Context, ip netip.Addr) string {
+			if ip.String() == "192.168.1.2" {
+				return "phone.lan"
+			}
+			return ""
+		}
+	})
+	m.scanAll(t.Context())
+	m.scanAll(t.Context())
+	m.group.Wait()
+	if len(notifier) != 1 {
+		t.Fatalf("%d messages, want 1", len(notifier))
+	}
+	sent := <-notifier
+	want := "phone.lan: 192.168.1.2, 02:00:00:00:00:01, Maker, on eth0\n192.168.1.3, 02:00:00:00:00:02, Maker, on eth0\n\nhttps://lan.example.com"
+	if sent.title != "2 new devices on the network" || sent.body != want {
+		t.Errorf("sent %q\n%s", sent.title, sent.body)
+	}
+	devices, err := s.Devices(t.Context(), time.Now(), m.Rules())
+	if err != nil || devices[0].Name != "phone.lan" {
+		t.Errorf("got %+v, error %v", devices, err)
+	}
+}
+
+func TestSlowNotificationsDontDelayScans(t *testing.T) {
+	network := &fakeNetwork{replies: answers(1, "192.168.1.2")}
+	m, _ := newMonitor(t, network, func(o *Options) { o.Notifier = make(fakeNotifier) }) // nobody receives
+	finished := make(chan struct{})
+	go func() {
+		m.scanAll(t.Context())
+		m.scanAll(t.Context())
+		close(finished)
+	}()
+	select {
+	case <-finished:
+	case <-time.After(10 * time.Second):
+		t.Error("the scan waited for the notification")
+	}
+	go func() { <-m.options.Notifier.(fakeNotifier) }()
+	m.group.Wait()
+}
+
+func TestLongMessage(t *testing.T) {
+	lines := make([]string, longestMessage+5)
+	title, body := message(lines, "")
+	if title != "55 new devices on the network" || !strings.HasSuffix(body, "and 5 more") || strings.Count(body, "\n") != longestMessage {
+		t.Errorf("got %q\n%q", title, body)
+	}
+}

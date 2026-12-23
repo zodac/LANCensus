@@ -14,7 +14,7 @@ services:
       PG_CONNECT: postgres://lancensus:${POSTGRES_PASSWORD}@127.0.0.1:5432/lancensus?sslmode=disable
       TZ: Etc/UTC
       HOST: 0.0.0.0 # 127.0.0.1 if a reverse proxy on this machine is the only way in
-      PORT: 8840
+      PORT: 8282
       OIDC_ENABLED: false
 
   postgres:

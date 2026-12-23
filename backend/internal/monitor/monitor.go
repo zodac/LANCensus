@@ -1,0 +1,384 @@
+// Package monitor scans the network again and again, stores what it finds and announces new devices.
+package monitor
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/netip"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/zodac/LANCensus/internal/arp"
+	"github.com/zodac/LANCensus/internal/config"
+	"github.com/zodac/LANCensus/internal/store"
+)
+
+const (
+	dnsTimeout     = 3 * time.Second
+	dnsAtOnce      = 8
+	graceSlack     = 10 * time.Second
+	longestMessage = 50 // devices named in one notification
+)
+
+// Network is what the monitor needs from the network. The real one is arp.Scanner.
+type Network interface {
+	DefaultInterface() (string, error)
+	Subnets(interfaceName string) ([]netip.Prefix, error)
+	Scan(ctx context.Context, target arp.Target) ([]arp.Reply, error)
+}
+
+// Notifier sends a message, and deals with failures itself.
+type Notifier interface {
+	SendWithRetries(ctx context.Context, title, body string)
+}
+
+// Options are the monitor's settings and helpers.
+type Options struct {
+	Interfaces []string // empty: the default route's
+	Scans      []config.Scan
+	Interval   time.Duration
+	Missed     int
+	AppURL     string
+
+	Vendor   func(mac net.HardwareAddr) string
+	Lookup   func(ctx context.Context, ip netip.Addr) string // a name from DNS, or nothing
+	Notifier Notifier                                        // nil: no notifications
+}
+
+// TargetState is how scanning a target is going.
+type TargetState struct {
+	Target       string     `json:"target"`
+	Interface    string     `json:"interface"`
+	Error        string     `json:"error"` // empty if the last scan worked
+	FailingSince *time.Time `json:"failingSince"`
+	LastSuccess  *time.Time `json:"lastSuccess"`
+	Found        int        `json:"found"` // devices that answered the last successful scan
+
+	configured bool // from SCANS, and not from the interface's own address
+}
+
+// State is how scanning is going.
+type State struct {
+	Scanning bool          `json:"scanning"`
+	LastScan *time.Time    `json:"lastScan"` // when it ended
+	Targets  []TargetState `json:"targets"`
+}
+
+// Monitor runs the only scan loop.
+type Monitor struct {
+	store   *store.Store
+	network Network
+	options Options
+	wake    chan struct{}
+	group   sync.WaitGroup // work that a scan leaves behind: DNS and notifications
+
+	lock     sync.Mutex // for the rest
+	scanning bool
+	lastScan *time.Time
+	states   []TargetState
+	duration time.Duration // about how long one round of scans takes
+}
+
+// New returns a Monitor. Run starts it.
+func New(s *store.Store, network Network, options Options) *Monitor {
+	return &Monitor{store: s, network: network, options: options, wake: make(chan struct{}, 1), states: []TargetState{}}
+}
+
+// Run scans until the context ends.
+func (m *Monitor) Run(ctx context.Context) {
+	defer m.group.Wait()
+	for ctx.Err() == nil {
+		m.scanAll(ctx)
+		select {
+		case <-ctx.Done():
+		case <-m.wake:
+		case <-time.After(m.options.Interval):
+		}
+	}
+}
+
+// Rescan starts a scan now, unless one is running. It tells whether it did.
+func (m *Monitor) Rescan() bool {
+	m.lock.Lock()
+	defer m.lock.Unlock()
+	if m.scanning {
+		return false
+	}
+	select {
+	case m.wake <- struct{}{}:
+	default: // already asked for
+	}
+	return true
+}
+
+// State returns how scanning is going.
+func (m *Monitor) State() State {
+	m.lock.Lock()
+	defer m.lock.Unlock()
+	return State{Scanning: m.scanning, LastScan: m.lastScan, Targets: slices.Clone(m.states)}
+}
+
+// Rules returns when a silent device counts as offline. The grace period allows for as many rounds of scans as may be missed,
+// and half a round more, so that an ordinary delay is never taken for a gap.
+func (m *Monitor) Rules() store.Rules {
+	m.lock.Lock()
+	defer m.lock.Unlock()
+	round := m.options.Interval + m.duration
+	return store.Rules{Missed: m.options.Missed, Grace: time.Duration(m.options.Missed)*round + round/2 + graceSlack}
+}
+
+func (m *Monitor) begin() {
+	m.lock.Lock()
+	defer m.lock.Unlock()
+	m.scanning = true
+	select {
+	case <-m.wake: // asked for just before the timer ran out: this scan answers it
+	default:
+	}
+}
+
+func (m *Monitor) scanAll(ctx context.Context) {
+	m.begin()
+	targets, states := m.resolve()
+	m.lock.Lock()
+	m.duration = 0
+	for _, t := range targets {
+		m.duration += t.Duration()
+	}
+	m.lock.Unlock()
+
+	recorded := store.Recorded{}
+	from := map[string]string{} // the interface that each new MAC was seen on
+	for i, t := range targets {
+		if states[i].Error == "" {
+			found, result, err := m.scan(ctx, t)
+			if ctx.Err() != nil {
+				return
+			}
+			states[i].report(found, err)
+			recorded.New, recorded.Moved = append(recorded.New, result.New...), append(recorded.Moved, result.Moved...)
+			for _, one := range result.New {
+				from[one.MAC] = t.Interface
+			}
+		}
+	}
+	if slices.ContainsFunc(states, func(s TargetState) bool { return s.Error != "" }) {
+		if err := m.store.Settle(ctx, time.Now(), m.Rules()); err != nil {
+			slog.Error("Couldn't update the devices of a failed scan", "error", err)
+		}
+	}
+
+	now := time.Now()
+	m.lock.Lock()
+	m.scanning, m.lastScan, m.states = false, &now, states
+	m.lock.Unlock()
+	if len(recorded.Moved) > 0 {
+		m.group.Go(func() { m.followUp(ctx, recorded, from) })
+	}
+}
+
+// scan scans one target and stores the result.
+func (m *Monitor) scan(ctx context.Context, target arp.Target) (int, store.Recorded, error) {
+	replies, err := m.network.Scan(ctx, target)
+	if err != nil {
+		return 0, store.Recorded{}, err
+	}
+	seen := m.sightings(replies)
+	recorded, err := m.store.Record(ctx, target.String(), time.Now(), seen, m.Rules())
+	if err != nil {
+		slog.Error("Couldn't store a scan", "target", target.String(), "error", err)
+		return 0, store.Recorded{}, fmt.Errorf("the scan worked, but its result couldn't be stored")
+	}
+	slog.Debug("Scanned", "target", target.String(), "found", len(seen))
+	return len(seen), recorded, nil
+}
+
+// sightings keeps the lowest address of each MAC, so that a device with several doesn't flip between them.
+func (m *Monitor) sightings(replies []arp.Reply) []store.Sighting {
+	index, seen := map[string]int{}, []store.Sighting{}
+	for _, r := range replies {
+		mac := r.MAC.String()
+		if i, ok := index[mac]; ok {
+			if r.IP.Less(seen[i].IP) {
+				seen[i].IP = r.IP
+			}
+			continue
+		}
+		index[mac] = len(seen)
+		seen = append(seen, store.Sighting{MAC: mac, IP: r.IP, Vendor: m.options.Vendor(r.MAC)})
+	}
+	return seen
+}
+
+// resolve lists the targets of this round with their earlier states. Interfaces can come, go and change their address at any
+// time, so it is done again for each round. A target that can't be scanned has its error set already.
+func (m *Monitor) resolve() ([]arp.Target, []TargetState) {
+	var (
+		targets []arp.Target
+		states  []TargetState
+	)
+	before := m.State().Targets
+	add := func(t arp.Target, configured bool, err error) {
+		name := t.String()
+		if slices.ContainsFunc(states, func(s TargetState) bool { return s.Target == name }) {
+			return
+		}
+		state := TargetState{Target: name, Interface: t.Interface, configured: configured}
+		if i := slices.IndexFunc(before, func(s TargetState) bool { return s.Target == name }); i >= 0 {
+			state = before[i]
+			state.Error = ""
+		}
+		if err != nil {
+			state.report(0, err)
+		}
+		targets, states = append(targets, t), append(states, state)
+	}
+
+	interfaces := m.options.Interfaces
+	if len(interfaces) == 0 {
+		name, err := m.network.DefaultInterface()
+		if err != nil {
+			// Keep reporting on what was scanned before
+			previous := false
+			for _, s := range before {
+				if !s.configured {
+					add(parseTarget(s), false, err)
+					previous = true
+				}
+			}
+			if !previous {
+				add(arp.Target{Interface: "default route"}, false, err)
+			}
+		} else {
+			interfaces = []string{name}
+		}
+	}
+	for _, name := range interfaces {
+		subnets, err := m.network.Subnets(name)
+		for _, subnet := range subnets {
+			add(arp.Target{Interface: name, Subnet: subnet}, false, nil)
+		}
+		if err == nil {
+			continue
+		}
+		previous := false
+		for _, s := range before {
+			if !s.configured && s.Interface == name {
+				add(parseTarget(s), false, err)
+				previous = true
+			}
+		}
+		if !previous {
+			add(arp.Target{Interface: name}, false, err)
+		}
+	}
+	for _, s := range m.options.Scans {
+		add(arp.Target{Interface: s.Interface, Subnet: s.Subnet}, true, nil)
+	}
+	return targets, states
+}
+
+func parseTarget(s TargetState) arp.Target {
+	t := arp.Target{Interface: s.Interface}
+	if _, subnet, ok := strings.Cut(s.Target, ":"); ok {
+		t.Subnet, _ = netip.ParsePrefix(subnet)
+	}
+	return t
+}
+
+// report updates a state after a scan, and logs only when it changes between working and failing.
+func (s *TargetState) report(found int, err error) {
+	now := time.Now()
+	if err == nil {
+		if s.FailingSince != nil {
+			slog.Info("Scanning works again", "target", s.Target)
+		}
+		s.Error, s.FailingSince, s.LastSuccess, s.Found = "", nil, &now, found
+		return
+	}
+	if s.FailingSince == nil {
+		slog.Error("A scan failed", "target", s.Target, "error", err)
+		s.FailingSince = &now
+	}
+	s.Error = err.Error()
+}
+
+// followUp looks up names, then announces the new devices. It runs beside the scan loop, as DNS and Apprise can be slow.
+func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, from map[string]string) {
+	names := make([]string, len(recorded.Moved))
+	limit := make(chan struct{}, dnsAtOnce)
+	var group sync.WaitGroup
+	for i, one := range recorded.Moved {
+		limit <- struct{}{}
+		group.Go(func() {
+			defer func() { <-limit }()
+			lookupCtx, cancel := context.WithTimeout(ctx, dnsTimeout)
+			defer cancel()
+			names[i] = m.options.Lookup(lookupCtx, one.IP)
+			if names[i] == "" {
+				return
+			}
+			if err := m.store.SetDNSName(ctx, one.MAC, names[i]); err != nil {
+				slog.Error("Couldn't store a name from DNS", "error", err)
+			}
+		})
+	}
+	group.Wait()
+	if len(recorded.New) == 0 || ctx.Err() != nil {
+		return
+	}
+
+	lines := []string{}
+	for _, one := range recorded.New {
+		name := ""
+		if i := slices.IndexFunc(recorded.Moved, func(s store.Sighting) bool { return s.MAC == one.MAC }); i >= 0 {
+			name = names[i]
+		}
+		slog.Info("Found a new device", "ip", one.IP, "mac", one.MAC, "vendor", one.Vendor, "name", name, "interface", from[one.MAC])
+		lines = append(lines, describe(one, name, from[one.MAC]))
+	}
+	if m.options.Notifier != nil {
+		title, body := message(lines, m.options.AppURL)
+		m.options.Notifier.SendWithRetries(ctx, title, body)
+	}
+}
+
+func describe(one store.Sighting, name, interfaceName string) string {
+	vendor := one.Vendor
+	if vendor == "" {
+		vendor = "unknown vendor"
+	}
+	text := fmt.Sprintf("%s, %s, %s, on %s", one.IP, one.MAC, vendor, interfaceName)
+	if name != "" {
+		text = name + ": " + text
+	}
+	return text
+}
+
+func message(lines []string, appURL string) (title, body string) {
+	title = "New device on the network"
+	if len(lines) > 1 {
+		title = fmt.Sprintf("%d new devices on the network", len(lines))
+	}
+	if extra := len(lines) - longestMessage; extra > 0 {
+		lines = append(slices.Clone(lines[:longestMessage]), fmt.Sprintf("and %d more", extra))
+	}
+	body = strings.Join(lines, "\n")
+	if appURL != "" {
+		body += "\n\n" + appURL
+	}
+	return title, body
+}
+
+// LookupName asks DNS for the name of an address.
+func LookupName(ctx context.Context, ip netip.Addr) string {
+	names, err := net.DefaultResolver.LookupAddr(ctx, ip.String())
+	if err != nil || len(names) == 0 {
+		return ""
+	}
+	return strings.TrimSuffix(names[0], ".")
+}

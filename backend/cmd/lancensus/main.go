@@ -8,12 +8,19 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata" // the image has no time zone files
 
+	"github.com/zodac/LANCensus/internal/arp"
 	"github.com/zodac/LANCensus/internal/config"
 	"github.com/zodac/LANCensus/internal/database"
+	"github.com/zodac/LANCensus/internal/monitor"
+	"github.com/zodac/LANCensus/internal/notify"
+	"github.com/zodac/LANCensus/internal/portscan"
+	"github.com/zodac/LANCensus/internal/store"
+	"github.com/zodac/LANCensus/internal/vendors"
 	"github.com/zodac/LANCensus/internal/web"
 )
 
@@ -67,5 +74,32 @@ func run(ctx context.Context) error {
 	if err = database.Migrate(ctx, pool); err != nil {
 		return fmt.Errorf("update the database: %w", err)
 	}
-	return web.Serve(ctx, settings.Listen, web.Handler(pool))
+	devices := store.New(pool)
+	if err = devices.Seed(ctx, settings.Categories, settings.Owners); err != nil {
+		return fmt.Errorf("store the categories and owners: %w", err)
+	}
+	makers, err := vendors.Load()
+	if err != nil {
+		return err
+	}
+
+	options := monitor.Options{
+		Interfaces: settings.Interfaces, Scans: settings.Scans, Interval: settings.ScanInterval, Missed: settings.OfflineAfterMissedScans,
+		AppURL: settings.AppURL, Vendor: makers.Name, Lookup: monitor.LookupName,
+	}
+	api := &web.API{Version: version, Store: devices, Ports: portscan.New(), Vendor: makers.Name, Wake: arp.Wake}
+	if settings.AppriseURL != "" {
+		apprise := notify.New(settings.AppriseURL, settings.AppriseTag)
+		options.Notifier, api.Notify = apprise, apprise.Send
+	}
+	scans := monitor.New(devices, arp.Scanner{}, options)
+	api.Scans = scans
+
+	// Either one ending ends the other, and both finish before the database closes
+	ctx, stop := context.WithCancel(ctx)
+	var group sync.WaitGroup
+	defer group.Wait()
+	defer stop()
+	group.Go(func() { scans.Run(ctx) })
+	return web.Serve(ctx, settings.Listen, web.Handler(devices, api))
 }

@@ -3,11 +3,12 @@
 # Script Name:  test_image.sh
 #
 # Description:  Checks a built image: that it keeps to the size limits of docs/SPEC.md, and that it starts the way
-#               docker-compose.yml runs it (non-root, read-only, no capability but NET_RAW) and becomes healthy.
+#               docker-compose.yml runs it (non-root, read-only, no capability but NET_RAW), becomes healthy on the
+#               port it is given, finds another container by scanning, and notices when that one leaves.
 #
 # Usage:        .github/scripts/test_image.sh <image>      (from the repository root)
 #
-# Requirements: docker
+# Requirements: curl, docker, jq
 # ------------------------------------------------------------------------------
 set -euo pipefail
 
@@ -20,10 +21,12 @@ go_image="$(grep -oP '^GO_IMAGE="\K[^"]+' .github/scripts/lint_and_tests.sh)"
 postgres_image="$(grep -oP '^POSTGRES_IMAGE="\K[^"]+' .github/scripts/lint_and_tests.sh)"
 name="lancensus-gate-image-${$}"
 work_dir="$(mktemp -d)"
+subnet="10.213.77"
+port=6100 # not the default, so that this also tests PORT
 
 # shellcheck disable=SC2329  # called by the trap
 clean_up() {
-    docker rm -f "${name}" "${name}-db" >/dev/null 2>&1 || true
+    docker rm -f "${name}" "${name}-db" "${name}-neighbour" >/dev/null 2>&1 || true
     docker network rm "${name}" >/dev/null 2>&1 || true
     rm -rf "${work_dir}"
 }
@@ -63,8 +66,9 @@ output="$(docker logs "${name}" 2>&1)"
 docker rm "${name}" >/dev/null
 
 # The app starts before the database, so its waiting is tested too
-docker network create "${name}" >/dev/null
-run_app -d --network "${name}" -e "PG_CONNECT=postgres://postgres:gate@${name}-db:5432/postgres" "${image}" >/dev/null
+docker network create --subnet "${subnet}.0/24" "${name}" >/dev/null
+docker run -d --init --name "${name}-neighbour" --network "${name}" --ip "${subnet}.20" "${postgres_image}" sleep 300 >/dev/null
+run_app -d --network "${name}" --ip "${subnet}.10" -e "PORT=${port}" -e TIMEOUT=1 -e OFFLINE_AFTER_MISSED_SCANS=2 -e "PG_CONNECT=postgres://postgres:gate@${name}-db:5432/postgres" "${image}" >/dev/null
 docker run -d --name "${name}-db" --network "${name}" --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=gate "${postgres_image}" >/dev/null
 health=""
 for _ in {1..60}; do
@@ -84,7 +88,23 @@ capabilities="$(awk '$1 == "CapEff:" { print $2 }' <<< "${status}")"
 [[ "${uid}" == "10001" ]] || fail "It runs as user ${uid}, not 10001"
 [[ "${capabilities}" == "0000000000002000" ]] || fail "Its capabilities are ${capabilities}, not NET_RAW alone"
 
+# Waits until the neighbour has a status in the API
+expect_neighbour() {
+    local devices found=""
+    for _ in {1..40}; do
+        devices="$(curl -fsS --max-time 5 "http://${subnet}.10:${port}/api/devices")"
+        found="$(jq -r --arg ip "${subnet}.20" '.[] | select(.ip == $ip) | .status' <<< "${devices}")"
+        [[ "${found}" != "${1}" ]] || return 0
+        sleep 1
+    done
+    docker logs "${name}" >&2
+    fail "The neighbour is '${found}', not ${1}"
+}
+expect_neighbour online
+docker stop --timeout 1 "${name}-neighbour" >/dev/null
+expect_neighbour offline
+
 docker stop --timeout 10 "${name}" >/dev/null
 exit_code="$(docker inspect --format '{{.State.ExitCode}}' "${name}")"
 [[ "${exit_code}" == "0" ]] || fail "It stopped with exit code ${exit_code}"
-echo "✅ ${image} starts, is healthy, runs as user ${uid} with only NET_RAW, and stops cleanly"
+echo "✅ ${image} starts, is healthy, runs as user ${uid} with only NET_RAW, uses PORT, finds devices, notices one leaving, and stops cleanly"

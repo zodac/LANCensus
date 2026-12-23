@@ -54,7 +54,7 @@ addresses use `inet`.
 | ----- | ------- |
 | `device` | `id`, `name`, `category_id`, `owner_id`, `notes`, `known`, `created_at` |
 | `device_mac` | `mac` (primary key), `device_id`, `vendor`, `dns_name`, `first_seen`, `last_seen` |
-| `mac_address` | `mac` and `target` (primary key together), `ip`, `last_seen` |
+| `mac_address` | `mac` and `target` (primary key together), `ip`, `last_seen`, `missed` (successful scans in a row without an answer) |
 | `presence` | `mac`, `online_from`, `online_until` (null while online) |
 | `coverage` | `target`, `covered_from`, `covered_until` |
 | `category` | `id`, `name` (unique), `icon`, `colour`, `from_environment` |
@@ -66,6 +66,7 @@ addresses use `inet`.
 - Both are written only on a change, or by moving an end time forward. There is never a row per device per scan.
 - `target` is a scan target: an interface and a subnet. A MAC has one address for each target that has seen it, because a router often answers on
   several subnets with the same MAC. The MAC alone still identifies the device.
+- Migrations are never edited once released: a change is a new one.
 - An owner is a label for a person. It isn't linked to who signs in.
 
 ## Behaviour
@@ -89,6 +90,8 @@ addresses use `inet`.
    short timeout and never delays the scan loop.
 9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow. Subnets larger than a
    `/16` are refused.
+10. An interface that is down or has its cable out is a failed target, as a scan on it would hear nothing and make every device look offline.
+11. A target that is no longer scanned can't keep a device online. A device is "Unknown" only if none of its targets is being scanned.
 
 ### Devices
 
@@ -98,7 +101,8 @@ addresses use `inet`.
   numeric order. The browser remembers filters and sort.
 - **Counts** of total, online, offline and new devices, as the tiles in [Device list](#device-list) describe.
 - **Edit** name, category, owner, notes and known. Names may hold any character, `/` included.
-- **Add** a device by hand from its MAC, with an optional name. A MAC that already exists returns the existing device and changes nothing.
+- **Add** a device by hand from its MAC, with an optional name. It starts as known. A MAC that already exists returns the existing device and changes
+  nothing.
 - **Delete** one or several, after a confirmation. A deleted device that is seen again returns as new and unknown.
 - **Merge:** choose two or more devices and which to keep. Its details win and it takes the others' MACs. Merged MACs stay merged when next seen.
 - **Split:** detach a MAC into a new device, with its own presence. A device's only MAC can't be detached.
@@ -204,7 +208,10 @@ language and theme switches.
 
 ## API
 
-JSON, under `/api`. Errors have a real status code and `{"error": "..."}`. Reads are `GET`; nothing that changes state is.
+JSON, under `/api`. Errors have a real status code and `{"error": "..."}`. Reads are `GET`; nothing that changes state is. A misspelt field in a
+request is an error. The browser does the searching, filtering, sorting and counting, from the one list of devices.
+
+A port scan answers with a line of JSON for each open port as it is found, then `{"done": true}`. Closing the request stops it.
 
 | Request | Does |
 | ------- | ---- |
@@ -246,7 +253,7 @@ Until step 6, `OIDC_ENABLED=true` stops startup, so that nobody believes the app
 | Variable | Purpose | Default |
 | -------- | ------- | ------- |
 | `PG_CONNECT` † | PostgreSQL address. Retried for a minute at startup, then the app exits with an error | Required |
-| `HOST`, `PORT` | Listening address. `HOST` is an IP address | `0.0.0.0`, `8840` |
+| `HOST`, `PORT` | Listening address. `HOST` is an IP address | `0.0.0.0`, `8282`, for the interface and the API. The app is on the host's network, so a common port like 8080 would often be taken |
 | `TZ`, `LOG_LEVEL` | Time zone; `debug`, `info`, `warn` or `error` | `UTC`, `info` |
 | `IFACES` | Interfaces to scan, separated by spaces | The default route's |
 | `SCANS` | Extra subnets, separated by commas, such as `eth0:192.168.5.0/24` | None |
@@ -332,7 +339,7 @@ Finishing a step raises the minor version.
 
 | Step | Contents | Done when |
 | ---- | -------- | --------- |
-| 1. VLAN trial | A throwaway program that sends ARP requests over a raw socket and reads the replies, in `trial/vlan/` until step 3 | **Done.** It found 21 devices on the owner's network, so `arp-scan` isn't needed. Tags worked on a virtual network, but the owner's has none, so VLANs were dropped |
+| 1. VLAN trial | A throwaway program that sends ARP requests over a raw socket and reads the replies | **Done.** It found 21 devices on the owner's network, so `arp-scan` isn't needed. Tags worked on a virtual network, but the owner's has none, so VLANs were dropped |
 | 2. Foundation | Repository layout, gate, settings, database and migrations, `/healthz`, Dockerfile | The empty app starts in a `scratch` image as non-root, and the gate passes with the size limits |
 | 3. Core | Scanner, devices, presence and coverage, API, Apprise, network tools | Everything under Behaviour works through the API, except uptime percentages and branding |
 | 4. Interface | Device list, device page, categories, owners, merge and split, About | It matches the Interface section, and works offline, on a phone, in light and dark. A laptop's Wi-Fi and Ethernet show as one device |

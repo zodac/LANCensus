@@ -1,0 +1,431 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"mime"
+	"net"
+	"net/http"
+	"net/netip"
+	"strconv"
+	"time"
+
+	"github.com/zodac/LANCensus/internal/monitor"
+	"github.com/zodac/LANCensus/internal/portscan"
+	"github.com/zodac/LANCensus/internal/store"
+)
+
+const (
+	largestBody = 64 << 10
+	testTimeout = 35 * time.Second
+)
+
+// Scans is the part of the monitor that the API needs.
+type Scans interface {
+	Rescan() bool
+	State() monitor.State
+	Rules() store.Rules
+}
+
+// API answers the requests under /api.
+type API struct {
+	Version string
+	Store   *store.Store
+	Scans   Scans
+	Ports   *portscan.Scanner
+	Vendor  func(mac net.HardwareAddr) string
+	Wake    func(interfaceName string, mac net.HardwareAddr) error
+	Notify  func(ctx context.Context, title, body string) error // nil: notifications are off
+}
+
+// problem is an error with its own status, whose text is for the user.
+type problem struct {
+	status int
+	text   string
+}
+
+func (p problem) Error() string { return p.text }
+
+// endpoint returns the status and content of an answer. Nil content sends none.
+type endpoint func(r *http.Request) (int, any, error)
+
+func (a *API) register(mux *http.ServeMux) {
+	for pattern, e := range map[string]endpoint{
+		"GET /api/devices":             a.listDevices,
+		"POST /api/devices":            a.addDevice,
+		"GET /api/devices/{id}":        withID(a.getDevice),
+		"PATCH /api/devices/{id}":      withID(a.editDevice),
+		"DELETE /api/devices/{id}":     withID(a.deleted(a.Store.DeleteDevice)),
+		"POST /api/devices/{id}/merge": withID(a.mergeDevices),
+		"POST /api/devices/{id}/split": withID(a.splitDevice),
+		"POST /api/devices/{id}/wake":  withID(a.wakeDevice),
+
+		"GET /api/categories": func(r *http.Request) (int, any, error) {
+			categories, err := a.Store.Categories(r.Context())
+			return http.StatusOK, categories, err
+		},
+		"POST /api/categories":        a.addCategory,
+		"PATCH /api/categories/{id}":  withID(a.editCategory),
+		"DELETE /api/categories/{id}": withID(a.deleted(a.Store.DeleteCategory)),
+
+		"GET /api/owners": func(r *http.Request) (int, any, error) {
+			owners, err := a.Store.Owners(r.Context())
+			return http.StatusOK, owners, err
+		},
+		"POST /api/owners":        a.addOwner,
+		"PATCH /api/owners/{id}":  withID(a.editOwner),
+		"DELETE /api/owners/{id}": withID(a.deleted(a.Store.DeleteOwner)),
+
+		"GET /api/status":              a.status,
+		"POST /api/scan":               a.scanNow,
+		"POST /api/notifications/test": a.testNotification,
+	} {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			status, content, err := e(r)
+			if err != nil {
+				writeError(w, r, err)
+				return
+			}
+			writeJSON(w, status, content)
+		})
+	}
+	mux.HandleFunc("POST /api/devices/{id}/port-scan", a.scanPorts)
+}
+
+func writeJSON(w http.ResponseWriter, status int, content any) {
+	w.Header().Set("Cache-Control", "no-store")
+	if content == nil {
+		w.WriteHeader(status)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(content); err != nil {
+		slog.Debug("An answer wasn't fully sent", "error", err)
+	}
+}
+
+// writeError tells the user what they can act on, and logs the rest.
+func writeError(w http.ResponseWriter, r *http.Request, err error) {
+	status, text := http.StatusInternalServerError, "something went wrong: see the app's log"
+	if p, ok := errors.AsType[problem](err); ok {
+		status, text = p.status, p.text
+	} else if invalid, ok := errors.AsType[store.InvalidError](err); ok {
+		status, text = http.StatusBadRequest, invalid.Error()
+	} else if conflict, ok := errors.AsType[store.ConflictError](err); ok {
+		status, text = http.StatusConflict, conflict.Error()
+	} else if errors.Is(err, store.ErrNotFound) {
+		status, text = http.StatusNotFound, "not found"
+	} else if r.Context().Err() == nil {
+		slog.Error("A request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+	}
+	writeJSON(w, status, map[string]string{"error": text})
+}
+
+// readJSON reads a request's body strictly: a misspelt field is an error, not silently nothing.
+func readJSON(r *http.Request, into any) error {
+	if kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || kind != "application/json" {
+		return problem{http.StatusUnsupportedMediaType, "send the request as application/json"}
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(nil, r.Body, largestBody))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(into); err != nil {
+		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+			return problem{http.StatusRequestEntityTooLarge, "the request is too large"}
+		}
+		return problem{http.StatusBadRequest, "the request can't be read: " + err.Error()}
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return problem{http.StatusBadRequest, "the request holds more than one value"}
+	}
+	return nil
+}
+
+func pathID(r *http.Request) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return 0, store.ErrNotFound
+	}
+	return id, nil
+}
+
+func withID(e func(r *http.Request, id int64) (int, any, error)) endpoint {
+	return func(r *http.Request) (int, any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		return e(r, id)
+	}
+}
+
+func (*API) deleted(remove func(ctx context.Context, id int64) error) func(r *http.Request, id int64) (int, any, error) {
+	return func(r *http.Request, id int64) (int, any, error) {
+		return http.StatusNoContent, nil, remove(r.Context(), id)
+	}
+}
+
+// optional tells a field that is null from one that is absent.
+type optional[T any] struct{ value *T }
+
+func (o *optional[T]) UnmarshalJSON(content []byte) error {
+	o.value = new(T)
+	return json.Unmarshal(content, o.value)
+}
+
+func (a *API) device(r *http.Request, id int64) (store.Device, error) {
+	return a.Store.Device(r.Context(), id, time.Now(), a.Scans.Rules())
+}
+
+func (a *API) listDevices(r *http.Request) (int, any, error) {
+	devices, err := a.Store.Devices(r.Context(), time.Now(), a.Scans.Rules())
+	return http.StatusOK, devices, err
+}
+
+func (a *API) getDevice(r *http.Request, id int64) (int, any, error) {
+	device, err := a.device(r, id)
+	return http.StatusOK, device, err
+}
+
+func (a *API) addDevice(r *http.Request) (int, any, error) {
+	var body struct {
+		MAC  string `json:"mac"`
+		Name string `json:"name"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		return 0, nil, err
+	}
+	vendor := ""
+	if mac, err := net.ParseMAC(body.MAC); err == nil {
+		vendor = a.Vendor(mac)
+	}
+	id, created, err := a.Store.AddDevice(r.Context(), body.MAC, body.Name, vendor)
+	if err != nil {
+		return 0, nil, err
+	}
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	device, err := a.device(r, id)
+	return status, device, err
+}
+
+func (a *API) editDevice(r *http.Request, id int64) (int, any, error) {
+	var body struct {
+		Name       *string          `json:"name"`
+		Notes      *string          `json:"notes"`
+		Known      *bool            `json:"known"`
+		CategoryID optional[*int64] `json:"categoryId"`
+		OwnerID    optional[*int64] `json:"ownerId"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		return 0, nil, err
+	}
+	if err := a.Store.UpdateDevice(r.Context(), id, store.Changes{
+		Name: body.Name, Notes: body.Notes, Known: body.Known, CategoryID: body.CategoryID.value, OwnerID: body.OwnerID.value,
+	}); err != nil {
+		return 0, nil, err
+	}
+	return a.getDevice(r, id)
+}
+
+func (a *API) mergeDevices(r *http.Request, id int64) (int, any, error) {
+	var body struct {
+		IDs []int64 `json:"ids"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		return 0, nil, err
+	}
+	if err := a.Store.Merge(r.Context(), id, body.IDs); err != nil {
+		return 0, nil, err
+	}
+	return a.getDevice(r, id)
+}
+
+func (a *API) splitDevice(r *http.Request, id int64) (int, any, error) {
+	var body struct {
+		MAC string `json:"mac"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		return 0, nil, err
+	}
+	created, err := a.Store.Split(r.Context(), id, body.MAC)
+	if err != nil {
+		return 0, nil, err
+	}
+	device, err := a.device(r, created)
+	return http.StatusCreated, device, err
+}
+
+// wakeDevice wakes every MAC of a device, each on the interface that last saw it. One that was never seen is tried on all.
+func (a *API) wakeDevice(r *http.Request, id int64) (int, any, error) {
+	device, err := a.device(r, id)
+	if err != nil {
+		return 0, nil, err
+	}
+	sent, failure := false, "no interface is being scanned"
+	for _, one := range device.MACs {
+		mac, err := net.ParseMAC(one.MAC)
+		if err != nil {
+			return 0, nil, err
+		}
+		for _, name := range a.interfacesOf(one) {
+			if err = a.Wake(name, mac); err != nil {
+				failure = err.Error()
+			} else {
+				sent = true
+			}
+		}
+	}
+	if !sent {
+		return 0, nil, problem{http.StatusBadGateway, "the packet couldn't be sent: " + failure}
+	}
+	return http.StatusNoContent, nil, nil
+}
+
+func (a *API) interfacesOf(m store.MAC) []string {
+	var last *store.Address
+	for i := range m.Addresses {
+		if last == nil || m.Addresses[i].LastSeen.After(last.LastSeen) {
+			last = &m.Addresses[i]
+		}
+	}
+	names := []string{}
+	seen := map[string]bool{}
+	for _, t := range a.Scans.State().Targets {
+		if last != nil && t.Target == last.Target {
+			return []string{t.Interface}
+		}
+		if !seen[t.Interface] {
+			seen[t.Interface] = true
+			names = append(names, t.Interface)
+		}
+	}
+	return names
+}
+
+// scanPorts answers with a line of JSON for each open port as it is found, then one that says it finished. Closing the request
+// stops it.
+func (a *API) scanPorts(w http.ResponseWriter, r *http.Request) {
+	ip, first, last, err := a.portsToScan(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Accel-Buffering", "no") // or nginx holds the lines back
+	controller, encoder := http.NewResponseController(w), json.NewEncoder(w)
+	send := func(line any) {
+		if err := errors.Join(encoder.Encode(line), controller.Flush()); err != nil {
+			slog.Debug("A port scan's answer wasn't sent", "error", err)
+		}
+	}
+	w.WriteHeader(http.StatusOK)
+	_ = controller.Flush()
+	if err = a.Ports.Scan(r.Context(), ip, first, last, func(port uint16) { send(map[string]uint16{"port": port}) }); err == nil {
+		send(map[string]bool{"done": true})
+	}
+}
+
+func (a *API) portsToScan(r *http.Request) (ip netip.Addr, first, last uint16, err error) {
+	id, err := pathID(r)
+	if err != nil {
+		return ip, 0, 0, err
+	}
+	var body struct {
+		From uint16 `json:"from"`
+		To   uint16 `json:"to"`
+	}
+	if err = readJSON(r, &body); err != nil {
+		return ip, 0, 0, err
+	}
+	if body.From == 0 || body.To < body.From {
+		return ip, 0, 0, problem{http.StatusBadRequest, "choose ports from 1 to 65535, the lower one first"}
+	}
+	device, err := a.device(r, id)
+	if err != nil {
+		return ip, 0, 0, err
+	}
+	if device.IP == "" {
+		return ip, 0, 0, problem{http.StatusConflict, "this device has never been seen, so its address isn't known"}
+	}
+	ip, err = netip.ParseAddr(device.IP)
+	return ip, body.From, body.To, err
+}
+
+func (a *API) addCategory(r *http.Request) (int, any, error) {
+	var body struct {
+		Name   string `json:"name"`
+		Icon   string `json:"icon"`
+		Colour string `json:"colour"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		return 0, nil, err
+	}
+	category, err := a.Store.AddCategory(r.Context(), body.Name, body.Icon, body.Colour)
+	return http.StatusCreated, category, err
+}
+
+func (a *API) editCategory(r *http.Request, id int64) (int, any, error) {
+	var body struct {
+		Name   *string `json:"name"`
+		Icon   *string `json:"icon"`
+		Colour *string `json:"colour"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		return 0, nil, err
+	}
+	category, err := a.Store.UpdateCategory(r.Context(), id, body.Name, body.Icon, body.Colour)
+	return http.StatusOK, category, err
+}
+
+func (a *API) addOwner(r *http.Request) (int, any, error) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		return 0, nil, err
+	}
+	owner, err := a.Store.AddOwner(r.Context(), body.Name)
+	return http.StatusCreated, owner, err
+}
+
+func (a *API) editOwner(r *http.Request, id int64) (int, any, error) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		return 0, nil, err
+	}
+	owner, err := a.Store.UpdateOwner(r.Context(), id, body.Name)
+	return http.StatusOK, owner, err
+}
+
+func (a *API) status(*http.Request) (int, any, error) {
+	return http.StatusOK, struct {
+		Version       string `json:"version"`
+		Notifications bool   `json:"notifications"`
+		monitor.State
+	}{a.Version, a.Notify != nil, a.Scans.State()}, nil
+}
+
+func (a *API) scanNow(*http.Request) (int, any, error) {
+	return http.StatusAccepted, map[string]bool{"started": a.Scans.Rescan()}, nil
+}
+
+func (a *API) testNotification(r *http.Request) (int, any, error) {
+	if a.Notify == nil {
+		return 0, nil, problem{http.StatusConflict, "notifications are off: set APPRISE_URL"}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), testTimeout)
+	defer cancel()
+	if err := a.Notify(ctx, "LANCensus test", "Notifications from LANCensus work."); err != nil {
+		return 0, nil, problem{http.StatusBadGateway, err.Error()}
+	}
+	return http.StatusNoContent, nil, nil
+}
