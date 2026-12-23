@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>LANCensus: a home network</title>
+  <rect width="64" height="64" rx="14" fill="#1e293b"/>
+  <path d="M6 29 32 7.5 58 29M11.5 25v27.5a4 4 0 0 0 4 4h33a4 4 0 0 0 4-4V25" fill="none" stroke="#f1f5f9" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 37 32 24.5M32 37 42.83 30.75M32 37 42.83 43.25M32 37 32 49.5M32 37 21.17 43.25M32 37 21.17 30.75" stroke="#f1f5f9" stroke-width="2.3"/>
+  <g fill="#f1f5f9">
+    <circle cx="32" cy="24.5" r="3"/>
+    <circle cx="42.83" cy="30.75" r="3"/>
+    <circle cx="42.83" cy="43.25" r="3"/>
+    <circle cx="32" cy="49.5" r="3"/>
+    <circle cx="21.17" cy="43.25" r="3"/>
+    <circle cx="21.17" cy="30.75" r="3"/>
+  </g>
+  <circle cx="32" cy="37" r="4.8" fill="#38bdf8"/>
+</svg>

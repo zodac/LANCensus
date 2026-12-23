@@ -1,0 +1,328 @@
+# LANCensus specification
+
+A small self-hosted device inventory for a home network. It scans the network, lets you name, categorise and assign owners to devices, joins the
+several MAC addresses of one device, shows uptime, and signs you in through Authelia.
+
+This is a new application. It replaces a fork of [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg, whose behaviour it keeps where
+listed below. During development the fork's code is in `reference/`, which git ignores. Read it for behaviour and for the build scripts; don't copy
+its design. This document is complete without it.
+
+**Status words:** *Decided* sections are settled with the owner. Points marked **Proposed** are recommendations that can still change.
+
+## Principles
+
+Decided.
+
+- **Minimal.** Anything that doesn't serve a goal above needs a reason to be there, and so does every dependency.
+- **Settings come from environment variables only.** There is no config file and no settings form.
+- **Go and PostgreSQL.** No other database, no cache, no metrics export.
+- **One container**, on the host's network, beside a PostgreSQL container.
+- **Works with no internet access.** No CDN, remote fonts or remote icons.
+
+| Limit | Value | Prototype |
+| ----- | ----- | --------- |
+| Program | 15 MB | 11.5 MB |
+| Image, unpacked | 25 MB | 20 MB |
+| Third-party Go modules | 15 | 9 |
+
+The gate enforces these. The prototype had a web server, PostgreSQL, OIDC and its own ARP scan, and found the same devices as `arp-scan`.
+
+**Left out:** agents on other networks, `nmap`, IPv6 discovery, Home Assistant packaging, merge suggestions, bulk edit, CSV import and export, IP
+history, API tokens, Linux packages, 32-bit builds, Swagger UI, selectable themes, translations.
+
+## Technology
+
+| Part | Choice |
+| ---- | ------ |
+| Web server | `net/http` |
+| Database | `jackc/pgx/v5` with plain SQL. Numbered migrations embedded in the program and run at startup |
+| Sign-in | `coreos/go-oidc` and `golang.org/x/oauth2` |
+| Logging | `log/slog` |
+| Scanner | ARP over a raw `AF_PACKET` socket. Written from the protocol, not from `arp-scan`'s code, which is GPL |
+| Frontend | SolidJS, TypeScript and Vite, built in the Dockerfile and embedded in the program. The build output is never committed |
+| Styling | **Proposed:** one small stylesheet of our own, and only the icons in use as inline SVG (see [Interface](#interface)) |
+
+Go lives in `backend/` (module `github.com/zodac/LANCensus`, program `lancensus`), the UI in `frontend/`.
+
+## Data model
+
+A device is not a MAC address: it has one or more. Times are `timestamptz`, MACs use the `macaddr` type (which makes letter case irrelevant), and
+addresses use `inet`.
+
+| Table | Columns |
+| ----- | ------- |
+| `device` | `id`, `name`, `category_id`, `owner_id`, `notes`, `known`, `created_at` |
+| `device_mac` | `mac` (primary key), `device_id`, `vendor`, `dns_name`, `ip`, `target`, `first_seen`, `last_seen` |
+| `presence` | `mac`, `online_from`, `online_until` (null while online) |
+| `coverage` | `target`, `covered_from`, `covered_until` |
+| `category` | `id`, `name` (unique), `icon`, `colour`, `from_environment` |
+| `owner` | `id`, `name` (unique), `from_environment` |
+| `session` | `id` (hash of the cookie), `issuer`, `subject`, `display_name`, `role`, `expires_at` |
+
+- **Presence belongs to the MAC**, not the device. A device is online if any of its MACs is, and merging or splitting never rewrites history.
+- **Coverage** records when each scan target was being scanned successfully. It is what separates "offline" from "we weren't looking".
+- Both are written only on a change, or by moving an end time forward. There is never a row per device per scan.
+- `target` is the scan target that last saw the MAC: an interface, with a VLAN if it has one.
+- An owner is a label for a person. It isn't linked to who signs in.
+
+## Behaviour
+
+### Scanning
+
+1. One loop scans every target, then waits `TIMEOUT` seconds. Never two scans at once: a rescan request wakes the loop, or does nothing if a scan
+   is already running.
+2. With `IFACES` empty, scan the interface of the default route. Otherwise scan each listed interface's own subnet.
+3. `SCANS` adds other subnets and VLANs on an interface. VLAN tags need proving first (see [Build order](#build-order)).
+4. **A failed target changes no device.** Its devices keep their state, its coverage stops, and the UI shows the error and when it began.
+5. A MAC that answers is online. Update its IP, target, vendor and `last_seen`. If it answers from several IPs, keep the lowest, so that it doesn't
+   flip between scans.
+6. A MAC is offline after `OFFLINE_AFTER_MISSED_SCANS` successful scans of its target in a row without a reply. `online_until` is then its
+   `last_seen`, not the time it was noticed.
+7. After a restart, or any gap in coverage longer than that grace period, close open presence at `last_seen` and start again from the next scan.
+8. A new MAC creates a device with `known` false, named from reverse DNS if there is a name, and otherwise with an empty name. Reverse DNS has a
+   short timeout and never delays the scan loop.
+9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow. Reject absurdly large subnets at startup.
+
+### Devices
+
+- **List:** name, category, owner, IP (a link to `http://<ip>`), MAC, vendor, last seen or online since, known, online. Refreshes every minute
+  without losing the search, filters, sort or an edit in progress.
+- **Search** by any text shown. **Filter** by category, owner, target, known and online, in any combination. **Sort** by any column, with IPs in
+  numeric order. The browser remembers filters and sort.
+- **Counts** of total, online, offline, known and unknown devices, for the current filter.
+- **Edit** name, category, owner, notes and known. Names may hold any character, `/` included.
+- **Add** a device by hand from its MAC, with an optional name. A MAC that already exists returns the existing device and changes nothing.
+- **Delete** one or several, after a confirmation. A deleted device that is seen again returns as new and unknown.
+- **Merge:** choose two or more devices and which to keep. Its details win and it takes the others' MACs. Merged MACs stay merged when next seen.
+- **Split:** detach a MAC into a new device, with its own presence. A device's only MAC can't be detached.
+
+### Categories and owners
+
+Seeded from `CATEGORIES` and `OWNERS` at startup. Seeded ones are read-only in the UI; others can be added, renamed and deleted there. Deleting one
+leaves its devices without it. One removed from the environment becomes an ordinary editable one, so no device loses it by accident.
+
+### Uptime
+
+- Percentages for 24 hours and 7, 30 and 90 days: time online, divided by time covered, since the device was first seen. A device with several MACs
+  is online for the union of their times. Time without coverage counts as neither. With no coverage at all, show "no data", not 0%.
+- PostgreSQL multiranges (`range_agg`, `*`) do this in the query.
+- The device page has a timeline with online, offline and unknown time.
+- Presence and coverage older than `PRESENCE_RETENTION_DAYS` are deleted daily. A period that is still open is kept.
+
+### Notifications
+
+- One HTTP request to the owner's own [Apprise API](https://github.com/caronc/apprise-api) server. The program holds no service credentials.
+- Events: a new device. **Proposed:** also a chosen device going offline or returning, through a per-device switch, in the uptime step.
+- All the devices found by one scan go in one message, naming each device's IP, MAC, vendor and interface. Every new device is also logged.
+- Sent outside the scan loop, with a timeout and a few retries. A stopped Apprise never delays a scan.
+- A test button reports whether Apprise accepted the message.
+
+### Network tools
+
+- **Port scan:** TCP connect, from the server, for a range of ports on one device, with a limit on simultaneous connections and a way to stop. Open
+  ports are links. It takes a device ID, never an address, so that the app can't be used to probe other machines.
+- **Wake-on-LAN:** a magic packet for a device's MAC, broadcast on the interface that last saw it. It also takes a device ID.
+
+### About page
+
+Read-only: version, scan targets with the state of the last scan, and a credit and link to WatchYourLAN. It never shows an address or secret of
+PostgreSQL, Apprise or OIDC.
+
+## Interface
+
+The look and layout follow [LanLens](https://github.com/AlexRosbach/LanLens) (Decided), cut down to this app's features. Its device list and device
+page are in `reference/docs/ui-reference/`. Those pictures show the style: where they differ from this section, this section wins.
+
+**Take its design, not its code.** LanLens uses React and Tailwind, with 17,000 lines of interface. Ours is SolidJS with a small stylesheet. If any
+of its code or images are ever copied into the app, its MIT notice must go with them.
+
+### Layout
+
+- **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Categories and owners** and **About**.
+  The version is at the
+  bottom. On a phone it is hidden behind a menu button.
+- **Top bar:** devices online out of the total, a "new" count, **Scan now**, and the signed-in user with a sign-out menu. A failed scan shows
+  here on every page.
+- **Content:** panels with rounded corners and a thin border on a slightly darker page. No shadows or gradients.
+
+### Device list
+
+The home page, from top to bottom:
+
+1. Tiles for total, online, offline and new. They show the counts for the current filter.
+2. One row of controls: tabs for all, online, offline and new; search; and menus for category, owner and scan target.
+3. The table. The **device** column holds the category's icon, the name, a "New" badge, the MAC in small monospaced text ("+1" if there are more)
+   and the category as a coloured pill. Then owner, IP, vendor, status as a pill with a dot, and last seen as relative time, with the exact time
+   on hover. Clicking a row opens the device, and clicking an IP opens it in the browser.
+
+"New" means not yet known. Clicking the badge marks the device as known. Ticking rows shows a bar with **Merge** and **Delete**. On a phone, vendor,
+owner and last seen are hidden, and the page never scrolls sideways.
+
+### Device page
+
+1. A header panel: icon, name, category, owner and status, with small boxes for IP, MAC, last seen or online since, and 30-day uptime.
+2. Panels below, all on one page without tabs: **Uptime** (percentages and timeline), **Addresses** (each MAC with its IP, vendor, DNS name, target,
+   first and last seen, and **Split**), **Notes**, and **Network tools** (Wake-on-LAN and port scan).
+3. **Edit** opens a panel from the right with name, category, owner, notes and known, and **Save** and **Cancel**. Until the uptime step, leave its
+   parts out and don't show placeholders.
+
+### Colours and type
+
+The logo's slate and sky replace LanLens's indigo. The theme follows the browser's light or dark setting, with no switch.
+
+| Use | Dark | Light |
+| --- | ---- | ----- |
+| Page | `#0f172a` | `#f1f5f9` |
+| Panel | `#1e293b` | `#ffffff` |
+| Border | `#334155` | `#e2e8f0` |
+| Text | `#f1f5f9` | `#0f172a` |
+| Quieter text | `#94a3b8` | `#475569` |
+| Accent: links, selected item | `#38bdf8` | `#0369a1` |
+| Main button | `#38bdf8` with `#0f172a` text | `#0369a1` with white text |
+| Online | `#4ade80` | `#166534` |
+| New | `#fbbf24` | `#92400e` |
+| Errors, delete | `#fca5a5` | `#b91c1c` |
+
+- **Proposed:** offline is the quieter text colour, not LanLens's red. A phone or laptop being off is normal at home, so red is kept for problems.
+- Pills use their colour as text on a faint tint of it. Category colours come from a fixed set that is readable in both themes. Colour is never the
+  only sign: every status also has a word.
+- Fonts are the system's own, with a monospaced one for addresses. Nothing is downloaded.
+- Everything works from the keyboard with a visible focus outline, and text meets WCAG AA contrast.
+
+### Left out of LanLens's interface
+
+Dashboards, topology map, services directory, DHCP monitor, deep scan, notification list, settings pages, archived devices, connect buttons, and
+language and theme switches.
+
+## API
+
+JSON, under `/api`. Errors have a real status code and `{"error": "..."}`. Reads are `GET`; nothing that changes state is.
+
+| Request | Does |
+| ------- | ---- |
+| `GET /healthz` | 200 if the database answers. No sign-in, no details |
+| `GET /api/devices`, `GET /api/devices/{id}` | List; one device with its MACs, uptime and timeline |
+| `POST /api/devices` | Add by MAC |
+| `PATCH /api/devices/{id}`, `DELETE /api/devices/{id}` | Edit; delete |
+| `POST /api/devices/{id}/merge` | Take over the MACs of the device IDs in the body |
+| `POST /api/devices/{id}/split` | Detach the MAC in the body |
+| `POST /api/devices/{id}/wake`, `POST /api/devices/{id}/port-scan` | Network tools |
+| `GET`, `POST /api/categories`; `PATCH`, `DELETE /api/categories/{id}` | The same four exist for `/api/owners` |
+| `GET /api/status`, `POST /api/scan` | Version, targets and last scan; scan now |
+| `POST /api/notifications/test` | Send a test |
+| `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout`, `GET /api/me` | Sign-in; who is signed in, and their role |
+
+## Security
+
+1. Everything needs a session except `/healthz`, the login routes and the static files the sign-in page uses. A test walks every route and proves it.
+2. OIDC uses the authorisation code flow with PKCE, `state` and `nonce`. A user is identified by issuer and subject, never by email.
+3. Access comes from groups: `OIDC_USER_GROUP` may view, `OIDC_ADMIN_GROUP` may also change things and use the network tools. Neither group means no
+   access.
+4. **It fails closed.** With OIDC enabled and the provider unreachable, nobody signs in. A missing OIDC setting stops startup.
+5. With `OIDC_ENABLED=false` everybody who can reach the port is an administrator. Say so in a warning at each startup.
+6. The session cookie is random, `HttpOnly`, `SameSite=Lax`, and `Secure` when `APP_URL` is `https`. Only its hash is stored.
+7. State-changing requests are refused from other origins (`http.CrossOriginProtection`).
+8. Send a content security policy that allows only the app's own files. Names, DNS names and vendors are untrusted text.
+9. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
+10. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
+    dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` must therefore stay off.
+
+## Settings
+
+Startup checks all of them and stops with one clear message that lists everything wrong. Secrets, marked †, also accept a `_FILE` variant naming a
+file,
+and setting both is an error. Unquoted numbers and booleans in a Compose file must work.
+
+| Variable | Purpose | Default |
+| -------- | ------- | ------- |
+| `PG_CONNECT` † | PostgreSQL address. Retried for a minute at startup, then the app exits with an error | Required |
+| `HOST`, `PORT` | Listening address | `0.0.0.0`, `8840` |
+| `TZ`, `LOG_LEVEL` | Time zone; `debug`, `info`, `warn` or `error` | `UTC`, `info` |
+| `IFACES` | Interfaces to scan, separated by spaces | The default route's |
+| `SCANS` | Extra subnets and VLANs. **Proposed:** `eth0:192.168.5.0/24,eth0@10:192.168.10.0/24`, where `@10` is the VLAN | None |
+| `TIMEOUT` | Seconds between scans | `120` |
+| `OFFLINE_AFTER_MISSED_SCANS` | Grace period | `3` |
+| `PRESENCE_RETENTION_DAYS` | How long to keep uptime data | `365` |
+| `CATEGORIES` | Seeded categories with icons, such as `Phone:phone,Laptop:laptop`. Each gets the next colour of the set | A short built-in list |
+| `OWNERS` | Seeded owners, separated by commas | None |
+| `APPRISE_URL` † | Full notify address, such as `http://127.0.0.1:8000/notify/lancensus` | None (off) |
+| `APPRISE_TAG` | Which of Apprise's services to use | None (untagged ones) |
+| `OIDC_ENABLED` | Require sign-in | `false` |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` † | The Authelia client | Required with OIDC |
+| `OIDC_USER_GROUP`, `OIDC_ADMIN_GROUP` | Who may view, and who may edit | Admin group required with OIDC |
+| `OIDC_SCOPES` | Scopes to request. `openid` is always added | `email,groups,profile` |
+| `OIDC_PROVIDER_NAME`, `OIDC_LOGOUT_URL` | Sign-in button text; where signing out goes | None |
+| `APP_URL` | Public address, for the OIDC callback and links in notifications | Required with OIDC |
+| `APP_TITLE`, `APP_LOGO`, `APP_FAVICON` | Branding. **Proposed:** images are mounted files, not remote addresses | Built in |
+
+The OIDC names match diurnal's. The app is on the host's network, so it reaches other containers through `127.0.0.1` and a published port, never by
+container name. Document `HOST=127.0.0.1` for use behind a reverse proxy.
+
+## Coming from WatchYourLAN
+
+`scripts/migrate_sqlite_to_postgresql.sh` in `reference/` reads the old SQLite file, whose rows may be only in its `-wal` file. Its replacement must:
+
+- accept WatchYourLAN 2.1.x's SQLite file or its PostgreSQL database, have a `--dry-run`, never change the source, and refuse a database that
+  already has devices;
+- turn each row of `now` into a device with one MAC, joining rows whose MACs differ only in letter case;
+- keep the name, known switch, IP, interface, vendor and last-seen date, which was stored as local time without a zone, so ask for the zone;
+- not import `history`: it is at most two days of rows by default, and has no coverage to measure it against.
+
+The old columns are upper case: `ID`, `NAME`, `DNS`, `IFACE`, `IP`, `MAC`, `HW`, `DATE`, `KNOWN`, `NOW`.
+
+## Mistakes not to repeat
+
+Each was found in the old app, and each needs a test here.
+
+| Old behaviour | Covered by |
+| ------------- | ---------- |
+| A failed scan marked every device offline | Scanning 4 |
+| A rescan started a second loop beside the first, sharing state without locks | Scanning 1 |
+| Editing and deleting were unauthenticated `GET`s | Security 1 and 7 |
+| Scan options went to a command run as root, and could write files | Security 9 |
+| The API returned the notification address, password included | About page |
+| Settings saved in the UI were overridden by the environment at restart | Principles |
+| `port: 8840` without quotes crashed the app | Settings |
+| MACs that differed only in case made two devices | Data model |
+| A `/` in a name cut it short | Devices, Edit |
+| With PostgreSQL unreachable, it silently used an empty SQLite database | Settings, `PG_CONNECT` |
+
+## Build, test and release
+
+Adapt the workflows and scripts in `reference/.github`, which follow the owner's other projects.
+
+- `VERSION` holds the bare next version. `RELEASE_NOTES.md` is optional text for the top of the next GitHub release, and is emptied after it.
+- **Publishing:** the gate runs, `zodac/lancensus:<version>` and `latest` go to Docker Hub for `amd64` and `arm64`, the commit is tagged, a GitHub
+  release is created, and `VERSION` moves to the next patch.
+- **`publish.yml` must have only its manual trigger until 0.1.0 is ready**, because a push to `main` is a release once the push trigger is there.
+- **The gate**, `.github/scripts/lint_and_tests.sh`, runs the same locally and on GitHub: workflows, shell, Go tests with the race detector and
+  `golangci-lint`, `govulncheck`, frontend types, lint and tests, licence notices, import script, Dockerfile lint, image scan, size limits, Markdown.
+- Independent gate steps run at the same time. Tests that need PostgreSQL start a throwaway container.
+- The scanner sits behind an interface so that its rules are tested without a network. Its packets are tested for real between network namespaces
+  or containers, including VLAN tags.
+- Linter settings come from the `code-quality-config` submodule. A monthly workflow updates dependencies and the vendor list.
+- Needed on GitHub: variables `DOCKERHUB_USERNAME` and `GH_INTEGRATION_APP_CLIENT_ID`, secrets `DOCKERHUB_TOKEN` and `APP_PRIVATE_KEY`, and the GitHub
+  App installed on the repository.
+- Commit messages are `[Category] message`. Work on `main`, without feature branches.
+
+## Licence
+
+MIT. `LICENSE` keeps "Copyright (c) 2022 aceberg" above "Copyright (c) 2026 zodac", as this app derives from WatchYourLAN. The README credits it. The
+image carries the licence texts of everything compiled into the program.
+
+## Build order
+
+In order, each finished and tested before the next. Versions stay at 0.x until every step is done.
+
+| Step | Contents | Done when |
+| ---- | -------- | --------- |
+| 1. VLAN trial | A throwaway program that sends tagged ARP requests and reads the replies | It finds a host on a VLAN, or we know why not. If it can't, stop and ask the owner: keep `arp-scan`, or require a VLAN interface on the host |
+| 2. Foundation | Repository layout, gate, settings, database and migrations, `/healthz`, Dockerfile | The empty app starts in a `scratch` image as non-root, and the gate passes with the size limits |
+| 3. Core | Scanner, devices, presence and coverage, API, Apprise, network tools | Everything under Behaviour works through the API, except uptime percentages and branding |
+| 4. Interface | Device list, device page, categories, owners, merge and split, About | It matches the Interface section, and works offline, on a phone, in light and dark. A laptop's Wi-Fi and Ethernet show as one device |
+| 5. Import | The WatchYourLAN import script and its guide | A copy of the owner's real database comes across with every name and known switch. **0.1.0 can be released, with a warning that it has no sign-in** |
+| 6. Sign-in | OIDC with Authelia, roles, a README example of the client | The route test passes, against a fake issuer. 0.2.0 |
+| 7. Uptime | Percentages, timeline, retention, offline notifications | A 30-day figure survives a restart and a scanner outage. 0.3.0 |
+| 8. Finish | Branding settings, README, screenshots, backup guide | 1.0.0 |
+
+Until step 6 ships, firewall the port and keep the app behind Authelia's forward-auth at the reverse proxy.

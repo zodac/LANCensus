@@ -5,8 +5,9 @@
 # OS
 .DS_Store
 
-# Environment
+# Local data, and the database password
 .env
+/data/
 
 # Per-user Claude Code state. Everything else under .claude/ is committed.
 .claude/settings.local.json
@@ -15,3 +16,9 @@
 # The AI sandbox's Claude Code state (login, transcripts, memory) - see ai-sandbox/README.md#persistence.
 # Holds OAuth tokens, so must never be committed (the directory also ignores itself).
 .claude-history/
+# The old app, to read while rewriting it
+/reference/
+
+# Build output
+node_modules/
+dist/
