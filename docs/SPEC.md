@@ -80,8 +80,8 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 
 ### Scanning
 
-1. One loop scans every target, then waits for the next time in `SCAN_INTERVAL`. Never two scans at once: a rescan request wakes the loop, or
-   does nothing if a scan is already running.
+1. One loop scans every target, then waits for the next time in `SCAN_INTERVAL`. Different interfaces are scanned at the same time, and the targets
+   of one interface take turns. Never two rounds at once: a rescan request wakes the loop, or does nothing if a scan is already running.
 2. With `IFACES` empty, scan the interface of the default route. Otherwise scan each listed interface's own subnet.
 3. `SCANS` adds other subnets on an interface. Where the host has no address in the subnet, requests are sent from `0.0.0.0`, because some devices
    ignore a sender outside their own subnet.
@@ -260,9 +260,9 @@ language and theme switches.
 
 ## API
 
-JSON, under `/api`. Errors have a real status code and `{"error": "..."}`. Reads are `GET`; nothing that changes state is. A misspelt field in a
-request is an error. So is a body that takes longer than a minute to arrive. The browser does the searching, filtering, sorting
-and counting, from the one list of devices.
+JSON, under `/api`, compressed unless it is short. Errors have a real status code and `{"error": "..."}`. Reads are `GET`; nothing that changes
+state is. A misspelt field in a request is an error. So is a body that takes longer than a minute to arrive. The browser does the searching,
+filtering, sorting and counting, from the one list of devices.
 
 A port scan answers with a line of JSON for each open port as it is found, then `{"done": true}`. Closing the request stops it.
 

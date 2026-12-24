@@ -43,7 +43,7 @@ func (i Icons) serve(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		drawing = i[defaultIcon]
 	}
-	w.Header().Set("Cache-Control", "public, max-age=86400") // an update can redraw one
+	w.Header().Set("Cache-Control", "public, max-age=86400, stale-while-revalidate=2592000") // an update can redraw one
 	w.Header().Set("Content-Type", "image/svg+xml")
 	_, _ = fmt.Fprintf(w, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" `+
 		`stroke-linecap="round" stroke-linejoin="round">%s</svg>`, drawing) // #nosec G705 -- built in, and never what was asked for

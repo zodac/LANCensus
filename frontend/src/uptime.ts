@@ -1,5 +1,5 @@
 // What the device page shows of a device's uptime. Nothing here touches the page.
-import type { Period } from "./api"
+import type { Period, Status } from "./api"
 
 const DAY = 86_400_000
 const SHORTEST_GAP = 60_000
@@ -47,4 +47,12 @@ export function spans(timeline: Period[], days: number, now: Date): Span[] {
         all.push({ status: "unknown", from: at, until: end })
     }
     return all
+}
+
+export const BAR = 6 // the width of an hour in the device list, with the gap after it
+
+// The outline of the hours that have a status. It differs in height as well as in colour.
+export function bars(hours: Status[], status: Status): string {
+    const shape = status === "offline" ? `13h${String(BAR - 1)}v7` : `0h${String(BAR - 1)}v20`
+    return hours.map((hour, index) => hour === status ? `M${String(index * BAR)} ${shape}h-${String(BAR - 1)}z` : "").join("")
 }

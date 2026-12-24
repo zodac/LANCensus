@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"net/netip"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/zodac/LANCensus/internal/auth"
@@ -25,6 +27,7 @@ const (
 	largestBody   = 64 << 10
 	largestBackup = 32 << 20
 	testTimeout   = 35 * time.Second
+	shortAnswer   = 1 << 10 // too little to be worth compressing
 )
 
 // Scans is the part of the monitor that the API needs.
@@ -102,22 +105,40 @@ func (a *API) register(mux *routes) {
 				writeError(w, r, err)
 				return
 			}
-			writeJSON(w, status, content)
+			writeJSON(w, r, status, content)
 		})
 	}
 	mux.HandleFunc("GET /api/backup", a.backup)
 	mux.HandleFunc("POST /api/devices/{id}/port-scan", a.scanPorts)
 }
 
-func writeJSON(w http.ResponseWriter, status int, content any) {
+// writeJSON compresses all but short answers, as the list of devices is long and repeats itself.
+func writeJSON(w http.ResponseWriter, r *http.Request, status int, content any) {
 	w.Header().Set("Cache-Control", "no-store")
 	if content == nil {
 		w.WriteHeader(status)
 		return
 	}
+	var body bytes.Buffer
+	if err := json.NewEncoder(&body).Encode(content); err != nil {
+		slog.Error("An answer couldn't be written", "path", r.URL.Path, "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(content); err != nil {
+	w.Header().Set("Vary", "Accept-Encoding")
+	var err error
+	if body.Len() < shortAnswer || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		w.WriteHeader(status)
+		_, err = body.WriteTo(w)
+	} else {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.WriteHeader(status)
+		packed, _ := gzip.NewWriterLevel(w, gzip.BestSpeed) // an error only for a level that doesn't exist
+		_, err = body.WriteTo(packed)
+		err = errors.Join(err, packed.Close())
+	}
+	if err != nil {
 		slog.Debug("An answer wasn't fully sent", "error", err)
 	}
 }
@@ -136,7 +157,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	} else if r.Context().Err() == nil {
 		slog.Error("A request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 	}
-	writeJSON(w, status, map[string]string{"error": text})
+	writeJSON(w, r, status, map[string]string{"error": text})
 }
 
 // readJSON reads a request's body strictly: a misspelt field is an error, not silently nothing.

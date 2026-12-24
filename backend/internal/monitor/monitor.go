@@ -146,25 +146,19 @@ func (m *Monitor) scanAll(ctx context.Context) {
 	m.begin()
 	targets, states := m.resolve()
 	m.lock.Lock()
-	m.duration = 0
-	for _, t := range targets {
-		m.duration += t.Duration()
-	}
+	m.duration = longest(targets)
 	m.lock.Unlock()
 
+	results := m.scanTargets(ctx, targets, states)
+	if ctx.Err() != nil {
+		return
+	}
 	recorded := store.Recorded{}
 	from := map[string]string{} // the interface that each new MAC was seen on
-	for i, t := range targets {
-		if states[i].Error == "" {
-			found, result, err := m.scan(ctx, t)
-			if ctx.Err() != nil {
-				return
-			}
-			states[i].report(found, err)
-			recorded.New, recorded.Moved = append(recorded.New, result.New...), append(recorded.Moved, result.Moved...)
-			for _, one := range result.New {
-				from[one.MAC] = t.Interface
-			}
+	for i, result := range results {
+		recorded.New, recorded.Moved = append(recorded.New, result.New...), append(recorded.Moved, result.Moved...)
+		for _, one := range result.New {
+			from[one.MAC] = targets[i].Interface
 		}
 	}
 	if slices.ContainsFunc(states, func(s TargetState) bool { return s.Error != "" }) {
@@ -188,6 +182,52 @@ func (m *Monitor) scanAll(ctx context.Context) {
 	if len(alerts) > 0 {
 		m.group.Go(func() { m.sendAlerts(ctx, alerts) })
 	}
+}
+
+// scanTargets scans the targets whose state has no error yet, updates their states, and returns what each scan changed. Interfaces are
+// scanned at the same time. The targets of one interface take turns, so that it never sends faster than for one scan.
+func (m *Monitor) scanTargets(ctx context.Context, targets []arp.Target, states []TargetState) []store.Recorded {
+	results := make([]store.Recorded, len(targets))
+	var group sync.WaitGroup
+	for _, indexes := range byInterface(targets) {
+		group.Go(func() {
+			for _, i := range indexes {
+				if states[i].Error != "" {
+					continue
+				}
+				found, result, err := m.scan(ctx, targets[i])
+				if ctx.Err() != nil {
+					return
+				}
+				states[i].report(found, err)
+				results[i] = result
+			}
+		})
+	}
+	group.Wait()
+	return results
+}
+
+// byInterface returns the indexes of each interface's targets.
+func byInterface(targets []arp.Target) map[string][]int {
+	indexes := map[string][]int{}
+	for i, t := range targets {
+		indexes[t.Interface] = append(indexes[t.Interface], i)
+	}
+	return indexes
+}
+
+// longest is about how long a round of scans takes: as long as its slowest interface.
+func longest(targets []arp.Target) time.Duration {
+	var most time.Duration
+	for _, indexes := range byInterface(targets) {
+		var total time.Duration
+		for _, i := range indexes {
+			total += targets[i].Duration()
+		}
+		most = max(most, total)
+	}
+	return most
 }
 
 // prune deletes old uptime data once a day, and tries again after the next scan if that fails.

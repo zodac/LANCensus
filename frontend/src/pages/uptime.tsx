@@ -1,9 +1,9 @@
-import { createMemo, createSignal, For, Index, Show, type JSX } from "solid-js"
+import { createMemo, createSignal, For, Show, type JSX } from "solid-js"
 import type { Status, Uptime } from "../api"
 import { exact } from "../format"
 import { statusNames } from "../parts"
 import { state } from "../state"
-import { percentText, spans, windows, type Span } from "../uptime"
+import { BAR, bars, percentText, spans, windows, type Span } from "../uptime"
 
 const WIDTH = 1000
 const LONGEST_LIST = 100
@@ -12,24 +12,30 @@ const time = (milliseconds: number): string => exact(new Date(milliseconds).toIS
 const describe = (span: Span): string => `${statusNames[span.status]}: ${time(span.from)} to ${time(span.until)}`
 
 const HOUR = 3_600_000
-const BAR = 6
+const statuses: Status[] = ["online", "offline", "unknown"]
+const clock = new Intl.DateTimeFormat(undefined, { timeStyle: "short" })
 
-// The last day in the device list: a bar for each hour.
+// The last day in the device list: a bar for each hour. One shape for each status, and the text of only the bar under the mouse, as a
+// long list has thousands of bars.
 export function Hours(props: { hours: Status[] }): JSX.Element {
+    const [pointed, setPointed] = createSignal<number>()
     const online = (): number => props.hours.filter(hour => hour === "online").length
-    const clock = (hoursAgo: number): string => new Date(state.now.getTime() - hoursAgo * HOUR).toLocaleTimeString(undefined, { timeStyle: "short" })
+    const point = (event: PointerEvent & { currentTarget: Element }): void => {
+        const box = event.currentTarget.getBoundingClientRect()
+        const index = Math.floor((event.clientX - box.left) / box.width * props.hours.length)
+        setPointed(Math.min(Math.max(index, 0), props.hours.length - 1))
+    }
+    const describeHour = (index: number): string => {
+        const at = (hoursAgo: number): string => clock.format(state.now.getTime() - hoursAgo * HOUR)
+        return `${statusNames[props.hours[index] ?? "unknown"]}: ${at(props.hours.length - index)} to ${at(props.hours.length - index - 1)}`
+    }
     return (
         <svg
-            class="timeline hours" viewBox={`0 0 ${String(props.hours.length * BAR)} 20`} preserveAspectRatio="none"
+            class="timeline hours" viewBox={`0 0 ${String(props.hours.length * BAR)} 20`} preserveAspectRatio="none" onPointerMove={point}
             role="img" aria-label={`Online in ${String(online())} of the last ${String(props.hours.length)} hours`}
         >
-            <Index each={props.hours}>
-                {(hour, index) => (
-                    <rect class={hour()} x={index * BAR} width={BAR - 1} y={hour() === "offline" ? 13 : 0} height={hour() === "offline" ? 7 : 20}>
-                        <title>{`${statusNames[hour()]}: ${clock(props.hours.length - index)} to ${clock(props.hours.length - index - 1)}`}</title>
-                    </rect>
-                )}
-            </Index>
+            <Show when={pointed() !== undefined}><title>{describeHour(pointed() ?? 0)}</title></Show>
+            <For each={statuses}>{status => <path class={status} d={bars(props.hours, status)} />}</For>
         </svg>
     )
 }

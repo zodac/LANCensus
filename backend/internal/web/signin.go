@@ -82,7 +82,7 @@ func (a *API) registerSignIn(mux *routes) {
 				return
 			}
 		}
-		writeJSON(w, http.StatusOK, answer)
+		writeJSON(w, r, http.StatusOK, answer)
 	})
 	if a.Auth == nil {
 		return
@@ -100,7 +100,7 @@ func (a *API) registerSignIn(mux *routes) {
 			writeError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"to": to})
+		writeJSON(w, r, http.StatusOK, map[string]string{"to": to})
 	})
 }
 
@@ -123,5 +123,5 @@ func (a *API) withPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusNoContent, nil)
+	writeJSON(w, r, http.StatusNoContent, nil)
 }

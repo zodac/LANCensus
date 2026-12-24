@@ -316,9 +316,10 @@ test("the list shows each device's last day, and fills the window", async ({ pag
     await page.goto("/")
     const row = page.getByRole("row").filter({ hasText: process.env["WIFI_IP"] })
     const day = row.getByRole("img", { name: /^Online in 1 of the last 24 hours/ })
-    await expect(day.locator("rect")).toHaveCount(24)
-    await expect(day.locator("rect.online")).toHaveCount(1)
-    await expect(day.locator("rect").last()).toHaveClass("online")
+    // The last bar, which says its hour under the mouse
+    await expect(day.locator("path.online")).toHaveAttribute("d", "M138 0h5v20h-5z")
+    await day.hover({ position: { x: ((await day.boundingBox())?.width ?? 0) - 3, y: 5 } })
+    await expect(day.locator("title")).toHaveText(/^Online: .+ to .+/)
     for (const width of [820, 1024, 1280, 1920, 2560]) {
         await page.setViewportSize({ width, height: 800 })
         const panel = await page.locator(".table").boundingBox()

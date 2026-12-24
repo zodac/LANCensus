@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
-import { percentText, spans } from "./uptime"
+import type { Status } from "./api"
+import { bars, percentText, spans } from "./uptime"
 
 test("only always is 100%, and only never is 0%", () => {
     expect(percentText(100)).toBe("100%")
@@ -23,4 +24,12 @@ test("time that wasn't scanned is unknown, and the window cuts what is older", (
         { status: "unknown", from: at("2026-03-09T18:00:00Z"), until: at("2026-03-09T20:00:00Z") },
         { status: "offline", from: at("2026-03-09T20:00:00Z"), until: now.getTime() },
     ])
+})
+
+test("each hour is a bar in the shape of its status", () => {
+    const hours: Status[] = ["offline", "unknown", "online", "online"]
+    expect(bars(hours, "online")).toBe("M12 0h5v20h-5zM18 0h5v20h-5z")
+    expect(bars(hours, "offline")).toBe("M0 13h5v7h-5z")
+    expect(bars(hours, "unknown")).toBe("M6 0h5v20h-5z")
+    expect(bars([], "online")).toBe("")
 })

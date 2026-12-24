@@ -1,6 +1,9 @@
 package web
 
 import (
+	"compress/gzip"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -77,6 +80,60 @@ func TestBrand(t *testing.T) {
 		Handler(fakeDatabase{}, &API{Brand: test.brand}, files).ServeHTTP(recorder, request)
 		if recorder.Body.String() != test.content || recorder.Header().Get("Content-Type") != test.kind {
 			t.Errorf("%s: got %q %q", test.path, recorder.Header().Get("Content-Type"), recorder.Body)
+		}
+	}
+}
+
+func TestUnchangedFilesArentSentAgain(t *testing.T) {
+	files := fstest.MapFS{"index.html": {Data: []byte("the page")}, "logo.svg": {Data: []byte("<svg/>")}}
+	icon := &config.Image{Type: "image/png", Content: []byte("icon")}
+	handler := Handler(fakeDatabase{}, &API{Brand: Brand{Favicon: icon}}, files)
+	get := func(path, tag string) *httptest.ResponseRecorder {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
+		request.Header.Set("If-None-Match", tag)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	tags := map[string]bool{}
+	for _, path := range []string{"/", "/logo", "/favicon"} {
+		tag := get(path, `"another"`).Header().Get("ETag")
+		tags[tag] = true
+		if again := get(path, tag); tag == "" || again.Code != http.StatusNotModified || again.Body.Len() != 0 {
+			t.Errorf("%s: got %d %q with the tag %q", path, again.Code, again.Body, tag)
+		}
+	}
+	if len(tags) != 3 {
+		t.Errorf("the tags are %v", tags)
+	}
+}
+
+func TestLongAnswersAreCompressed(t *testing.T) {
+	for _, test := range []struct {
+		content, accepts, encoding string
+	}{
+		{strings.Repeat("word ", 1000), "br, gzip", "gzip"},
+		{strings.Repeat("word ", 1000), "", ""},
+		{"word", "gzip", ""},
+	} {
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
+		request.Header.Set("Accept-Encoding", test.accepts)
+		recorder := httptest.NewRecorder()
+		writeJSON(recorder, request, http.StatusCreated, test.content)
+		var body io.Reader = recorder.Body
+		if test.encoding != "" {
+			unpacked, err := gzip.NewReader(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body = unpacked
+		}
+		var got string
+		if err := json.NewDecoder(body).Decode(&got); err != nil || got != test.content {
+			t.Errorf("%q: got %q, error %v", test.accepts, got, err)
+		}
+		if encoding := recorder.Header().Get("Content-Encoding"); recorder.Code != http.StatusCreated || encoding != test.encoding {
+			t.Errorf("%q: got %d with encoding %q", test.accepts, recorder.Code, encoding)
 		}
 	}
 }

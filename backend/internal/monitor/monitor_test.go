@@ -144,6 +144,34 @@ func TestNeverTwoScansAtOnce(t *testing.T) {
 	<-done
 }
 
+// Two interfaces are scanned at once, and the two targets of one take turns.
+func TestInterfacesAtTheSameTime(t *testing.T) {
+	network := &fakeNetwork{hold: 200 * time.Millisecond, replies: append(answers(1, "192.168.1.2", "192.168.5.2"), answers(2, "192.168.6.2")...)}
+	m, s := newMonitor(t, network, func(o *Options) {
+		o.Interfaces = []string{"eth0"}
+		o.Scans = []config.Scan{
+			{Interface: "eth0", Subnet: netip.MustParsePrefix("192.168.5.0/24")},
+			{Interface: "eth1", Subnet: netip.MustParsePrefix("192.168.6.0/24")},
+		}
+	})
+	m.scanAll(t.Context())
+	if scans, most := network.scans.Load(), network.most.Load(); scans != 3 || most != 2 {
+		t.Errorf("%d scans, %d at once", scans, most)
+	}
+	for _, target := range m.State().Targets {
+		if target.Error != "" || target.Found != 1 {
+			t.Errorf("got %+v", target)
+		}
+	}
+	devices, err := s.Devices(t.Context(), time.Now(), m.Rules())
+	if err != nil || len(devices) != 2 {
+		t.Errorf("got %+v, error %v", devices, err)
+	}
+	if want := 2 * (arp.Target{Subnet: lan}).Duration(); m.duration != want {
+		t.Errorf("a round takes %s, want %s", m.duration, want)
+	}
+}
+
 func TestLowestAddressWins(t *testing.T) {
 	network := &fakeNetwork{replies: answers(1, "192.168.1.20", "192.168.1.3", "192.168.1.100")}
 	m, s := newMonitor(t, network, nil)

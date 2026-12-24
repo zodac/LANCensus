@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Match, on, onMount, Show, Switch, type JSX } from "solid-js"
+import { createEffect, createMemo, createRoot, createSignal, For, Match, on, onMount, Show, Switch, type JSX } from "solid-js"
 import { countDevices, displayName, type Counts } from "./devices"
 import { count, exact } from "./format"
 import { Icon } from "./icons"
@@ -16,9 +16,7 @@ import {
     actionProblem, anyFilters, appTitle, begin, changeView, mayEdit, me, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signOut, state,
 } from "./state"
 
-function counts(): Counts {
-    return countDevices(state.devices)
-}
+const counts = createRoot(() => createMemo((): Counts => countDevices(state.devices)))
 
 function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
     return (

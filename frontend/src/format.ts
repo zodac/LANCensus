@@ -24,8 +24,11 @@ export function ago(time: string | null, now: Date): string {
     return "Just now"
 }
 
+// Made once, as that takes far longer than using it
+const full = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" })
+
 export function exact(time: string | null): string {
-    return time === null ? "Never" : new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" })
+    return time === null ? "Never" : full.format(new Date(time))
 }
 
 export function count(number: number, one: string, many = `${one}s`): string {

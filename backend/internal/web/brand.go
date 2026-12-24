@@ -2,6 +2,8 @@ package web
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"html"
 	"io/fs"
 	"net/http"
@@ -35,17 +37,28 @@ func (b Brand) page(files fs.FS) []byte {
 
 // serveImage serves an image of the owner's, or the built-in logo. An SVG can hold a script, which the content policy stops.
 func serveImage(files fs.FS, image *config.Image) http.HandlerFunc {
+	if image != nil {
+		return serveContent(image.Type, image.Content)
+	}
+	logo, err := fs.ReadFile(files, "logo.svg")
+	if err != nil {
+		return notFound
+	}
+	return serveContent("image/svg+xml", logo)
+}
+
+// serveContent serves what can change with an update or a setting. A browser asks each time whether its copy is still right.
+func serveContent(kind string, content []byte) http.HandlerFunc {
+	sum := sha256.Sum256(content)
+	tag := `"` + hex.EncodeToString(sum[:16]) + `"`
 	return func(w http.ResponseWriter, r *http.Request) {
-		if image == nil {
-			serveFile(w, r, files, "logo.svg")
-			return
-		}
-		serveContent(w, r, image.Type, image.Content)
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Content-Type", kind)
+		w.Header().Set("ETag", tag)
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(content))
 	}
 }
 
-func serveContent(w http.ResponseWriter, r *http.Request, kind string, content []byte) {
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Content-Type", kind)
-	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(content))
+func notFound(w http.ResponseWriter, r *http.Request) {
+	writeError(w, r, problem{http.StatusNotFound, "not found"})
 }
