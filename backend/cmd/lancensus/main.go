@@ -76,8 +76,8 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("update the database: %w", err)
 	}
 	devices := store.New(pool)
-	if err = devices.Seed(ctx, settings.Categories, settings.Owners); err != nil {
-		return fmt.Errorf("store the categories and owners: %w", err)
+	if err = devices.Seed(ctx, settings.Categories, settings.Owners, settings.Rooms); err != nil {
+		return fmt.Errorf("store the categories, owners and rooms: %w", err)
 	}
 	makers, err := vendors.Load()
 	if err != nil {

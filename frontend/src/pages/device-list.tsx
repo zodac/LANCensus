@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Show, type JSX } from "solid-js"
 import { change, post, type Device } from "../api"
-import { categoryOf, countDevices, displayName, mainMac, narrow, ownerOf, search, sortDevices, targetsOf, type Column, type Tab } from "../devices"
+import { categoryOf, countDevices, displayName, mainMac, narrow, ownerOf, roomOf, search, sortDevices, targetsOf, type Column, type Labels, type Tab } from "../devices"
 import { count, exact } from "../format"
 import { Icon } from "../icons"
 import { AddressLink, Ago, CategoryIcon, CategoryPill, Choice, Field, FormDialog, labelOptions, NewBadge, StatusPill } from "../parts"
@@ -11,6 +11,7 @@ import { DeleteDialog, describe } from "./delete-dialog"
 const columns: Array<{ column: Column, label: string, class?: string }> = [
     { column: "device", label: "Device" },
     { column: "owner", label: "Owner", class: "wide" },
+    { column: "room", label: "Room", class: "wide" },
     { column: "ip", label: "IP address" },
     { column: "vendor", label: "Vendor", class: "wide" },
     { column: "status", label: "Status" },
@@ -67,6 +68,10 @@ function Controls(props: { onAdd(): void }): JSX.Element {
             <Choice
                 label="Owner" value={filters().owner} onChange={owner => { changeView({ filters: { owner } }) }}
                 options={[{ value: "", label: "All owners" }, ...labelOptions(state.owners), { value: "none", label: "No owner" }]}
+            />
+            <Choice
+                label="Room" value={filters().room} onChange={room => { changeView({ filters: { room } }) }}
+                options={[{ value: "", label: "All rooms" }, ...labelOptions(state.rooms), { value: "none", label: "No room" }]}
             />
             <Choice
                 label="Scan target" value={filters().target} onChange={target => { changeView({ filters: { target } }) }}
@@ -131,6 +136,7 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
                 </div>
             </td>
             <td class="wide">{ownerOf(props.device, state.owners)?.name}</td>
+            <td class="wide">{roomOf(props.device, state.rooms)?.name}</td>
             <td class="ip"><Show when={props.device.ip !== ""}><AddressLink ip={props.device.ip} /></Show></td>
             <td class="wide">{mainMac(props.device)?.vendor}</td>
             <td><StatusPill status={props.device.status} /></td>
@@ -173,7 +179,7 @@ function MergeDialog(props: { devices: Device[], onDone(): void, onClose(): void
     return (
         <FormDialog title={`Merge ${count(props.devices.length, "device")} into one`} submit="Merge" onSubmit={merge} onClose={props.onClose}>
             <fieldset>
-                <legend>Which one's name, category, owner and notes should stay?</legend>
+                <legend>Which one's name, category, owner, room and notes should stay?</legend>
                 <For each={props.devices}>
                     {device => (
                         <label class="option">
@@ -190,15 +196,16 @@ function MergeDialog(props: { devices: Device[], onDone(): void, onClose(): void
 export function DeviceList(): JSX.Element {
     const [ticked, setTicked] = createSignal<ReadonlySet<number>>(new Set())
     const [dialog, setDialog] = createSignal<"add" | "merge" | "delete">()
-    const labels = (): { categories: typeof state.categories, owners: typeof state.owners } => ({ categories: state.categories, owners: state.owners })
+    const labels = (): Labels => ({ categories: state.categories, owners: state.owners, rooms: state.rooms })
     // A filter for something that has been deleted since would hide every device
     const usable = createMemo(() => {
         const has = (list: Array<{ id: number }>, id: string): boolean => id === "none" || list.some(one => String(one.id) === id)
-        const { category, owner, target } = filters()
+        const { category, owner, room, target } = filters()
         return {
             ...filters(),
             category: has(state.categories, category) ? category : "",
             owner: has(state.owners, owner) ? owner : "",
+            room: has(state.rooms, room) ? room : "",
             target: targetsOf(state.devices).includes(target) ? target : "",
         }
     })

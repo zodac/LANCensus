@@ -25,6 +25,7 @@ export interface Device {
     name: string
     categoryId: number | null
     ownerId: number | null
+    roomId: number | null
     notes: string
     known: boolean
     alerts: boolean // a notification when it goes offline or returns
@@ -56,7 +57,8 @@ export interface Category {
     fromEnvironment: boolean
 }
 
-export interface Owner {
+// An owner or a room: only a name
+export interface Label {
     id: number
     name: string
     fromEnvironment: boolean

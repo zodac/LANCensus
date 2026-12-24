@@ -10,20 +10,20 @@ INSERT INTO coverage VALUES
     ('eth0:192.168.1.0/24', now() - interval '80 days', now() - interval '13 days'),
     ('eth0:192.168.1.0/24', now() - interval '11 days 12 hours', now());
 
-CREATE TEMP TABLE demo (name text, category text, owner text, known boolean, notes text) ON COMMIT DROP;
+CREATE TEMP TABLE demo (name text, category text, owner text, room text, known boolean, notes text) ON COMMIT DROP;
 INSERT INTO demo VALUES
-    ('Router', 'Network', NULL, true, ''),
-    ('Wi-Fi upstairs', 'Network', NULL, true, ''),
-    ('NAS', 'Server', NULL, true, ''),
-    ('Raspberry Pi', 'Server', 'Ben', true, ''),
-    ('Alice''s laptop', 'Laptop', 'Alice', true, E'Work laptop, back to the office in June.\nThe docking station has the Ethernet port.'),
-    ('Ben''s desktop', 'Desktop', 'Ben', true, ''),
-    ('Alice''s phone', 'Phone', 'Alice', true, ''),
-    ('Ben''s phone', 'Phone', 'Ben', true, ''),
-    ('Living room TV', 'TV', NULL, true, ''),
-    ('Printer', 'Printer', NULL, true, ''),
-    ('Thermostat', 'Smart home', NULL, true, ''),
-    ('ESP-3F21A9', NULL, NULL, false, '');
+    ('Router', 'Network', NULL, 'Hallway', true, ''),
+    ('Wi-Fi upstairs', 'Network', NULL, 'Landing', true, ''),
+    ('NAS', 'Server', NULL, 'Office', true, ''),
+    ('Raspberry Pi', 'Server', 'Ben', 'Office', true, ''),
+    ('Alice''s laptop', 'Laptop', 'Alice', NULL, true, E'Work laptop, back to the office in June.\nThe docking station has the Ethernet port.'),
+    ('Ben''s desktop', 'Desktop', 'Ben', 'Office', true, ''),
+    ('Alice''s phone', 'Phone', 'Alice', NULL, true, ''),
+    ('Ben''s phone', 'Phone', 'Ben', NULL, true, ''),
+    ('Living room TV', 'TV', NULL, 'Living room', true, ''),
+    ('Printer', 'Printer', NULL, 'Office', true, ''),
+    ('Thermostat', 'Smart home', NULL, 'Hallway', true, ''),
+    ('ESP-3F21A9', NULL, NULL, NULL, false, '');
 
 -- habit: when it is on. online: it is on now
 CREATE TEMP TABLE demo_mac (device text, mac macaddr, vendor text, dns_name text, ip inet, habit text, online boolean) ON COMMIT DROP;
@@ -42,8 +42,9 @@ INSERT INTO demo_mac VALUES
     ('Thermostat', '18:b4:30:c7:55:e4', 'Nest Labs Inc.', 'thermostat.lan', '192.168.1.90', 'always', true),
     ('ESP-3F21A9', '24:6f:28:3f:21:a9', 'Espressif Inc.', 'ESP-3F21A9', '192.168.1.134', 'new', true);
 
-INSERT INTO device (name, category_id, owner_id, known, notes)
-SELECT d.name, c.id, o.id, d.known, d.notes FROM demo d LEFT JOIN category c ON c.name = d.category LEFT JOIN owner o ON o.name = d.owner;
+INSERT INTO device (name, category_id, owner_id, room_id, known, notes)
+SELECT d.name, c.id, o.id, r.id, d.known, d.notes FROM demo d LEFT JOIN category c ON c.name = d.category LEFT JOIN owner o ON o.name = d.owner
+LEFT JOIN room r ON r.name = d.room;
 
 INSERT INTO device_mac (mac, device_id, vendor, dns_name, first_seen, last_seen, tracked_from)
 SELECT m.mac, d.id, m.vendor, m.dns_name, t.first_seen, t.first_seen, t.first_seen

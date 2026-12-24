@@ -1,7 +1,7 @@
 # LANCensus specification
 
-A small self-hosted device inventory for a home network. It scans the network, lets you name, categorise and assign owners to devices, joins the
-several MAC addresses of one device, shows uptime, and signs you in through your own OpenID Connect provider, such as Authelia.
+A small self-hosted device inventory for a home network. It scans the network, lets you name and categorise devices and give them owners and rooms,
+joins the several MAC addresses of one device, shows uptime, and signs you in through your own OpenID Connect provider, such as Authelia.
 
 This is a new application. It replaces a fork of [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg, whose behaviour it keeps where
 listed below. During development the fork's code is in `reference/`, which git ignores. **Write everything from scratch:** WatchYourLAN is an
@@ -55,13 +55,13 @@ addresses use `inet`.
 
 | Table | Columns |
 | ----- | ------- |
-| `device` | `id`, `name`, `category_id`, `owner_id`, `notes`, `known`, `alerts`, `alerted_offline` (the last alert sent was that it is offline), `created_at` |
+| `device` | `id`, `name`, `category_id`, `owner_id`, `room_id`, `notes`, `known`, `alerts`, `alerted_offline` (the last alert sent was that it is offline), `created_at` |
 | `device_mac` | `mac` (primary key), `device_id`, `vendor`, `dns_name`, `first_seen`, `last_seen`, `tracked_from` (when the scans here first saw it) |
 | `mac_address` | `mac` and `target` (primary key together), `ip`, `last_seen`, `missed` (successful scans in a row without an answer) |
 | `presence` | `mac`, `online_from`, `online_until` (null while online) |
 | `coverage` | `target`, `covered_from`, `covered_until` |
 | `category` | `id`, `name` (unique), `icon`, `colour`, `from_environment` |
-| `owner` | `id`, `name` (unique), `from_environment` |
+| `owner`, `room` | `id`, `name` (unique), `from_environment` |
 | `session` | `id` (hash of the cookie), `issuer`, `subject`, `display_name`, `role`, `expires_at` |
 
 - **Presence belongs to the MAC**, not the device. A device is online if any of its MACs is, and merging or splitting never rewrites history.
@@ -71,6 +71,7 @@ addresses use `inet`.
   several subnets with the same MAC. The MAC alone still identifies the device.
 - Migrations are never edited once released: a change is a new one.
 - An owner is a label for a person. It isn't linked to who signs in.
+- A room is where a device is. Like an owner it is only a name, without an icon or colour.
 
 ## Behaviour
 
@@ -100,22 +101,23 @@ addresses use `inet`.
 
 ### Devices
 
-- **List:** name, category, owner, IP (a link to `http://<ip>`), MAC, vendor, last seen or online since, known, online. Refreshes every minute
+- **List:** name, category, owner, room, IP (a link to `http://<ip>`), MAC, vendor, last seen or online since, known, online. Refreshes every minute
   without losing the search, filters, sort or an edit in progress.
-- **Search** by any text shown except times, and by DNS name. Every word must match. **Filter** by category, owner, target, known and online, in any
-  combination. **Sort** by any column, with IPs in numeric order. Empty cells sort last. The browser remembers filters and sort.
+- **Search** by any text shown except times, and by DNS name. Every word must match. **Filter** by category, owner, room, target, known and online, in
+  any combination. **Sort** by any column, with IPs in numeric order. Empty cells sort last. The browser remembers filters and sort.
 - **Counts** of total, online, offline and new devices, as the tiles in [Device list](#device-list) describe.
-- **Edit** name, category, owner, notes, known and alerts. Names may hold any character, `/` included.
+- **Edit** name, category, owner, room, notes, known and alerts. Names may hold any character, `/` included.
 - **Add** a device by hand from its MAC, with an optional name. It starts as known. A MAC that already exists returns the existing device and changes
   nothing.
 - **Delete** one or several, after a confirmation. A deleted device that is seen again returns as new and unknown.
 - **Merge:** choose two or more devices and which to keep. Its details win and it takes the others' MACs. Merged MACs stay merged when next seen.
 - **Split:** detach a MAC into a new device, with its own presence. A device's only MAC can't be detached.
 
-### Categories and owners
+### Categories, owners and rooms
 
-Seeded from `CATEGORIES` and `OWNERS` at startup. Seeded ones are read-only in the UI; others can be added, renamed and deleted there. Deleting one
-leaves its devices without it. One removed from the environment becomes an ordinary editable one, so no device loses it by accident.
+The interface calls them labels. Seeded from `CATEGORIES`, `OWNERS` and `ROOMS` at startup. Seeded ones are read-only in the UI, which names the
+variable; others can be added, renamed and deleted there. Deleting one leaves its devices without it. One removed from the environment becomes an
+ordinary editable one, so no device loses it by accident.
 
 ### Uptime
 
@@ -147,15 +149,15 @@ leaves its devices without it. One removed from the environment becomes an ordin
 
 ### Backup and restore
 
-- **Backup** is one JSON file, downloaded from the About page: categories, owners, and devices with every detail that a person entered (name,
-  category, owner, notes, known, alerts) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target. A detail that
+- **Backup** is one JSON file, downloaded from the About page: categories, owners, rooms, and devices with every detail that a person entered (name,
+  category, owner, room, notes, known, alerts) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target. A detail that
   becomes editable later, such as the vendor, goes in it too.
 - The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
 - It leaves out presence and coverage. PostgreSQL's own `pg_dump` keeps everything.
 - **Restore** works on a system that has scanned already. Devices are matched by MAC, and the backup wins: its details, and which MACs are one
   device. Devices that it doesn't hold stay, and so do the look of categories from the settings and whatever a scan saw more recently.
 - A backup is checked completely first, and then stored completely or not at all. Restoring it twice changes nothing.
-- The file has a format version. A newer one than the program knows is refused.
+- The file has a format version. A newer one than the program knows is refused. One from before there were rooms leaves them alone.
 
 ### About page
 
@@ -172,9 +174,8 @@ of its code or images are ever copied into the app, its MIT notice must go with 
 
 ### Layout
 
-- **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Categories and owners** and **About**.
-  The version is at the
-  bottom. On a phone it is hidden behind a menu button.
+- **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (categories, owners and
+  rooms) and **About**. The version is at the bottom. On a phone it is hidden behind a menu button.
 - **Top bar:** devices online out of the total, a "new" count, **Scan now**, and the signed-in user with a sign-out menu. A failed scan shows
   here on every page.
 - **Content:** panels with rounded corners and a thin border on a slightly darker page. No shadows or gradients.
@@ -185,23 +186,23 @@ The home page, from top to bottom:
 
 1. Tiles for total (with how many are unknown, if any), online, offline and new. They follow the search and menus, but not the tabs or the **New**
    toggle.
-2. One row of controls: tabs for all, online and offline; a **New** toggle that combines with any tab; search; and menus for category, owner and
-   scan target. Then **Add device**.
+2. A row of controls, which wraps in a narrow window: tabs for all, online and offline; a **New** toggle that combines with any tab; search; and
+   menus for category, owner, room and scan target. Then **Add device**.
 3. The table. The **device** column holds the category's icon, the name, a "New" badge, the MAC in small monospaced text ("+1" if there are more)
-   and the category as a coloured pill. Then owner, IP, vendor, status as a pill with a dot, and last seen as relative time, with the exact time
+   and the category as a coloured pill. Then owner, room, IP, vendor, status as a pill with a dot, and last seen as relative time, with the exact time
    on hover. Clicking a row opens the device, and clicking an IP opens it in the browser.
 
 "New" means not yet known. Clicking the badge marks the device as known. Ticking rows shows a bar with **Merge** and **Delete**, which
-only ever act on ticked rows that the filters show. On a phone, vendor, owner and last seen are hidden, and the page never scrolls sideways.
+only ever act on ticked rows that the filters show. On a phone, vendor, owner, room and last seen are hidden, and the page never scrolls sideways.
 
 ### Device page
 
-1. A header panel: icon, name, category, owner and status, with small boxes for IP, MAC, last seen or online since, and 30-day uptime.
+1. A header panel: icon, name, category, owner, room and status, with small boxes for IP, MAC, last seen or online since, and 30-day uptime.
 2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the timeline below them, and the same
    times as a list), **Addresses** (each MAC with its IP on each target, vendor, DNS name, first and last seen, and **Split**), **Notes**, and
    **Network tools** (Wake-on-LAN and port scan).
-3. **Edit** opens a panel from the right with name, category, owner, notes, known and alerts, and **Save** and **Cancel**. **Delete**, next to it, asks
-   first and then returns to the list.
+3. **Edit** opens a panel from the right with name, category, owner, room, notes, known and alerts, and **Save** and **Cancel**. **Delete**, next to
+   it, asks first and then returns to the list.
 
 ### Colours and type
 
@@ -247,7 +248,7 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 | `POST /api/devices/{id}/merge` | Take over the MACs of the device IDs in the body |
 | `POST /api/devices/{id}/split` | Detach the MAC in the body |
 | `POST /api/devices/{id}/wake`, `POST /api/devices/{id}/port-scan` | Network tools |
-| `GET`, `POST /api/categories`; `PATCH`, `DELETE /api/categories/{id}` | The same four exist for `/api/owners` |
+| `GET`, `POST /api/categories`; `PATCH`, `DELETE /api/categories/{id}` | The same four exist for `/api/owners` and `/api/rooms` |
 | `GET /api/status`, `POST /api/scan` | Version, targets and last scan; scan now |
 | `GET /api/backup`, `POST /api/restore` | Download a backup; restore the one in the body, and count the devices added and updated |
 | `POST /api/notifications/test` | Send a test |
@@ -296,7 +297,7 @@ file, and setting both is an error. Unquoted numbers and booleans in a Compose f
 | `OFFLINE_AFTER_MISSED_SCANS` | Grace period | `3` |
 | `PRESENCE_RETENTION_DAYS` | How long to keep uptime data | `365` |
 | `CATEGORIES` | Seeded categories with icons, such as `Phone:smartphone,Laptop:laptop`. The icons are Lucide's, and any other name is drawn as a plain device, with a warning in the log. Each gets the next colour of the set | A short built-in list |
-| `OWNERS` | Seeded owners, separated by commas | None |
+| `OWNERS`, `ROOMS` | Seeded owners and rooms, separated by commas | None |
 | `APPRISE_URL` † | Full notify address, such as `http://127.0.0.1:8000/notify/lancensus` | None (off) |
 | `APPRISE_TAG` | Which of Apprise's services to use | None (untagged ones) |
 | `OIDC_ENABLED` | Let people log in with an OpenID Connect provider | `false` |
@@ -372,8 +373,8 @@ Finishing a step raises the minor version.
 | 1. VLAN trial | A throwaway program that sends ARP requests over a raw socket and reads the replies | **Done.** It found 21 devices on the owner's network, so `arp-scan` isn't needed. Tags worked on a virtual network, but the owner's has none, so VLANs were dropped |
 | 2. Foundation | Repository layout, gate, settings, database and migrations, `/healthz`, Dockerfile | The empty app starts in a `scratch` image as non-root, and the gate passes with the size limits |
 | 3. Core | Scanner, devices, presence and coverage, API, Apprise, network tools | Everything under Behaviour works through the API, except uptime percentages and branding |
-| 4. Interface | Device list, device page, categories, owners, merge and split, About | It matches the Interface section, and works offline, on a phone, in light and dark. A laptop's Wi-Fi and Ethernet show as one device |
-| 5. Backup | Backup and restore of devices, categories and owners. It replaces an import from WatchYourLAN, which isn't needed | A fresh system that restores a backup gives the same backup again |
+| 4. Interface | Device list, device page, categories, owners, rooms, merge and split, About | It matches the Interface section, and works offline, on a phone, in light and dark. A laptop's Wi-Fi and Ethernet show as one device |
+| 5. Backup | Backup and restore of devices, categories, owners and rooms. It replaces an import from WatchYourLAN, which isn't needed | A fresh system that restores a backup gives the same backup again |
 | 6. Sign-in | OIDC with any provider that sends groups, roles, a password, a README example of the client | The route test passes, against a fake issuer |
 | 7. Uptime | Percentages, timeline, retention, offline notifications | A 30-day figure survives a restart and a scanner outage |
 | 8. Finish | Branding settings, README, screenshots, then the owner's review and tuning | The owner calls it 1.0.0. Until then it stays a pre-release |

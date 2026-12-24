@@ -6,8 +6,9 @@ import { ago } from "./format"
 const labels = {
     categories: [{ id: 1, name: "Phone", icon: "phone", colour: "sky", fromEnvironment: true }],
     owners: [{ id: 5, name: "Zoë", fromEnvironment: false }],
+    rooms: [{ id: 7, name: "Kitchen", fromEnvironment: false }],
 }
-const anything: Filters = { tab: "all", onlyNew: false, category: "", owner: "", target: "" }
+const anything: Filters = { tab: "all", onlyNew: false, category: "", owner: "", room: "", target: "" }
 
 function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Partial<Mac> = {}): Mac {
     return {
@@ -18,13 +19,13 @@ function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Part
 
 function device(id: number, more: Partial<Device> = {}): Device {
     return {
-        id, name: "", categoryId: null, ownerId: null, notes: "", known: true, alerts: false, createdAt: "", status: "online", ip: "",
+        id, name: "", categoryId: null, ownerId: null, roomId: null, notes: "", known: true, alerts: false, createdAt: "", status: "online", ip: "",
         firstSeen: null, lastSeen: null, onlineSince: null, macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
     }
 }
 
 const devices = [
-    device(1, { name: "Router 10", ip: "10.0.0.10", status: "offline", lastSeen: "2026-01-01T00:00:00Z" }),
+    device(1, { name: "Router 10", ip: "10.0.0.10", status: "offline", roomId: 7, lastSeen: "2026-01-01T00:00:00Z" }),
     device(2, { name: "router 9", ip: "10.0.0.9", categoryId: 1, ownerId: 5, lastSeen: "2026-01-02T00:00:00Z" }),
     device(3, { known: false, status: "unknown" }),
 ]
@@ -39,6 +40,7 @@ test("the search looks at every text, and needs every word", () => {
     expect(find("ROUTER")).toEqual([1, 2])
     expect(find("  router phone ")).toEqual([2])
     expect(find("zoë")).toEqual([2])
+    expect(find("kitchen")).toEqual([1])
     expect(find("00:00:03")).toEqual([3])
     expect(find("10.0.0.1")).toEqual([1])
     expect(find("unnamed")).toEqual([3])
@@ -54,6 +56,8 @@ test("filters combine", () => {
     expect(find({ category: "none" })).toEqual([1, 3])
     expect(find({ category: "none", tab: "offline" })).toEqual([1])
     expect(find({ owner: "5", tab: "offline" })).toEqual([])
+    expect(find({ room: "7" })).toEqual([1])
+    expect(find({ room: "none" })).toEqual([2, 3])
     expect(find({ onlyNew: true })).toEqual([3])
     expect(find({ onlyNew: true, tab: "online" })).toEqual([])
     expect(find({ target: "eth0:10.0.0.0/8" })).toEqual([1, 2])
@@ -72,6 +76,7 @@ test("sorting puts IPs in numeric order, and empty cells last both ways", () => 
     expect(sorted("lastSeen", false)).toEqual([2, 1, 3])
     expect(sorted("status", false)).toEqual([2, 3, 1])
     expect(sorted("owner", true)).toEqual([2, 1, 3])
+    expect(sorted("room", true)).toEqual([1, 2, 3])
     expect(sorted("vendor", false)).toEqual([1, 2, 3])
 })
 

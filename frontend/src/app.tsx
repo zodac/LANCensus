@@ -33,7 +33,7 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
             </div>
             <div class="links">
                 <Link to="/" current={path() === "/" || deviceId(path()) !== undefined}><Icon name="list" />Devices</Link>
-                <Link to="/labels" current={path() === "/labels"}><Icon name="tag" />Categories and owners</Link>
+                <Link to="/labels" current={path() === "/labels"}><Icon name="tag" />Labels</Link>
                 <Link to="/about" current={path() === "/about"}><Icon name="info" />About</Link>
             </div>
             <div class="version">LANCensus {state.status?.version}</div>

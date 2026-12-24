@@ -21,23 +21,32 @@ type Category struct {
 	FromEnvironment bool   `json:"fromEnvironment"`
 }
 
-// Owner is a person whom devices belong to.
-type Owner struct {
+// Label is an owner or a room: only a name.
+type Label struct {
 	ID              int64  `json:"id"`
 	Name            string `json:"name"`
 	FromEnvironment bool   `json:"fromEnvironment"`
 }
 
+// LabelKind is a kind of label that is only a name. It is also the name of its table.
+type LabelKind string
+
+// The kinds. An owner is a person whom devices belong to, and a room is where they are.
+const (
+	Owner LabelKind = "owner"
+	Room  LabelKind = "room"
+)
+
 const (
 	defaultIcon = "cpu"
 
-	fromEnvironment = ConflictError("this one comes from the app's settings: change it there")
+	fromEnvironment = ConflictError("this one comes from an environment variable: change it there")
 )
 
-// Seed makes the categories and owners from the settings exist. One that is no longer in the settings stays, as an ordinary one.
-func (s *Store) Seed(ctx context.Context, categories []config.Category, owners []string) error {
+// Seed makes the categories, owners and rooms from the settings exist. One that is no longer in the settings stays, as an ordinary one.
+func (s *Store) Seed(ctx context.Context, categories []config.Category, owners, rooms []string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		names, people := []string{}, append([]string{}, owners...) // never nil, which SQL would take as unknown
+		names := []string{} // never nil, which SQL would take as unknown
 		for i, c := range categories {
 			names = append(names, c.Name)
 			if _, err := tx.Exec(ctx, `
@@ -47,21 +56,32 @@ func (s *Store) Seed(ctx context.Context, categories []config.Category, owners [
 				return fmt.Errorf("seed category %q: %w", c.Name, err)
 			}
 		}
-		for _, name := range owners {
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO owner (name, from_environment) VALUES ($1, true)
-				ON CONFLICT (name) DO UPDATE SET from_environment = true`, name); err != nil {
-				return fmt.Errorf("seed owner %q: %w", name, err)
-			}
-		}
 		if _, err := tx.Exec(ctx, "UPDATE category SET from_environment = false WHERE from_environment AND name <> ALL ($1)", names); err != nil {
 			return fmt.Errorf("release the old categories: %w", err)
 		}
-		if _, err := tx.Exec(ctx, "UPDATE owner SET from_environment = false WHERE from_environment AND name <> ALL ($1)", people); err != nil {
-			return fmt.Errorf("release the old owners: %w", err)
+		if err := seedLabels(ctx, tx, Owner, owners); err != nil {
+			return err
 		}
-		return nil
+		return seedLabels(ctx, tx, Room, rooms)
 	})
+}
+
+func seedLabels(ctx context.Context, tx pgx.Tx, kind LabelKind, names []string) error {
+	for _, name := range names {
+		if _, err := tx.Exec(ctx, "INSERT INTO "+kind.table()+` (name, from_environment) VALUES ($1, true)
+			ON CONFLICT (name) DO UPDATE SET from_environment = true`, name); err != nil {
+			return fmt.Errorf("seed %s %q: %w", kind, name, err)
+		}
+	}
+	names = append([]string{}, names...) // never nil, which SQL would take as unknown
+	if _, err := tx.Exec(ctx, "UPDATE "+kind.table()+" SET from_environment = false WHERE from_environment AND name <> ALL ($1)", names); err != nil {
+		return fmt.Errorf("release the old labels of kind %s: %w", kind, err)
+	}
+	return nil
+}
+
+func (k LabelKind) table() string {
+	return pgx.Identifier{string(k)}.Sanitize()
 }
 
 // Categories returns every category, by name.
@@ -73,13 +93,13 @@ func (s *Store) Categories(ctx context.Context) ([]Category, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
 }
 
-// Owners returns every owner, by name.
-func (s *Store) Owners(ctx context.Context) ([]Owner, error) {
-	rows, err := s.pool.Query(ctx, "SELECT id, name, from_environment FROM owner ORDER BY lower(name), id")
+// Labels returns every label of a kind, by name.
+func (s *Store) Labels(ctx context.Context, kind LabelKind) ([]Label, error) {
+	rows, err := s.pool.Query(ctx, "SELECT id, name, from_environment FROM "+kind.table()+" ORDER BY lower(name), id")
 	if err != nil {
-		return nil, fmt.Errorf("read the owners: %w", err)
+		return nil, fmt.Errorf("read the labels of kind %s: %w", kind, err)
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Owner])
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Label])
 }
 
 func labelName(name string) (string, error) {
@@ -124,15 +144,15 @@ func (s *Store) AddCategory(ctx context.Context, name, icon, colour string) (Cat
 	return c, labelError(err, "add a category")
 }
 
-// AddOwner creates an owner.
-func (s *Store) AddOwner(ctx context.Context, name string) (Owner, error) {
+// AddLabel creates a label.
+func (s *Store) AddLabel(ctx context.Context, kind LabelKind, name string) (Label, error) {
 	name, err := labelName(name)
 	if err != nil {
-		return Owner{}, err
+		return Label{}, err
 	}
-	o := Owner{Name: name}
-	err = s.pool.QueryRow(ctx, "INSERT INTO owner (name) VALUES ($1) RETURNING id", name).Scan(&o.ID)
-	return o, labelError(err, "add an owner")
+	l := Label{Name: name}
+	err = s.pool.QueryRow(ctx, "INSERT INTO "+kind.table()+" (name) VALUES ($1) RETURNING id", name).Scan(&l.ID)
+	return l, labelError(err, "add to "+string(kind))
 }
 
 func labelError(err error, what string) error {
@@ -174,53 +194,49 @@ func (s *Store) UpdateCategory(ctx context.Context, id int64, name, icon, colour
 	return c, err
 }
 
-// UpdateOwner renames an owner.
-func (s *Store) UpdateOwner(ctx context.Context, id int64, name string) (Owner, error) {
+// RenameLabel renames a label.
+func (s *Store) RenameLabel(ctx context.Context, kind LabelKind, id int64, name string) (Label, error) {
 	name, err := labelName(name)
 	if err != nil {
-		return Owner{}, err
+		return Label{}, err
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := editable(ctx, tx, "owner", id); err != nil {
+		if err := editable(ctx, tx, kind, id); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, "UPDATE owner SET name = $2 WHERE id = $1", id, name)
-		return labelError(err, "rename an owner")
+		_, err := tx.Exec(ctx, "UPDATE "+kind.table()+" SET name = $2 WHERE id = $1", id, name)
+		return labelError(err, "rename in "+string(kind))
 	})
-	return Owner{ID: id, Name: name}, err
+	return Label{ID: id, Name: name}, err
 }
 
 // DeleteCategory deletes a category. Its devices are left without one.
 func (s *Store) DeleteCategory(ctx context.Context, id int64) error {
-	return s.deleteLabel(ctx, "category", id)
+	return s.DeleteLabel(ctx, "category", id)
 }
 
-// DeleteOwner deletes an owner. Their devices are left without one.
-func (s *Store) DeleteOwner(ctx context.Context, id int64) error {
-	return s.deleteLabel(ctx, "owner", id)
-}
-
-func (s *Store) deleteLabel(ctx context.Context, table string, id int64) error {
+// DeleteLabel deletes a label. Its devices are left without one.
+func (s *Store) DeleteLabel(ctx context.Context, kind LabelKind, id int64) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := editable(ctx, tx, table, id); err != nil {
+		if err := editable(ctx, tx, kind, id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM "+pgx.Identifier{table}.Sanitize()+" WHERE id = $1", id); err != nil {
-			return fmt.Errorf("delete from %s: %w", table, err)
+		if _, err := tx.Exec(ctx, "DELETE FROM "+kind.table()+" WHERE id = $1", id); err != nil {
+			return fmt.Errorf("delete from %s: %w", kind, err)
 		}
 		return nil
 	})
 }
 
-// editable locks a category or owner, and refuses one from the settings.
-func editable(ctx context.Context, tx pgx.Tx, table string, id int64) error {
+// editable locks a category or label, and refuses one from the settings.
+func editable(ctx context.Context, tx pgx.Tx, kind LabelKind, id int64) error {
 	var seeded bool
-	err := tx.QueryRow(ctx, "SELECT from_environment FROM "+pgx.Identifier{table}.Sanitize()+" WHERE id = $1 FOR UPDATE", id).Scan(&seeded)
+	err := tx.QueryRow(ctx, "SELECT from_environment FROM "+kind.table()+" WHERE id = $1 FOR UPDATE", id).Scan(&seeded)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return ErrNotFound
 	case err != nil:
-		return fmt.Errorf("read from %s: %w", table, err)
+		return fmt.Errorf("read from %s: %w", kind, err)
 	case seeded:
 		return fromEnvironment
 	default:

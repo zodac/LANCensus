@@ -1,4 +1,4 @@
-// Package store reads and writes devices, categories, owners and what the scans find.
+// Package store reads and writes devices, categories, owners, rooms and what the scans find.
 package store
 
 import (

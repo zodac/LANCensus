@@ -38,6 +38,7 @@ type Config struct {
 
 	Categories []Category
 	Owners     []string
+	Rooms      []string
 
 	AppriseURL string // empty: no notifications
 	AppriseTag string
@@ -134,6 +135,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		PresenceRetentionDays:   r.number("PRESENCE_RETENTION_DAYS", 365, 36_500),
 		Categories:              r.categories(),
 		Owners:                  r.unique("OWNERS", r.list("OWNERS", "")),
+		Rooms:                   r.unique("ROOMS", r.list("ROOMS", "")),
 		AppriseURL:              r.address("APPRISE_URL", r.secret("APPRISE_URL")),
 		AppriseTag:              r.text("APPRISE_TAG", ""),
 		OIDC:                    r.oidc(),

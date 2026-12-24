@@ -1,5 +1,5 @@
 import { createResource, createSignal, For, Show, type JSX } from "solid-js"
-import { change, type Category, type Owner } from "../api"
+import { change, type Category, type Device, type Label } from "../api"
 import { count } from "../format"
 import { findIcons, Icon, type IconTags } from "../icons"
 import { CategoryIcon, CategoryPill, Field, FormDialog } from "../parts"
@@ -8,11 +8,22 @@ import { mayEdit, refresh, state } from "../state"
 // The names the server accepts, in its order (backend/internal/store/store.go)
 const colours = ["sky", "violet", "amber", "green", "pink", "teal", "orange", "indigo", "lime", "red"]
 
-type Kind = "categories" | "owners"
+type Plain = "owners" | "rooms" // only a name
+type Kind = "categories" | Plain
+
+const titles: Record<Plain, { add: string, rename: string }> = {
+    owners: { add: "Add an owner", rename: "Rename owner" },
+    rooms: { add: "Add a room", rename: "Rename room" },
+}
+const idOf: Record<Kind, (device: Device) => number | null> = {
+    categories: device => device.categoryId,
+    owners: device => device.ownerId,
+    rooms: device => device.roomId,
+}
 
 interface Editing {
     kind: Kind
-    label?: Category | Owner // none: a new one
+    label?: Category | Label // none: a new one
 }
 
 async function save(kind: Kind, id: number | undefined, body: object): Promise<void> {
@@ -84,20 +95,20 @@ function CategoryDialog(props: { initial?: Category, onClose(): void }): JSX.Ele
     )
 }
 
-function OwnerDialog(props: { initial?: Owner, onClose(): void }): JSX.Element {
+function NameDialog(props: { kind: Plain, initial?: Label, onClose(): void }): JSX.Element {
     const [name, setName] = createSignal(props.initial?.name ?? "")
     return (
         <FormDialog
-            title={props.initial ? "Rename owner" : "Add an owner"} submit="Save" onClose={props.onClose}
-            onSubmit={() => save("owners", props.initial?.id, { name: name() })}
+            title={props.initial ? titles[props.kind].rename : titles[props.kind].add} submit="Save" onClose={props.onClose}
+            onSubmit={() => save(props.kind, props.initial?.id, { name: name() })}
         >
             <NameField value={name()} onInput={setName} />
         </FormDialog>
     )
 }
 
-function DeleteDialog(props: { kind: Kind, label: Category | Owner, onClose(): void }): JSX.Element {
-    const used = (): number => state.devices.filter(device => (props.kind === "categories" ? device.categoryId : device.ownerId) === props.label.id).length
+function DeleteDialog(props: { kind: Kind, label: Category | Label, onClose(): void }): JSX.Element {
+    const used = (): number => state.devices.filter(device => idOf[props.kind](device) === props.label.id).length
     const remove = async (): Promise<void> => {
         await change("DELETE", `/api/${props.kind}/${String(props.label.id)}`)
         await refresh()
@@ -111,11 +122,12 @@ function DeleteDialog(props: { kind: Kind, label: Category | Owner, onClose(): v
 
 interface LabelPanelProps {
     title: string
+    variable: string // the environment variable that some come from
     empty: string
-    labels: Array<Category | Owner>
+    labels: Array<Category | Label>
     onAdd(): void
-    onEdit(label: Category | Owner): void
-    onDelete(label: Category | Owner): void
+    onEdit(label: Category | Label): void
+    onDelete(label: Category | Label): void
 }
 
 function LabelPanel(props: LabelPanelProps): JSX.Element {
@@ -129,7 +141,7 @@ function LabelPanel(props: LabelPanelProps): JSX.Element {
                             <Show when={"icon" in label ? label : undefined} fallback={<span class="grow">{label.name}</span>}>
                                 {category => <><CategoryIcon category={category()} /><span class="grow"><CategoryPill category={category()} /></span></>}
                             </Show>
-                            <Show when={!label.fromEnvironment} fallback={<span class="quiet small">From the app's settings</span>}>
+                            <Show when={!label.fromEnvironment} fallback={<span class="quiet small">From the {props.variable} environment variable</span>}>
                                 <Show when={mayEdit()}>
                                     <button type="button" aria-label={`Edit ${label.name}`} onClick={() => { props.onEdit(label) }}>Edit</button>
                                     <button type="button" class="danger" aria-label={`Delete ${label.name}`} onClick={() => { props.onDelete(label) }}>Delete</button>
@@ -148,7 +160,7 @@ export function Labels(): JSX.Element {
     const [deleting, setDeleting] = createSignal<Required<Editing>>()
     const panel = (kind: Kind, title: string, empty: string): JSX.Element => (
         <LabelPanel
-            title={title} empty={empty} labels={state[kind]} onAdd={() => setEditing({ kind })}
+            title={title} variable={kind.toUpperCase()} empty={empty} labels={state[kind]} onAdd={() => setEditing({ kind })}
             onEdit={label => setEditing({ kind, label })} onDelete={label => setDeleting({ kind, label })}
         />
     )
@@ -158,15 +170,16 @@ export function Labels(): JSX.Element {
     }
     return (
         <>
-            <h1>Categories and owners</h1>
+            <h1>Labels</h1>
             <div class="columns">
                 {panel("categories", "Categories", "None yet.")}
                 {panel("owners", "Owners", "None yet. An owner is a name for whoever a device belongs to.")}
+                {panel("rooms", "Rooms", "None yet. A room is where a device is.")}
             </div>
             <Show when={editing()} keyed>
                 {({ kind, label }) => kind === "categories"
                     ? <CategoryDialog initial={label as Category | undefined} onClose={close} />
-                    : <OwnerDialog initial={label} onClose={close} />}
+                    : <NameDialog kind={kind} initial={label} onClose={close} />}
             </Show>
             <Show when={deleting()}>{one => <DeleteDialog kind={one().kind} label={one().label} onClose={close} />}</Show>
         </>

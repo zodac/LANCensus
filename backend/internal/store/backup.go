@@ -13,12 +13,12 @@ import (
 
 const (
 	backupFormat  = "lancensus-backup"
-	backupVersion = 2 // 2 added the alerts
+	backupVersion = 3 // 2 added the alerts, and 3 the rooms
 )
 
 // Backup is everything about the devices except when each was online. It has their last addresses too, as after a loss not every
-// device may be back on the network. Categories and
-// owners are named, not numbered, as another database numbers them differently.
+// device may be back on the network. Categories,
+// owners and rooms are named, not numbered, as another database numbers them differently.
 //
 // Change backupVersion when an older program would misread the file, and keep reading the older versions.
 type Backup struct {
@@ -26,7 +26,8 @@ type Backup struct {
 	Version    int              `json:"version"`
 	CreatedAt  time.Time        `json:"createdAt"`
 	Categories []BackupCategory `json:"categories"`
-	Owners     []BackupOwner    `json:"owners"`
+	Owners     []BackupLabel    `json:"owners"`
+	Rooms      []BackupLabel    `json:"rooms"`
 	Devices    []BackupDevice   `json:"devices"`
 }
 
@@ -37,8 +38,8 @@ type BackupCategory struct {
 	Colour string `json:"colour"`
 }
 
-// BackupOwner is an owner in a backup.
-type BackupOwner struct {
+// BackupLabel is an owner or a room in a backup.
+type BackupLabel struct {
 	Name string `json:"name"`
 }
 
@@ -47,6 +48,7 @@ type BackupDevice struct {
 	Name     string      `json:"name"`
 	Category string      `json:"category"` // empty: none
 	Owner    string      `json:"owner"`    // empty: none
+	Room     *string     `json:"room"`     // empty: none. Null before version 3, which had none
 	Notes    string      `json:"notes"`
 	Known    bool        `json:"known"`
 	Alerts   *bool       `json:"alerts"` // null in version 1, which had none
@@ -87,7 +89,7 @@ func CheckBackup(format string, version int) error {
 	return nil
 }
 
-// Backup returns the categories, owners and devices.
+// Backup returns the categories, owners, rooms and devices.
 func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 	b := Backup{Format: backupFormat, Version: backupVersion, CreatedAt: now.UTC().Truncate(time.Second), Devices: []BackupDevice{}}
 	options := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
@@ -99,10 +101,10 @@ func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 		if b.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[BackupCategory]); err != nil {
 			return err
 		}
-		if rows, err = tx.Query(ctx, "SELECT name FROM owner ORDER BY lower(name), id"); err != nil {
+		if b.Owners, err = backupLabels(ctx, tx, Owner); err != nil {
 			return err
 		}
-		if b.Owners, err = pgx.CollectRows(rows, pgx.RowToStructByPos[BackupOwner]); err != nil {
+		if b.Rooms, err = backupLabels(ctx, tx, Room); err != nil {
 			return err
 		}
 
@@ -122,9 +124,10 @@ func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 		}
 
 		if rows, err = tx.Query(ctx, `
-			SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), d.notes, d.known, d.alerts, m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
+			SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), coalesce(r.name, ''), d.notes, d.known, d.alerts, m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
 			FROM device d JOIN device_mac m ON m.device_id = d.id
 			LEFT JOIN category c ON c.id = d.category_id LEFT JOIN owner o ON o.id = d.owner_id
+			LEFT JOIN room r ON r.id = d.room_id
 			ORDER BY d.id, m.mac`); err != nil {
 			return err
 		}
@@ -133,7 +136,7 @@ func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 			d          BackupDevice
 			m          BackupMAC
 		)
-		into := []any{&id, &d.Name, &d.Category, &d.Owner, &d.Notes, &d.Known, &d.Alerts, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen}
+		into := []any{&id, &d.Name, &d.Category, &d.Owner, &d.Room, &d.Notes, &d.Known, &d.Alerts, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen}
 		_, err = pgx.ForEachRow(rows, into, func() error {
 			if id != before {
 				before = id
@@ -153,12 +156,20 @@ func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 	return b, nil
 }
 
+func backupLabels(ctx context.Context, tx pgx.Tx, kind LabelKind) ([]BackupLabel, error) {
+	rows, err := tx.Query(ctx, "SELECT name FROM "+kind.table()+" ORDER BY lower(name), id")
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[BackupLabel])
+}
+
 // check refuses a backup that was damaged or edited wrongly, before anything is stored. It also puts the MACs in their usual form.
 func (b *Backup) check() error {
 	if err := CheckBackup(b.Format, b.Version); err != nil {
 		return err
 	}
-	categories, owners, macs := map[string]bool{"": true}, map[string]bool{"": true}, map[string]bool{}
+	categories, macs := map[string]bool{"": true}, map[string]bool{}
 	for i := range b.Categories {
 		c := &b.Categories[i]
 		if err := errors.Join(plainLabel(c.Name), validLook(c.Icon, c.Colour)); err != nil {
@@ -166,19 +177,33 @@ func (b *Backup) check() error {
 		}
 		categories[c.Name] = true
 	}
-	for _, o := range b.Owners {
-		if err := plainLabel(o.Name); err != nil {
-			return InvalidError(fmt.Sprintf("owner %q: %s", o.Name, firstLine(err)))
-		}
-		owners[o.Name] = true
+	owners, err := checkLabels(Owner, b.Owners)
+	if err != nil {
+		return err
+	}
+	rooms, err := checkLabels(Room, b.Rooms)
+	if err != nil {
+		return err
 	}
 	for i := range b.Devices {
 		d := &b.Devices[i]
-		if err := d.check(categories, owners, macs); err != nil {
+		if err := d.check(categories, owners, rooms, macs); err != nil {
 			return InvalidError(fmt.Sprintf("device %d, %q: %s", i+1, d.Name, firstLine(err)))
 		}
 	}
 	return nil
+}
+
+// checkLabels returns the names that a device may have, which include none.
+func checkLabels(kind LabelKind, labels []BackupLabel) (map[string]bool, error) {
+	names := map[string]bool{"": true}
+	for _, l := range labels {
+		if err := plainLabel(l.Name); err != nil {
+			return nil, InvalidError(fmt.Sprintf("%s %q: %s", kind, l.Name, firstLine(err)))
+		}
+		names[l.Name] = true
+	}
+	return names, nil
 }
 
 func firstLine(err error) string {
@@ -195,7 +220,7 @@ func plainLabel(name string) error {
 	return err
 }
 
-func (d *BackupDevice) check(categories, owners, macs map[string]bool) error {
+func (d *BackupDevice) check(categories, owners, rooms, macs map[string]bool) error {
 	if err := errors.Join(validText("name", d.Name, longestName), validText("notes", d.Notes, longestNotes)); err != nil {
 		return err
 	}
@@ -204,6 +229,9 @@ func (d *BackupDevice) check(categories, owners, macs map[string]bool) error {
 	}
 	if !owners[d.Owner] {
 		return InvalidError(fmt.Sprintf("its owner %q isn't in the backup", d.Owner))
+	}
+	if d.Room != nil && !rooms[*d.Room] {
+		return InvalidError(fmt.Sprintf("its room %q isn't in the backup", *d.Room))
 	}
 	if len(d.MACs) == 0 {
 		return InvalidError("it has no MAC address")
@@ -244,13 +272,13 @@ func (s *Store) Restore(ctx context.Context, b Backup, now time.Time) (Restored,
 		return done, err
 	}
 	err := s.membership(ctx, func(tx pgx.Tx) error {
-		categories, owners, err := restoreLabels(ctx, tx, b)
+		labels, err := restoreLabels(ctx, tx, b)
 		if err != nil {
 			return err
 		}
 		used := []int64{} // devices that already stand for one in the backup
 		for _, d := range b.Devices {
-			id, found, err := restoreDevice(ctx, tx, d, categories[d.Category], owners[d.Owner], used, now)
+			id, found, err := restoreDevice(ctx, tx, d, labels, used, now)
 			if err != nil {
 				return fmt.Errorf("restore device %q: %w", d.Name, err)
 			}
@@ -273,34 +301,48 @@ func (s *Store) Restore(ctx context.Context, b Backup, now time.Time) (Restored,
 	return done, nil
 }
 
-// restoreLabels returns the ID of each name. An absent one is nil, which stands for none.
-func restoreLabels(ctx context.Context, tx pgx.Tx, b Backup) (categories, owners map[string]*int64, err error) {
-	categories, owners = map[string]*int64{}, map[string]*int64{}
+// labelIDs holds the ID of each name. An absent one is nil, which stands for none.
+type labelIDs struct {
+	categories, owners, rooms map[string]*int64
+}
+
+func restoreLabels(ctx context.Context, tx pgx.Tx, b Backup) (labelIDs, error) {
+	ids := labelIDs{categories: map[string]*int64{}}
 	for _, c := range b.Categories {
 		var id int64
-		if err = tx.QueryRow(ctx, `
+		if err := tx.QueryRow(ctx, `
 			INSERT INTO category (name, icon, colour) VALUES ($1, $2, $3)
 			ON CONFLICT (name) DO UPDATE SET
 				icon = CASE WHEN category.from_environment THEN category.icon ELSE excluded.icon END,
 				colour = CASE WHEN category.from_environment THEN category.colour ELSE excluded.colour END
 			RETURNING id`, c.Name, c.Icon, c.Colour).Scan(&id); err != nil {
-			return nil, nil, fmt.Errorf("restore category %q: %w", c.Name, err)
+			return labelIDs{}, fmt.Errorf("restore category %q: %w", c.Name, err)
 		}
-		categories[c.Name] = &id
+		ids.categories[c.Name] = &id
 	}
-	for _, o := range b.Owners {
+	var err error
+	if ids.owners, err = restoreNames(ctx, tx, Owner, b.Owners); err != nil {
+		return labelIDs{}, err
+	}
+	ids.rooms, err = restoreNames(ctx, tx, Room, b.Rooms)
+	return ids, err
+}
+
+func restoreNames(ctx context.Context, tx pgx.Tx, kind LabelKind, labels []BackupLabel) (map[string]*int64, error) {
+	ids := map[string]*int64{}
+	for _, l := range labels {
 		var id int64
-		if err = tx.QueryRow(ctx, `
-			INSERT INTO owner (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = excluded.name RETURNING id`, o.Name).Scan(&id); err != nil {
-			return nil, nil, fmt.Errorf("restore owner %q: %w", o.Name, err)
+		if err := tx.QueryRow(ctx, "INSERT INTO "+kind.table()+` (name) VALUES ($1)
+			ON CONFLICT (name) DO UPDATE SET name = excluded.name RETURNING id`, l.Name).Scan(&id); err != nil {
+			return nil, fmt.Errorf("restore %s %q: %w", kind, l.Name, err)
 		}
-		owners[o.Name] = &id
+		ids[l.Name] = &id
 	}
-	return categories, owners, nil
+	return ids, nil
 }
 
 func restoreDevice(
-	ctx context.Context, tx pgx.Tx, d BackupDevice, category, owner *int64, used []int64, now time.Time,
+	ctx context.Context, tx pgx.Tx, d BackupDevice, labels labelIDs, used []int64, now time.Time,
 ) (id int64, found bool, err error) {
 	macs := make([]string, len(d.MACs))
 	for i, m := range d.MACs {
@@ -316,8 +358,15 @@ func restoreDevice(
 	if err != nil {
 		return 0, false, err
 	}
-	if _, err = tx.Exec(ctx, "UPDATE device SET name = $2, category_id = $3, owner_id = $4, notes = $5, known = $6, alerts = coalesce($7, alerts) WHERE id = $1",
-		id, d.Name, category, owner, d.Notes, d.Known, d.Alerts); err != nil {
+	var room *int64
+	if d.Room != nil {
+		room = labels.rooms[*d.Room]
+	}
+	if _, err = tx.Exec(ctx, `
+		UPDATE device SET name = $2, category_id = $3, owner_id = $4, notes = $5, known = $6, alerts = coalesce($7, alerts),
+			room_id = CASE WHEN $8 THEN $9 ELSE room_id END
+		WHERE id = $1`,
+		id, d.Name, labels.categories[d.Category], labels.owners[d.Owner], d.Notes, d.Known, d.Alerts, d.Room != nil, room); err != nil {
 		return 0, false, err
 	}
 	for _, m := range d.MACs {

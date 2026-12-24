@@ -126,6 +126,17 @@ func TestDevicesAPI(t *testing.T) {
 	if edited.CategoryID == nil || edited.Notes != "<b>" || edited.Known || edited.Name != "TV / lounge" {
 		t.Errorf("got %+v", edited)
 	}
+	room := decode[store.Label](t, s.ask("POST", "/api/rooms", `{"name":"Lounge"}`, 201))
+	s.ask("PATCH", fmt.Sprintf("/api/rooms/%d", room.ID), `{"name":"Kitchen"}`, 200)
+	if rooms := decode[[]store.Label](t, s.ask("GET", "/api/rooms", "", 200)); len(rooms) != 1 || rooms[0].Name != "Kitchen" {
+		t.Errorf("got %+v", rooms)
+	}
+	if edited = decode[store.Device](t, s.ask("PATCH", path, fmt.Sprintf(`{"roomId":%d}`, room.ID), 200)); edited.RoomID == nil || *edited.RoomID != room.ID {
+		t.Errorf("got %+v", edited)
+	}
+	if edited = decode[store.Device](t, s.ask("PATCH", path, `{"roomId":null}`, 200)); edited.RoomID != nil {
+		t.Errorf("got %+v", edited)
+	}
 	if edited = decode[store.Device](t, s.ask("PATCH", path, `{"categoryId":null}`, 200)); edited.CategoryID != nil {
 		t.Errorf("got %+v", edited)
 	}
@@ -199,6 +210,8 @@ func TestBadRequests(t *testing.T) {
 		{"POST", "/api/categories", `{"name":""}`, 400},
 		{"POST", "/api/categories", `{"name":"x","colour":"url(x)"}`, 400},
 		{"DELETE", "/api/owners/1", ``, 404},
+		{"POST", "/api/rooms", `{"name":"x","colour":"sky"}`, 400},
+		{"PATCH", "/api/rooms/1", `{"name":"x"}`, 404},
 		{"POST", "/api/notifications/test", ``, 409},
 		{"GET", "/api/scan", ``, 405}, // nothing that changes state is a GET
 	} {

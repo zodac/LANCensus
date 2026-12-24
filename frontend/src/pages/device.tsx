@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js"
 import { change, get, post, scanPorts, type Device, type Mac, type Uptime } from "../api"
-import { categoryOf, displayName, mainMac, ownerOf } from "../devices"
+import { categoryOf, displayName, mainMac, ownerOf, roomOf } from "../devices"
 import { count, exact, messageOf } from "../format"
 import { Icon } from "../icons"
 import { AddressLink, Ago, CategoryIcon, CategoryPill, Choice, Field, FormDialog, labelOptions, NewBadge, Problem, StatusPill } from "../parts"
@@ -12,7 +12,7 @@ import { UptimePanel } from "./uptime"
 
 function Header(props: { device: Device, uptime: Uptime | undefined, onEdit(): void, onDelete(): void }): JSX.Element {
     const category = createMemo(() => categoryOf(props.device, state.categories))
-    const details = (): string => [ownerOf(props.device, state.owners)?.name, mainMac(props.device)?.vendor]
+    const details = (): string => [ownerOf(props.device, state.owners)?.name, roomOf(props.device, state.rooms)?.name, mainMac(props.device)?.vendor]
         .filter(text => text !== undefined && text !== "").join(" · ")
     const markKnown = (): void => {
         const path = `/api/devices/${String(props.device.id)}`
@@ -164,6 +164,7 @@ function EditDialog(props: { initial: Device, onClose(): void }): JSX.Element {
     const [name, setName] = createSignal(props.initial.name)
     const [category, setCategory] = createSignal(String(props.initial.categoryId ?? ""))
     const [owner, setOwner] = createSignal(String(props.initial.ownerId ?? ""))
+    const [room, setRoom] = createSignal(String(props.initial.roomId ?? ""))
     const [notes, setNotes] = createSignal(props.initial.notes)
     const [known, setKnown] = createSignal(props.initial.known)
     const [alerts, setAlerts] = createSignal(props.initial.alerts)
@@ -172,6 +173,7 @@ function EditDialog(props: { initial: Device, onClose(): void }): JSX.Element {
             name: name(),
             categoryId: category() === "" ? null : Number(category()),
             ownerId: owner() === "" ? null : Number(owner()),
+            roomId: room() === "" ? null : Number(room()),
             notes: notes(),
             known: known(),
             alerts: alerts(),
@@ -188,6 +190,9 @@ function EditDialog(props: { initial: Device, onClose(): void }): JSX.Element {
             </Field>
             <Field label="Owner">
                 {id => <Choice id={id} label="Owner" value={owner()} options={[{ value: "", label: "None" }, ...labelOptions(state.owners)]} onChange={setOwner} />}
+            </Field>
+            <Field label="Room">
+                {id => <Choice id={id} label="Room" value={room()} options={[{ value: "", label: "None" }, ...labelOptions(state.rooms)]} onChange={setRoom} />}
             </Field>
             <Field label="Notes">
                 {id => <textarea id={id} rows="6" maxlength="10000" value={notes()} onInput={event => setNotes(event.currentTarget.value)} />}

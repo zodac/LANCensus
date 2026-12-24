@@ -49,7 +49,7 @@ export interface Option {
     label: string
 }
 
-// Options for categories or owners, whose IDs are numbers.
+// Options for categories, owners or rooms, whose IDs are numbers.
 export function labelOptions(labels: Array<{ id: number, name: string }>): Option[] {
     return labels.map(({ id, name }) => ({ value: String(id), label: name }))
 }

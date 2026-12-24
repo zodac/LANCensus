@@ -27,7 +27,8 @@ services:
       PRESENCE_RETENTION_DAYS: 365 # how long to keep uptime data
 
       CATEGORIES: Phone:smartphone,Laptop:laptop,Desktop:monitor,Server:server,Network:network,TV:tv,Printer:printer,Smart home:house # name:icon. Every icon: https://lucide.dev/icons
-      OWNERS: "" # people to choose from, separated by commas, such as Alice,Ben
+      OWNERS: ${OWNERS:-} # people to choose from, separated by commas, such as Alice,Ben
+      ROOMS: "Kitchen,Living Room,Office,Master Bedroom" # rooms to choose from, separated by commas, such as Kitchen,Living room
 
       # Notifications, through your own Apprise API server. Empty turns them off
       APPRISE_URL: "" # such as http://127.0.0.1:8000/notify/lancensus

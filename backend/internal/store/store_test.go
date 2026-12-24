@@ -351,22 +351,26 @@ func TestDeletedDeviceReturnsAsNew(t *testing.T) {
 
 func TestLabels(t *testing.T) {
 	f := newFixture(t)
-	seed := func(categories []config.Category, owners []string) {
+	seed := func(categories []config.Category, owners, rooms []string) {
 		t.Helper()
-		if err := f.Seed(t.Context(), categories, owners); err != nil {
+		if err := f.Seed(t.Context(), categories, owners, rooms); err != nil {
 			t.Fatal(err)
 		}
 	}
-	seed([]config.Category{{Name: "Phone", Icon: "phone"}, {Name: "TV", Icon: "tv"}}, []string{"Ann"})
-	seed([]config.Category{{Name: "Phone", Icon: "phone"}}, nil) // TV and Ann were removed from the settings
+	seed([]config.Category{{Name: "Phone", Icon: "phone"}, {Name: "TV", Icon: "tv"}}, []string{"Ann"}, []string{"Attic", "Kitchen"})
+	seed([]config.Category{{Name: "Phone", Icon: "phone"}}, nil, []string{"Kitchen"}) // TV, Ann and Attic were removed from the settings
 
 	categories, err := f.Categories(t.Context())
 	if err != nil || len(categories) != 2 || !categories[0].FromEnvironment || categories[1].FromEnvironment {
 		t.Fatalf("got %+v, error %v", categories, err)
 	}
-	owners, err := f.Owners(t.Context())
+	owners, err := f.Labels(t.Context(), Owner)
 	if err != nil || len(owners) != 1 || owners[0].FromEnvironment {
 		t.Fatalf("got %+v, error %v", owners, err)
+	}
+	rooms, err := f.Labels(t.Context(), Room)
+	if err != nil || len(rooms) != 2 || rooms[0].FromEnvironment || !rooms[1].FromEnvironment {
+		t.Fatalf("got %+v, error %v", rooms, err)
 	}
 	phone, tv := categories[0], categories[1]
 	name := "Phones"
@@ -383,19 +387,28 @@ func TestLabels(t *testing.T) {
 	if got, err := f.UpdateCategory(t.Context(), tv.ID, &name, nil, nil); err != nil || got.Name != "Phones" || got.Icon != "tv" {
 		t.Errorf("got %+v, error %v", got, err)
 	}
-	if _, err = f.AddOwner(t.Context(), " "); err == nil {
+	if _, err = f.RenameLabel(t.Context(), Room, rooms[1].ID, "Hall"); !errors.As(err, &conflict) {
+		t.Errorf("renaming a room from the settings gave %v", err)
+	}
+	if _, err = f.AddLabel(t.Context(), Owner, " "); err == nil {
 		t.Error("an owner without a name was accepted")
 	}
 
 	f.scan(0, lan, see(macA, "192.168.1.10"))
-	id, category, owner := f.deviceOf(0, macA).ID, &tv.ID, &owners[0].ID
-	if err = f.UpdateDevice(t.Context(), id, Changes{CategoryID: &category, OwnerID: &owner}); err != nil {
+	id, category, owner, room := f.deviceOf(0, macA).ID, &tv.ID, &owners[0].ID, &rooms[0].ID
+	if err = f.UpdateDevice(t.Context(), id, Changes{CategoryID: &category, OwnerID: &owner, RoomID: &room}); err != nil {
 		t.Fatal(err)
 	}
 	if err = f.DeleteCategory(t.Context(), tv.ID); err != nil {
 		t.Fatal(err)
 	}
-	if d := f.deviceOf(0, macA); d.CategoryID != nil || d.OwnerID == nil {
+	if d := f.deviceOf(0, macA); d.CategoryID != nil || d.OwnerID == nil || d.RoomID == nil {
+		t.Errorf("got %+v", d)
+	}
+	if err = f.DeleteLabel(t.Context(), Room, rooms[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if d := f.deviceOf(0, macA); d.OwnerID == nil || d.RoomID != nil {
 		t.Errorf("got %+v", d)
 	}
 	missing := new(int64(999))

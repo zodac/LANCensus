@@ -28,6 +28,7 @@ type Device struct {
 	Name        string     `json:"name"`
 	CategoryID  *int64     `json:"categoryId"`
 	OwnerID     *int64     `json:"ownerId"`
+	RoomID      *int64     `json:"roomId"`
 	Notes       string     `json:"notes"`
 	Known       bool       `json:"known"`
 	Alerts      bool       `json:"alerts"` // send a notification when it goes offline or returns
@@ -87,13 +88,13 @@ func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int
 	err := pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
 		index := map[int64]int{}
 		rows, err := tx.Query(ctx, `
-			SELECT id, name, category_id, owner_id, notes, known, alerts, created_at FROM device
+			SELECT id, name, category_id, owner_id, room_id, notes, known, alerts, created_at FROM device
 			WHERE $1::bigint IS NULL OR id = $1 ORDER BY id`, id)
 		if err != nil {
 			return err
 		}
 		var d Device
-		if _, err = pgx.ForEachRow(rows, []any{&d.ID, &d.Name, &d.CategoryID, &d.OwnerID, &d.Notes, &d.Known, &d.Alerts, &d.CreatedAt}, func() error {
+		if _, err = pgx.ForEachRow(rows, []any{&d.ID, &d.Name, &d.CategoryID, &d.OwnerID, &d.RoomID, &d.Notes, &d.Known, &d.Alerts, &d.CreatedAt}, func() error {
 			index[d.ID] = len(devices)
 			devices = append(devices, d)
 			return nil
@@ -255,6 +256,7 @@ type Changes struct {
 	Alerts     *bool
 	CategoryID **int64 // to nil: no category
 	OwnerID    **int64
+	RoomID     **int64
 }
 
 // UpdateDevice edits a device.
@@ -269,25 +271,30 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, c Changes) error {
 			return err
 		}
 	}
-	var category, owner *int64
+	var category, owner, room *int64
 	if c.CategoryID != nil {
 		category = *c.CategoryID
 	}
 	if c.OwnerID != nil {
 		owner = *c.OwnerID
 	}
+	if c.RoomID != nil {
+		room = *c.RoomID
+	}
 	result, err := s.pool.Exec(ctx, `
 		UPDATE device SET name = coalesce($2, name), notes = coalesce($3, notes), known = coalesce($4, known),
 			category_id = CASE WHEN $5 THEN $6 ELSE category_id END,
 			owner_id = CASE WHEN $7 THEN $8 ELSE owner_id END,
+			room_id = CASE WHEN $10 THEN $11 ELSE room_id END,
 			alerts = coalesce($9, alerts),
 			-- Switched on while it is offline: the first alert is that it returns
 			alerted_offline = CASE WHEN $9 AND NOT alerts THEN NOT EXISTS (
 				SELECT FROM device_mac m JOIN presence p ON p.mac = m.mac WHERE m.device_id = device.id AND p.online_until IS NULL)
 				ELSE alerted_offline END
-		WHERE id = $1`, id, c.Name, c.Notes, c.Known, c.CategoryID != nil, category, c.OwnerID != nil, owner, c.Alerts)
+		WHERE id = $1`, id, c.Name, c.Notes, c.Known, c.CategoryID != nil, category, c.OwnerID != nil, owner, c.Alerts,
+		c.RoomID != nil, room)
 	if isCode(err, foreignKeyViolation) {
-		return InvalidError("that category or owner doesn't exist")
+		return InvalidError("that category, owner or room doesn't exist")
 	}
 	return changed(result.RowsAffected(), err, "edit a device")
 }

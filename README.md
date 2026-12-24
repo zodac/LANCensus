@@ -7,14 +7,14 @@ A small self-hosted device inventory for a home network. It scans your network, 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="https://github.com/zodac/LANCensus/releases/download/readme-assets/devices-light.png">
-    <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/devices-dark.png" alt="The list of devices, with their owner, IP address, vendor and status" width="800">
+    <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/devices-dark.png" alt="The list of devices, with their owner, room, IP address, vendor and status" width="800">
   </picture>
 </p>
 <!-- markdownlint-enable MD013 MD033 -->
 
 - **Finds everything** on your subnets by ARP, also devices that ignore a ping, and tells you about new ones through
   [Apprise](https://github.com/caronc/apprise-api)
-- **Names, categories, owners and notes** for each device, with search and filters
+- **Names, categories, owners, rooms and notes** for each device, with search and filters
 - **One laptop is one device:** merge its Wi-Fi and Ethernet, and split them again
 - **Uptime** over 24 hours and 7, 30 and 90 days, that doesn't count a stopped scanner against a device
 - **Alerts** when a device that you choose goes offline or returns
@@ -79,6 +79,7 @@ one marked † can come from a file instead, such as a Docker secret: add `_FILE
 | `PRESENCE_RETENTION_DAYS`                                     | How long to keep uptime data                                                                     | `365`                       |
 | `CATEGORIES`                                                  | See [Categories](#categories)                                                                    | A short list                |
 | `OWNERS`                                                      | People to choose from as owners, separated by commas. More can be added in the app               | None                        |
+| `ROOMS`                                                       | Rooms to choose from, separated by commas. More can be added in the app                          | None                        |
 | `APPRISE_URL` †                                               | Where to send notifications, such as `http://127.0.0.1:8000/notify/lancensus`                    | None: off                   |
 | `APPRISE_TAG`                                                 | Which of Apprise's services to use                                                               | Those without a tag         |
 | `APP_URL`                                                     | How your browser reaches LANCensus, such as `https://lancensus.example.com`                      | Required for OpenID Connect |
@@ -176,9 +177,9 @@ device. To hear when a device goes offline or returns as well, open it, choose *
 
 ## Backups
 
-**About > Backup** downloads a file with your devices, their names, notes, last IP addresses and other details, and the categories and owners.
-Restore it on the same page, also on a new system that has scanned already. It doesn't hold when each device was online. To keep that too, back up
-the database:
+**About > Backup** downloads a file with your devices, their names, notes, last IP addresses and other details, and the categories, owners and
+rooms. Restore it on the same page, also on a new system that has scanned already. It doesn't hold when each device was online. To keep that too,
+back up the database:
 
 ```sh
 docker compose exec -T postgres pg_dump -U lancensus -Fc lancensus > lancensus.dump

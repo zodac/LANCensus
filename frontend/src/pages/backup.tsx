@@ -9,6 +9,7 @@ interface BackupFile {
     createdAt: string
     categories: object[]
     owners: object[]
+    rooms?: object[] // none in an older backup
     devices: object[]
 }
 
@@ -35,6 +36,7 @@ function RestoreDialog(props: { file: BackupFile, onDone(done: Restored): void, 
         count(props.file.devices.length, "device"),
         count(props.file.categories.length, "category", "categories"),
         count(props.file.owners.length, "owner"),
+        count(props.file.rooms?.length ?? 0, "room"),
     ].join(", ")
     const restore = async (): Promise<void> => {
         props.onDone(await post<Restored>("/api/restore", props.file))
@@ -70,7 +72,7 @@ export function Backup(): JSX.Element {
     return (
         <section class="panel">
             <h2>Backup</h2>
-            <p>Your devices with their names, notes, last IP addresses and other details, and the categories and owners. Not when each device was online.</p>
+            <p>Your devices with their names, notes, last IP addresses and other details, and the categories, owners and rooms. Not when each device was online.</p>
             <div class="tool">
                 <a class="button" href="/api/backup" download="">Download a backup</a>
                 <Show when={mayEdit()}><button type="button" onClick={() => picker?.click()}>Restore a backup…</button></Show>

@@ -77,13 +77,15 @@ func (a *API) register(mux *routes) {
 		"PATCH /api/categories/{id}":  withID(a.editCategory),
 		"DELETE /api/categories/{id}": withID(a.deleted(a.Store.DeleteCategory)),
 
-		"GET /api/owners": func(r *http.Request) (int, any, error) {
-			owners, err := a.Store.Owners(r.Context())
-			return http.StatusOK, owners, err
-		},
-		"POST /api/owners":        a.addOwner,
-		"PATCH /api/owners/{id}":  withID(a.editOwner),
-		"DELETE /api/owners/{id}": withID(a.deleted(a.Store.DeleteOwner)),
+		"GET /api/owners":         a.listLabels(store.Owner),
+		"POST /api/owners":        a.addLabel(store.Owner),
+		"PATCH /api/owners/{id}":  withID(a.renameLabel(store.Owner)),
+		"DELETE /api/owners/{id}": withID(a.deleteLabel(store.Owner)),
+
+		"GET /api/rooms":         a.listLabels(store.Room),
+		"POST /api/rooms":        a.addLabel(store.Room),
+		"PATCH /api/rooms/{id}":  withID(a.renameLabel(store.Room)),
+		"DELETE /api/rooms/{id}": withID(a.deleteLabel(store.Room)),
 
 		"POST /api/restore": a.restore,
 
@@ -252,12 +254,14 @@ func (a *API) editDevice(r *http.Request, id int64) (int, any, error) {
 		Alerts     *bool            `json:"alerts"`
 		CategoryID optional[*int64] `json:"categoryId"`
 		OwnerID    optional[*int64] `json:"ownerId"`
+		RoomID     optional[*int64] `json:"roomId"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		return 0, nil, err
 	}
 	if err := a.Store.UpdateDevice(r.Context(), id, store.Changes{
-		Name: body.Name, Notes: body.Notes, Known: body.Known, Alerts: body.Alerts, CategoryID: body.CategoryID.value, OwnerID: body.OwnerID.value,
+		Name: body.Name, Notes: body.Notes, Known: body.Known, Alerts: body.Alerts,
+		CategoryID: body.CategoryID.value, OwnerID: body.OwnerID.value, RoomID: body.RoomID.value,
 	}); err != nil {
 		return 0, nil, err
 	}
@@ -415,26 +419,41 @@ func (a *API) editCategory(r *http.Request, id int64) (int, any, error) {
 	return http.StatusOK, category, err
 }
 
-func (a *API) addOwner(r *http.Request) (int, any, error) {
-	var body struct {
-		Name string `json:"name"`
+func (a *API) listLabels(kind store.LabelKind) endpoint {
+	return func(r *http.Request) (int, any, error) {
+		labels, err := a.Store.Labels(r.Context(), kind)
+		return http.StatusOK, labels, err
 	}
-	if err := readJSON(r, &body); err != nil {
-		return 0, nil, err
-	}
-	owner, err := a.Store.AddOwner(r.Context(), body.Name)
-	return http.StatusCreated, owner, err
 }
 
-func (a *API) editOwner(r *http.Request, id int64) (int, any, error) {
-	var body struct {
-		Name string `json:"name"`
+func (a *API) addLabel(kind store.LabelKind) endpoint {
+	return func(r *http.Request) (int, any, error) {
+		var body struct {
+			Name string `json:"name"`
+		}
+		if err := readJSON(r, &body); err != nil {
+			return 0, nil, err
+		}
+		label, err := a.Store.AddLabel(r.Context(), kind, body.Name)
+		return http.StatusCreated, label, err
 	}
-	if err := readJSON(r, &body); err != nil {
-		return 0, nil, err
+}
+
+func (a *API) renameLabel(kind store.LabelKind) func(*http.Request, int64) (int, any, error) {
+	return func(r *http.Request, id int64) (int, any, error) {
+		var body struct {
+			Name string `json:"name"`
+		}
+		if err := readJSON(r, &body); err != nil {
+			return 0, nil, err
+		}
+		label, err := a.Store.RenameLabel(r.Context(), kind, id, body.Name)
+		return http.StatusOK, label, err
 	}
-	owner, err := a.Store.UpdateOwner(r.Context(), id, body.Name)
-	return http.StatusOK, owner, err
+}
+
+func (a *API) deleteLabel(kind store.LabelKind) func(*http.Request, int64) (int, any, error) {
+	return a.deleted(func(ctx context.Context, id int64) error { return a.Store.DeleteLabel(ctx, kind, id) })
 }
 
 // backup answers with a file to keep. It is indented, so that people can read it too.

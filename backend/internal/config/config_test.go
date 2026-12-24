@@ -46,7 +46,7 @@ func TestDefaults(t *testing.T) {
 	if c.ScanInterval != schedule.Every(5*time.Minute) || c.OfflineAfterMissedScans != 3 || c.PresenceRetentionDays != 365 {
 		t.Errorf("interval %v, missed scans %d, retention %d", c.ScanInterval, c.OfflineAfterMissedScans, c.PresenceRetentionDays)
 	}
-	if len(c.Interfaces) != 0 || len(c.Scans) != 0 || len(c.Owners) != 0 || len(c.Categories) == 0 || c.Title != "LANCensus" {
+	if len(c.Interfaces) != 0 || len(c.Scans) != 0 || len(c.Owners) != 0 || len(c.Rooms) != 0 || len(c.Categories) == 0 || c.Title != "LANCensus" {
 		t.Errorf("unexpected defaults: %+v", c)
 	}
 	if want := []string{"openid", "email", "groups", "profile"}; !slices.Equal(c.OIDC.Scopes, want) {
@@ -58,7 +58,7 @@ func TestValues(t *testing.T) {
 	c, err := loadWith(
 		"HOST", "127.0.0.1", "PORT", "9000", "TZ", "Europe/Berlin", "LOG_LEVEL", "DEBUG", "SCAN_INTERVAL", " 30s ",
 		"IFACES", "eth0  wlan0", "SCANS", "eth0:192.168.5.0/24, br-lan:10.0.0.0/16",
-		"CATEGORIES", "Phone:phone, Smart home:home", "OWNERS", "Ann, Bob",
+		"CATEGORIES", "Phone:phone, Smart home:home", "OWNERS", "Ann, Bob", "ROOMS", "Kitchen, Living room",
 		"APP_URL", "https://lan.example.com/",
 	)
 	if err != nil {
@@ -69,6 +69,9 @@ func TestValues(t *testing.T) {
 	}
 	if !slices.Equal(c.Interfaces, []string{"eth0", "wlan0"}) || !slices.Equal(c.Owners, []string{"Ann", "Bob"}) {
 		t.Errorf("interfaces %v, owners %v", c.Interfaces, c.Owners)
+	}
+	if !slices.Equal(c.Rooms, []string{"Kitchen", "Living room"}) {
+		t.Errorf("rooms %v", c.Rooms)
 	}
 	if len(c.Scans) != 2 || c.Scans[1].Interface != "br-lan" || c.Scans[1].Subnet.String() != "10.0.0.0/16" {
 		t.Errorf("scans %v", c.Scans)
@@ -113,6 +116,7 @@ func TestInvalid(t *testing.T) {
 		{"CATEGORIES", "Phone:<b>", "a name and an icon"},
 		{"CATEGORIES", "Phone:a,Phone:b", "twice"},
 		{"OWNERS", "Ann,Ann", "twice"},
+		{"ROOMS", "Kitchen,Kitchen", "twice"},
 		{"APPRISE_URL", "127.0.0.1:8000", "must be a full address"},
 		{"APP_URL", "ftp://example.com", "must be a full address"},
 		{"APP_LOGO", "/nonexistent.svg", "must name a mounted file"},

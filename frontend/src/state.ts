@@ -1,7 +1,7 @@
 // What the whole app shares: the last answers of the server, and keeping them fresh.
 import { batch, createSignal } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
-import { get, post, setSignedOut, SignedOutError, type AppStatus, type Category, type Device, type Me, type Owner } from "./api"
+import { get, post, setSignedOut, SignedOutError, type AppStatus, type Category, type Device, type Label, type Me } from "./api"
 import type { Filters, Sort } from "./devices"
 import { messageOf } from "./format"
 
@@ -16,12 +16,13 @@ interface State {
     loaded: boolean
     devices: Device[]
     categories: Category[]
-    owners: Owner[]
+    owners: Label[]
+    rooms: Label[]
     status: AppStatus | undefined
     now: Date
 }
 
-const [state, setState] = createStore<State>({ loaded: false, devices: [], categories: [], owners: [], status: undefined, now: new Date() })
+const [state, setState] = createStore<State>({ loaded: false, devices: [], categories: [], owners: [], rooms: [], status: undefined, now: new Date() })
 export { state }
 
 // Why the last refresh failed, or "".
@@ -68,10 +69,11 @@ let applied = 0
 export async function refresh(): Promise<void> {
     const turn = ++started
     try {
-        const [devices, categories, owners, status] = await Promise.all([
+        const [devices, categories, owners, rooms, status] = await Promise.all([
             get<Device[]>("/api/devices"),
             get<Category[]>("/api/categories"),
-            get<Owner[]>("/api/owners"),
+            get<Label[]>("/api/owners"),
+            get<Label[]>("/api/rooms"),
             get<AppStatus>("/api/status"),
         ])
         if (turn < applied) {
@@ -83,6 +85,7 @@ export async function refresh(): Promise<void> {
             setState("devices", reconcile(devices))
             setState("categories", reconcile(categories))
             setState("owners", reconcile(owners))
+            setState("rooms", reconcile(rooms))
             setState("status", reconcile(status))
             setState({ loaded: true, now: new Date() })
             setRefreshProblem("")
@@ -140,7 +143,7 @@ interface View {
     sort: Sort
 }
 
-export const anyFilters: Filters = { tab: "all", onlyNew: false, category: "", owner: "", target: "" }
+export const anyFilters: Filters = { tab: "all", onlyNew: false, category: "", owner: "", room: "", target: "" }
 
 function rememberedView(): View {
     const view: View = { filters: anyFilters, sort: { column: "ip", descending: false } }

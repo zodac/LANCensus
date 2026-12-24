@@ -875,7 +875,7 @@ summary {
     overflow-y: auto;
 }
 
-/* Categories, owners and About */
+/* Labels and About */
 
 .columns {
     display: grid;
@@ -1084,7 +1084,7 @@ legend {
     }
 
     .controls select {
-        flex: 1 1 100px;
+        flex: 1 1 130px;
         max-width: none;
         min-width: 0;
     }

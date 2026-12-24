@@ -47,7 +47,11 @@ func fill(f fixture) Backup {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := f.AddOwner(t.Context(), "Zoë")
+	owner, err := f.AddLabel(t.Context(), Owner, "Zoë")
+	if err != nil {
+		t.Fatal(err)
+	}
+	room, err := f.AddLabel(t.Context(), Room, "Küche")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +59,8 @@ func fill(f fixture) Backup {
 	if err = f.Merge(t.Context(), laptop.ID, []int64{f.deviceOf(0, macB).ID}); err != nil {
 		t.Fatal(err)
 	}
-	name, notes, on, categoryID, ownerID := `AC/DC "laptop"`, "one\ntwo", true, &category.ID, &owner.ID
-	if err = f.UpdateDevice(t.Context(), laptop.ID, Changes{&name, &notes, &on, &on, &categoryID, &ownerID}); err != nil {
+	name, notes, on, categoryID, ownerID, roomID := `AC/DC "laptop"`, "one\ntwo", true, &category.ID, &owner.ID, &room.ID
+	if err = f.UpdateDevice(t.Context(), laptop.ID, Changes{&name, &notes, &on, &on, &categoryID, &ownerID, &roomID}); err != nil {
 		t.Fatal(err)
 	}
 	return f.backup()
@@ -67,6 +71,9 @@ func TestBackupOnAFreshSystem(t *testing.T) {
 	content, err := json.Marshal(b)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if *b.Devices[0].Room != "Küche" || *b.Devices[1].Room != "" {
+		t.Errorf("rooms: got %s", content)
 	}
 	if len(b.Devices) != 2 || len(b.Devices[0].MACs) != 2 || b.Devices[0].Category != "Büro / PC" || b.Devices[1].Known || !*b.Devices[0].Alerts || *b.Devices[1].Alerts {
 		t.Fatalf("got %s", content)
@@ -120,7 +127,7 @@ func TestRestoredTwice(t *testing.T) {
 func TestRestoreAfterAScan(t *testing.T) {
 	b := full(t)
 	f := newFixture(t)
-	if err := f.Seed(t.Context(), []config.Category{{Name: "Büro / PC", Icon: "desktop"}}, nil); err != nil {
+	if err := f.Seed(t.Context(), []config.Category{{Name: "Büro / PC", Icon: "desktop"}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// The laptop's two MACs were found as two devices, and there is one that the backup doesn't know
@@ -130,7 +137,7 @@ func TestRestoreAfterAScan(t *testing.T) {
 		t.Errorf("got %+v", done)
 	}
 	laptop := f.deviceOf(11, macA)
-	if laptop.Name != `AC/DC "laptop"` || !laptop.Known || laptop.Notes != "one\ntwo" || len(laptop.MACs) != 2 || laptop.OwnerID == nil {
+	if laptop.Name != `AC/DC "laptop"` || !laptop.Known || laptop.Notes != "one\ntwo" || len(laptop.MACs) != 2 || laptop.OwnerID == nil || laptop.RoomID == nil {
 		t.Errorf("got %+v", laptop)
 	}
 	if laptop.Status != Online || laptop.IP != "192.168.1.50" || !laptop.FirstSeen.Equal(at(0)) || !laptop.LastSeen.Equal(at(10)) {
@@ -149,16 +156,24 @@ func TestRestoreAfterAScan(t *testing.T) {
 	}
 }
 
-// Version 1 had no alerts: restoring one leaves them alone.
+// Version 1 had neither alerts nor rooms: restoring one leaves them alone.
 func TestRestoreAnOldBackup(t *testing.T) {
 	f := newFixture(t)
 	f.scan(0, lan, see(macA, "192.168.1.5"))
 	b := f.backup()
-	b.Version, b.Devices[0].Alerts = 1, nil
+	b.Version, b.Rooms, b.Devices[0].Alerts, b.Devices[0].Room = 1, nil, nil, nil
 	f.alertsOn(macA)
+	room, err := f.AddLabel(t.Context(), Room, "Kitchen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	roomID := &room.ID
+	if err = f.UpdateDevice(t.Context(), f.deviceOf(0, macA).ID, Changes{RoomID: &roomID}); err != nil {
+		t.Fatal(err)
+	}
 	f.restore(b, at(1))
-	if !f.deviceOf(1, macA).Alerts {
-		t.Error("the alerts were switched off")
+	if d := f.deviceOf(1, macA); !d.Alerts || d.RoomID == nil {
+		t.Errorf("the alerts or the room were lost: %+v", d)
 	}
 }
 
@@ -187,12 +202,13 @@ func TestRestoreRefusesABadBackup(t *testing.T) {
 	f := newFixture(t)
 	for want, spoil := range map[string]func(b *Backup){
 		"isn't a LANCensus backup": func(b *Backup) { b.Format = "" },
-		"newer version":            func(b *Backup) { b.Version = 3 },
+		"newer version":            func(b *Backup) { b.Version = backupVersion + 1 },
 		"in the backup twice":      func(b *Backup) { b.Devices[1].MACs[0].MAC = strings.ToUpper(macA) },
 		"isn't a device's MAC":     func(b *Backup) { b.Devices[1].MACs[0].MAC = "x" },
 		"no MAC address":           func(b *Backup) { b.Devices[1].MACs = nil },
 		`category "Gone"`:          func(b *Backup) { b.Devices[1].Category = "Gone" },
 		`owner "Gone"`:             func(b *Backup) { b.Devices[1].Owner = "Gone" },
+		`room "Gone"`:              func(b *Backup) { b.Devices[1].Room = new("Gone") },
 		"the colour must be":       func(b *Backup) { b.Categories[0].Colour = "url(x)" },
 		"don't fit together":       func(b *Backup) { b.Devices[1].MACs[0].FirstSeen = nil },
 		"isn't an IPv4":            func(b *Backup) { b.Devices[1].MACs[0].Addresses[0].IP = "::1" },
@@ -210,7 +226,7 @@ func TestRestoreRefusesABadBackup(t *testing.T) {
 			t.Errorf("want %q, got %v", want, err)
 		}
 	}
-	if b := f.backup(); len(b.Devices)+len(b.Categories)+len(b.Owners) != 0 {
+	if b := f.backup(); len(b.Devices)+len(b.Categories)+len(b.Owners)+len(b.Rooms) != 0 {
 		t.Errorf("something was stored: %+v", b)
 	}
 }

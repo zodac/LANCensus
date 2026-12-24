@@ -130,9 +130,10 @@ test("a device is deleted from its page, after a confirmation", async ({ page, r
     expect((await devices(request)).some(device => device.id === added.id)).toBe(false)
 })
 
-test("categories and owners are added, renamed and deleted, except those from the settings", async ({ page }) => {
+test("categories, owners and rooms are added, renamed and deleted, except those from the settings", async ({ page }) => {
     await page.goto("/labels")
     await expect(page.getByRole("button", { name: "Edit Phone" })).toHaveCount(0)
+    await expect(page.getByRole("listitem").filter({ hasText: "Phone" })).toContainText("From the CATEGORIES environment variable")
     await page.getByRole("button", { name: "Add" }).first().click()
     await page.getByLabel("Name").fill("Phone")
     await page.getByRole("radio", { name: "camera" }).check()
@@ -156,13 +157,35 @@ test("categories and owners are added, renamed and deleted, except those from th
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
     await expect(page.getByText("Webcam")).toHaveCount(0)
 
-    await page.getByRole("button", { name: "Add" }).last().click()
-    await page.getByLabel("Name").fill("Sam")
-    await page.keyboard.press("Enter")
-    await expect(page.getByRole("button", { name: "Edit Sam" })).toBeVisible()
-    await page.getByRole("button", { name: "Delete Sam" }).click()
-    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
-    await expect(page.getByRole("button", { name: "Edit Sam" })).toHaveCount(0)
+    for (const [index, name] of [[1, "Sam"], [2, "Attic"]] as const) { // an owner, then a room
+        await page.getByRole("button", { name: "Add" }).nth(index).click()
+        await page.getByLabel("Name").fill(name)
+        await page.keyboard.press("Enter")
+        await expect(page.getByRole("button", { name: `Edit ${name}` })).toBeVisible()
+        await page.getByRole("button", { name: `Delete ${name}` }).click()
+        await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
+        await expect(page.getByRole("button", { name: `Edit ${name}` })).toHaveCount(0)
+    }
+})
+
+test("a device is put in a room, and found by it", async ({ page, request }) => {
+    const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:07", name: "Kettle" } })).json() as FoundDevice
+    const room = await (await request.post("/api/rooms", { data: { name: "Kitchen" } })).json() as { id: number }
+    await page.goto(`/devices/${String(added.id)}`)
+    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByLabel("Room").selectOption("Kitchen")
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.locator(".device-header")).toContainText("Kitchen")
+    await page.getByRole("link", { name: "Back to the devices" }).click()
+    await page.getByLabel("Room").selectOption("Kitchen")
+    await expect(page.locator("tbody tr")).toHaveCount(1)
+    await expect(page.locator("tbody tr")).toContainText("Kettle")
+
+    // Without its room it is still there, and the filter for the room lets go
+    await request.delete(`/api/rooms/${String(room.id)}`)
+    await page.reload()
+    await expect(page.getByLabel("Select Kettle")).toBeVisible()
+    await request.delete(`/api/devices/${String(added.id)}`)
 })
 
 test("a backup brings a deleted device back", async ({ page, request }) => {
@@ -273,11 +296,11 @@ test("a phone never scrolls sideways, and has a menu", async ({ page, request })
     }
     await page.setViewportSize({ width: 320, height: 640 })
 
-    const link = page.getByRole("link", { name: "Categories and owners" })
+    const link = page.getByRole("link", { name: "Labels" })
     await expect(link).toBeHidden()
     await page.getByRole("button", { name: "Menu" }).click()
     await link.click()
-    await expect(page.locator("h1")).toHaveText("Categories and owners")
+    await expect(page.locator("h1")).toHaveText("Labels")
     await expect(link).toBeHidden()
 })
 
@@ -341,7 +364,7 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
     await pretendToBe(page, { name: "Zoë", role: "viewer" })
     const [first] = await devices(request)
     // Every button that is left. The user menu is a <summary>
-    const allowed = /^(All|Online|Offline|New|Device.*|Owner|IP address.*|Vendor|Status|Last seen|\d+ new|Menu|(24 hours|\d+ days)\s+.+)$/
+    const allowed = /^(All|Online|Offline|New|Device.*|Owner|Room|IP address.*|Vendor|Status|Last seen|\d+ new|Menu|(24 hours|\d+ days)\s+.+)$/
     for (const path of ["/", `/devices/${String(first?.id)}`, "/labels", "/about"]) {
         await page.goto(path)
         await expect(page.locator("main .panel").first()).toBeVisible()
@@ -361,7 +384,7 @@ test("an expired session blocks everything until the next login", async ({ page,
     await page.goto(`/devices/${String(first?.id)}`)
     await page.getByRole("button", { name: "Edit" }).click()
     await page.getByLabel("Notes").fill("Typed for a long time")
-    const everything = /\/api\/(devices|status|categories|owners)/
+    const everything = /\/api\/(devices|status|categories|owners|rooms)/
     await page.route(everything, route => route.fulfill({ status: 401, json: { error: "no" } }))
     await page.getByRole("button", { name: "Save" }).click()
     const expired = page.getByRole("alertdialog", { name: "Your session has expired" })
