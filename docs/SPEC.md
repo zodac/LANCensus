@@ -38,6 +38,7 @@ WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, 
 | Web server | `net/http` |
 | Database | `jackc/pgx/v5` with plain SQL. Numbered migrations embedded in the program and run at startup |
 | Sign-in | `coreos/go-oidc` and `golang.org/x/oauth2` |
+| Cron schedules | `robfig/cron/v3`, only to read them and find the next time. It has no dependencies |
 | Logging | `log/slog` |
 | Scanner | ARP over a raw `AF_PACKET` socket. Written from the protocol, not from `arp-scan`'s code, which is GPL |
 | Frontend | SolidJS 1.9 (the stable Vite plugin doesn't support 2 yet), TypeScript 6 (nor does its linter 7) and Vite, built in the Dockerfile and embedded in the program. The build output is never committed |
@@ -73,8 +74,8 @@ addresses use `inet`.
 
 ### Scanning
 
-1. One loop scans every target, then waits `TIMEOUT` seconds. Never two scans at once: a rescan request wakes the loop, or does nothing if a scan
-   is already running.
+1. One loop scans every target, then waits for the next time in `SCAN_INTERVAL`. Never two scans at once: a rescan request wakes the loop, or
+   does nothing if a scan is already running.
 2. With `IFACES` empty, scan the interface of the default route. Otherwise scan each listed interface's own subnet.
 3. `SCANS` adds other subnets on an interface. Where the host has no address in the subnet, requests are sent from `0.0.0.0`, because some devices
    ignore a sender outside their own subnet.
@@ -85,7 +86,8 @@ addresses use `inet`.
 6. A MAC is offline once `OFFLINE_AFTER_MISSED_SCANS` successful scans in a row of every target that has seen it bring no reply. `online_until` is
    then its `last_seen`, not the time it was noticed.
 7. When a gap in coverage is longer than that grace period, close open presence at `last_seen` and start again from the next scan. A restart is
-   treated the same way, so a short one changes nothing.
+   treated the same way, so a short one changes nothing. With a cron schedule the grace period counts back over the scheduled times, so a
+   planned pause, such as a night, is never a gap.
 8. A new MAC creates a device with `known` false, named from reverse DNS if there is a name, and otherwise with an empty name. Reverse DNS has a
    short timeout and never delays the scan loop.
 9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow. Subnets larger than a
@@ -288,7 +290,7 @@ file, and setting both is an error. Unquoted numbers and booleans in a Compose f
 | `TZ`, `LOG_LEVEL` | Time zone; `debug`, `info`, `warn` or `error` | `UTC`, `info` |
 | `IFACES` | Interfaces to scan, separated by spaces | The default route's |
 | `SCANS` | Extra subnets, separated by commas, such as `eth0:192.168.5.0/24` | None |
-| `TIMEOUT` | Seconds between scans | `120` |
+| `SCAN_INTERVAL` | When to scan: a wait after each scan from `1s` to `24h`, or a cron schedule such as `@hourly`, in the time zone of `TZ` | `5m` |
 | `OFFLINE_AFTER_MISSED_SCANS` | Grace period | `3` |
 | `PRESENCE_RETENTION_DAYS` | How long to keep uptime data | `365` |
 | `CATEGORIES` | Seeded categories with icons, such as `Phone:phone,Laptop:laptop`. The README lists the icons, and any other name is drawn as a plain device. Each gets the next colour of the set | A short built-in list |
@@ -352,6 +354,19 @@ Adapt the workflows and scripts in `reference/.github`, which follow the owner's
   software release. After each release a workflow takes them again, of the real app with invented devices, and replaces them in place. GitHub's
   "Immutable releases" setting must stay off for that.
 - Commit messages are `[Category] message`. Work on `main`, without feature branches.
+
+## Possible later
+
+Not decided, and not part of the build order.
+
+- **More category icons, from [Lucide](https://lucide.dev/icons).** Its site is a searchable inventory of them, which the 19 icons drawn for this app
+    lack. Measured with version 1.96.0:
+    - All 2,537 icons are 544 KB as names and paths, or 128 KB compressed. The program would grow from about 13.8 MB to 14.3 MB, of the 15 MB limit.
+    - They must be bundled, as the app works with no internet access. The browser should fetch them apart from the main script, and only the
+      ones it draws. The server doesn't compress its answers, so all of them together would be 544 KB for each new browser.
+    - No Go module is needed. The licence is ISC, with MIT for the icons that came from Feather, and both texts must go in the image.
+    - The icon picker needs a search, and today's names must keep working: Lucide's `phone`, for one, is a handset.
+    - A chosen few dozen would cost next to nothing, but then the site's inventory doesn't match what is there.
 
 ## Licence
 

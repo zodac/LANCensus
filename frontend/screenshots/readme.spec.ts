@@ -33,6 +33,31 @@ test.describe("on a computer", () => {
             await openLaptop(page)
             await shoot(page, `device-${theme}`, true)
         })
+
+        // Taken from the form that adds a category, so that it always shows every icon there is
+        test(`the icons, ${theme}`, async ({ page }) => {
+            await page.emulateMedia({ colorScheme: theme })
+            await page.goto("/labels")
+            await page.getByRole("button", { name: "Add" }).first().click()
+            await page.getByRole("group", { name: "Icon" }).waitFor()
+            await page.evaluate(() => {
+                const sheet = document.createElement("main")
+                sheet.id = "icons"
+                Object.assign(sheet.style, { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "24px 8px", width: "800px", padding: "24px" })
+                for (const label of document.querySelectorAll<HTMLElement>("fieldset.picker label:has(svg)")) {
+                    const cell = document.createElement("div")
+                    Object.assign(cell.style, { display: "grid", justifyItems: "center", gap: "8px" })
+                    const drawing = label.querySelector("svg")
+                    if (drawing) {
+                        Object.assign(drawing.style, { width: "36px", height: "36px" })
+                        cell.append(drawing, label.title)
+                    }
+                    sheet.append(cell)
+                }
+                document.body.replaceChildren(sheet)
+            })
+            await page.locator("#icons").screenshot({ path: `/out/icons-${theme}.png` })
+        })
     }
 })
 

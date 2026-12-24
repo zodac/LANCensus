@@ -41,7 +41,7 @@ docker run -d --name "${name}-db" --network "${name}" --ip "${subnet}.20" --tmpf
     -e POSTGRES_PASSWORD=demo "${postgres_image}" >/dev/null
 # It scans once, at the start, and then leaves the invented devices alone
 docker run -d --name "${name}" --network "${name}" --ip "${subnet}.10" --read-only --cap-drop ALL --cap-add NET_RAW \
-    -e IFACES=eth0 -e TIMEOUT=86400 -e OWNERS=Alice,Ben -e "PG_CONNECT=postgres://postgres:demo@${subnet}.20:5432/postgres" "${image}" >/dev/null
+    -e IFACES=eth0 -e SCAN_INTERVAL=24h -e OWNERS=Alice,Ben -e "PG_CONNECT=postgres://postgres:demo@${subnet}.20:5432/postgres" "${image}" >/dev/null
 
 mkdir -p "${CACHE_DIR}/npm"
 cp -R frontend/package.json frontend/package-lock.json frontend/tsconfig.json frontend/playwright.screenshots.config.ts \

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/zodac/LANCensus/internal/schedule"
 )
 
 const validDatabase = "postgres://lancensus:hunter2@127.0.0.1:5432/lancensus?sslmode=disable"
@@ -41,7 +43,7 @@ func TestDefaults(t *testing.T) {
 	if c.Listen != "0.0.0.0:8282" || c.Location != time.UTC || c.LogLevel != slog.LevelInfo {
 		t.Errorf("listen %q, location %v, log level %v", c.Listen, c.Location, c.LogLevel)
 	}
-	if c.ScanInterval != 2*time.Minute || c.OfflineAfterMissedScans != 3 || c.PresenceRetentionDays != 365 {
+	if c.ScanInterval != schedule.Every(5*time.Minute) || c.OfflineAfterMissedScans != 3 || c.PresenceRetentionDays != 365 {
 		t.Errorf("interval %v, missed scans %d, retention %d", c.ScanInterval, c.OfflineAfterMissedScans, c.PresenceRetentionDays)
 	}
 	if len(c.Interfaces) != 0 || len(c.Scans) != 0 || len(c.Owners) != 0 || len(c.Categories) == 0 || c.Title != "LANCensus" {
@@ -54,7 +56,7 @@ func TestDefaults(t *testing.T) {
 
 func TestValues(t *testing.T) {
 	c, err := loadWith(
-		"HOST", "127.0.0.1", "PORT", "9000", "TZ", "Europe/Berlin", "LOG_LEVEL", "DEBUG", "TIMEOUT", " 30 ",
+		"HOST", "127.0.0.1", "PORT", "9000", "TZ", "Europe/Berlin", "LOG_LEVEL", "DEBUG", "SCAN_INTERVAL", " 30s ",
 		"IFACES", "eth0  wlan0", "SCANS", "eth0:192.168.5.0/24, br-lan:10.0.0.0/16",
 		"CATEGORIES", "Phone:phone, Smart home:home", "OWNERS", "Ann, Bob",
 		"APP_URL", "https://lan.example.com/",
@@ -62,7 +64,7 @@ func TestValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Listen != "127.0.0.1:9000" || c.Location.String() != "Europe/Berlin" || c.LogLevel != slog.LevelDebug || c.ScanInterval != 30*time.Second {
+	if c.Listen != "127.0.0.1:9000" || c.Location.String() != "Europe/Berlin" || c.LogLevel != slog.LevelDebug || c.ScanInterval != schedule.Every(30*time.Second) {
 		t.Errorf("unexpected values: %+v", c)
 	}
 	if !slices.Equal(c.Interfaces, []string{"eth0", "wlan0"}) || !slices.Equal(c.Owners, []string{"Ann", "Bob"}) {
@@ -97,7 +99,8 @@ func TestInvalid(t *testing.T) {
 		{"PORT", "8282.0", "from 1 to 65535"},
 		{"TZ", "Mars/Olympus", "must be a time zone"},
 		{"LOG_LEVEL", "loud", "must be debug, info, warn or error"},
-		{"TIMEOUT", "-1", "whole number"},
+		{"SCAN_INTERVAL", "120", "must be a time from 1s to 24h"},
+		{"SCAN_INTERVAL", "0 0 30 2 *", "never comes"},
 		{"IFACES", "eth0,eth1:1", "can't be an interface name"},
 		{"IFACES", "../../etc", "can't be an interface name"},
 		{"IFACES", "eth0 eth0", "twice"},
@@ -144,7 +147,7 @@ func TestImages(t *testing.T) {
 }
 
 func TestEveryProblemIsListed(t *testing.T) {
-	_, err := loadWith("PORT", "x", "TIMEOUT", "x", "TZ", "x")
+	_, err := loadWith("PORT", "x", "SCAN_INTERVAL", "x", "TZ", "x")
 	if err == nil || len(strings.Split(err.Error(), "\n")) != 3 {
 		t.Errorf("want three lines, got: %v", err)
 	}

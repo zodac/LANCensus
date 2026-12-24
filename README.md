@@ -74,7 +74,7 @@ one marked † can come from a file instead, such as a Docker secret: add `_FILE
 | `LOG_LEVEL`                                                   | `debug`, `info`, `warn` or `error`                                                               | `info`                      |
 | `IFACES`                                                      | Network interfaces to scan, separated by spaces                                                  | The default route's         |
 | `SCANS`                                                       | More subnets to scan, separated by commas, such as `eth0:192.168.5.0/24`. The largest is a `/16` | None                        |
-| `TIMEOUT`                                                     | Seconds between scans                                                                            | `120`                       |
+| `SCAN_INTERVAL`                                               | How often to scan. See [Scan interval](#scan-interval)                                           | `5m`                        |
 | `OFFLINE_AFTER_MISSED_SCANS`                                  | How many scans in a row a device may miss before it is offline                                   | `3`                         |
 | `PRESENCE_RETENTION_DAYS`                                     | How long to keep uptime data                                                                     | `365`                       |
 | `CATEGORIES`                                                  | See [Categories](#categories)                                                                    | A short list                |
@@ -89,6 +89,17 @@ one marked † can come from a file instead, such as a Docker secret: add `_FILE
 | `OIDC_ENABLED` and the other `OIDC_` settings                 | See [With OpenID Connect](#with-openid-connect). `OIDC_CLIENT_SECRET` †                          | Off                         |
 
 LANCensus is on the host's network, so it reaches other containers at `127.0.0.1` and a port that they publish, and never by their name.
+
+### Scan interval
+
+`SCAN_INTERVAL` takes one of these:
+
+- **A length of time** from `1s` to `24h`, such as `30s`, `2m` or `1h`. LANCensus waits this long after each scan before the next.
+- **A cron schedule**, such as `@hourly`, `@daily` or `*/15 * * * *`, in the time zone of `TZ`. In a Compose file it needs quotes:
+  `SCAN_INTERVAL: "@hourly"`. A time that comes during a scan is skipped.
+
+It also scans when it starts, and when you ask it to. The interval decides how soon a device shows as offline: with `@hourly` and the default
+`OFFLINE_AFTER_MISSED_SCANS`, that takes two to three hours.
 
 ### Your own logo
 
@@ -183,9 +194,20 @@ docker compose start lancensus
 
 ## Categories
 
-`CATEGORIES` sets the categories at startup, each a name and an icon: `Phone:phone,Laptop:laptop`. More can be added in the app. The icons are
-`camera`, `car`, `desktop`, `device`, `game`, `home`, `laptop`, `light`, `network`, `phone`, `plug`, `printer`, `router`, `server`, `speaker`,
-`storage`, `tablet`, `tv` and `watch`.
+`CATEGORIES` sets the categories at startup, each a name and an icon: `Phone:phone,Laptop:laptop`. More can be added in the app. An icon
+is one of these names, and any other name is drawn as `device`:
+
+<!-- markdownlint-disable MD013 MD033 -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="https://github.com/zodac/LANCensus/releases/download/readme-assets/icons-light.png">
+    <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/icons-dark.png" alt="Every icon with its name: device, phone, tablet, laptop, desktop, server, storage, network, router, tv, printer, home, camera, speaker, game, watch, light, plug and car" width="800">
+  </picture>
+</p>
+<!-- markdownlint-enable MD013 MD033 -->
+
+To copy: `camera`, `car`, `desktop`, `device`, `game`, `home`, `laptop`, `light`, `network`, `phone`, `plug`, `printer`, `router`, `server`,
+`speaker`, `storage`, `tablet`, `tv` and `watch`.
 
 ## Development
 

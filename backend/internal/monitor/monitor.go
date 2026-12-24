@@ -14,13 +14,13 @@ import (
 
 	"github.com/zodac/LANCensus/internal/arp"
 	"github.com/zodac/LANCensus/internal/config"
+	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/store"
 )
 
 const (
 	dnsTimeout     = 3 * time.Second
 	dnsAtOnce      = 8
-	graceSlack     = 10 * time.Second
 	longestMessage = 50 // devices named in one notification
 	pruneEvery     = 24 * time.Hour
 )
@@ -41,7 +41,7 @@ type Notifier interface {
 type Options struct {
 	Interfaces []string // empty: the default route's
 	Scans      []config.Scan
-	Interval   time.Duration
+	Interval   schedule.Schedule
 	Missed     int
 	Retention  time.Duration // of presence and coverage. 0: for ever
 	AppURL     string
@@ -99,7 +99,7 @@ func (m *Monitor) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 		case <-m.wake:
-		case <-time.After(m.options.Interval):
+		case <-time.After(time.Until(m.options.Interval.Next(time.Now()))):
 		}
 	}
 }
@@ -125,13 +125,11 @@ func (m *Monitor) State() State {
 	return State{Scanning: m.scanning, LastScan: m.lastScan, Targets: slices.Clone(m.states)}
 }
 
-// Rules returns when a silent device counts as offline. The grace period allows for as many rounds of scans as may be missed,
-// and half a round more, so that an ordinary delay is never taken for a gap.
+// Rules returns when a silent device counts as offline. The grace period allows for as many scans as may be missed.
 func (m *Monitor) Rules() store.Rules {
 	m.lock.Lock()
 	defer m.lock.Unlock()
-	round := m.options.Interval + m.duration
-	return store.Rules{Missed: m.options.Missed, Grace: time.Duration(m.options.Missed)*round + round/2 + graceSlack}
+	return store.Rules{Missed: m.options.Missed, Grace: m.options.Interval.Grace(time.Now(), m.options.Missed, m.duration)}
 }
 
 func (m *Monitor) begin() {

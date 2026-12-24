@@ -17,6 +17,27 @@ services:
       PORT: 8282
       APP_URL: "" # how your browser reaches LANCensus, such as https://lancensus.example.com. OIDC needs it
 
+      LOG_LEVEL: info # debug, info, warn or error
+
+      # What to scan. Empty scans the network of this machine's default route
+      IFACES: "" # network interfaces, separated by spaces, such as eth0 wlan0
+      SCANS: "" # more subnets, separated by commas, such as eth0:192.168.5.0/24
+      SCAN_INTERVAL: 5m # the wait between scans, such as 30s or 1h, or a cron schedule in quotes, such as "@hourly" or "*/15 * * * *"
+      OFFLINE_AFTER_MISSED_SCANS: 3 # how many scans in a row a device may miss before it is offline
+      PRESENCE_RETENTION_DAYS: 365 # how long to keep uptime data
+
+      CATEGORIES: Phone:phone,Laptop:laptop,Desktop:desktop,Server:server,Network:network,TV:tv,Printer:printer,Smart home:home # name:icon. The README shows every icon
+      OWNERS: "" # people to choose from, separated by commas, such as Alice,Ben
+
+      # Notifications, through your own Apprise API server. Empty turns them off
+      APPRISE_URL: "" # such as http://127.0.0.1:8000/notify/lancensus
+      APPRISE_TAG: "" # which of Apprise's services to use. Empty uses those without a tag
+
+      # Your own name and images. An image must be mounted into the container, and this is its path there
+      APP_TITLE: LANCensus
+      APP_LOGO: ""
+      APP_FAVICON: "" # empty uses the logo
+
       SESSION_LENGTH: 7d # how long a login lasts, such as 30m, 12h or 7d
 
       # Signing in: enable either or both. With neither, everybody who can reach LANCensus is an administrator

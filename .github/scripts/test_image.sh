@@ -68,7 +68,7 @@ docker rm "${name}" >/dev/null
 # The app starts before the database, so its waiting is tested too
 docker network create --subnet "${subnet}.0/24" "${name}" >/dev/null
 docker run -d --init --name "${name}-neighbour" --network "${name}" --ip "${subnet}.20" "${postgres_image}" sleep 300 >/dev/null
-run_app -d --network "${name}" --ip "${subnet}.10" -e "PORT=${port}" -e TIMEOUT=1 -e "APP_TITLE=Tom & Jerry" -e OFFLINE_AFTER_MISSED_SCANS=2 -e "PG_CONNECT=postgres://postgres:gate@${name}-db:5432/postgres" "${image}" >/dev/null
+run_app -d --network "${name}" --ip "${subnet}.10" -e "PORT=${port}" -e SCAN_INTERVAL=1s -e "APP_TITLE=Tom & Jerry" -e OFFLINE_AFTER_MISSED_SCANS=2 -e "PG_CONNECT=postgres://postgres:gate@${name}-db:5432/postgres" "${image}" >/dev/null
 docker run -d --name "${name}-db" --network "${name}" --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=gate "${postgres_image}" >/dev/null
 health=""
 for _ in {1..60}; do

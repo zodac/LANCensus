@@ -14,6 +14,7 @@ import (
 	"github.com/zodac/LANCensus/internal/arp"
 	"github.com/zodac/LANCensus/internal/config"
 	"github.com/zodac/LANCensus/internal/database"
+	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/store"
 	"github.com/zodac/LANCensus/internal/testdb"
 )
@@ -93,7 +94,7 @@ func newMonitor(t *testing.T, network Network, change func(*Options)) (*Monitor,
 	}
 	s := store.New(pool)
 	options := Options{
-		Interval: time.Hour, Missed: 3,
+		Interval: schedule.Every(time.Hour), Missed: 3,
 		Vendor: func(net.HardwareAddr) string { return "Maker" },
 		Lookup: func(context.Context, netip.Addr) string { return "" },
 	}

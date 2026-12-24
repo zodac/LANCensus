@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/zodac/LANCensus/internal/schedule"
 )
 
 // Config holds every setting, already checked.
@@ -30,7 +32,7 @@ type Config struct {
 
 	Interfaces              []string // empty: the default route's
 	Scans                   []Scan
-	ScanInterval            time.Duration
+	ScanInterval            schedule.Schedule
 	OfflineAfterMissedScans int
 	PresenceRetentionDays   int
 
@@ -99,9 +101,6 @@ const (
 	defaultCategories = "Phone:phone,Laptop:laptop,Desktop:desktop,Server:server,Network:network,TV:tv,Printer:printer,Smart home:home"
 )
 
-// Four digits, so that no length overflows
-var lengthOfTime = regexp.MustCompile(`^([0-9]{1,4})([mhd])$`)
-
 var imageTypes = map[string]string{
 	".gif": "image/gif", ".ico": "image/x-icon", ".jpeg": "image/jpeg", ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml",
 	".webp": "image/webp",
@@ -130,7 +129,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		LogLevel:                r.logLevel(),
 		Interfaces:              r.interfaces(),
 		Scans:                   r.scans(),
-		ScanInterval:            time.Duration(r.number("TIMEOUT", 120, 86_400)) * time.Second,
+		ScanInterval:            r.schedule("SCAN_INTERVAL", "5m"),
 		OfflineAfterMissedScans: r.number("OFFLINE_AFTER_MISSED_SCANS", 3, 1000),
 		PresenceRetentionDays:   r.number("PRESENCE_RETENTION_DAYS", 365, 36_500),
 		Categories:              r.categories(),
@@ -204,17 +203,20 @@ func (r *reader) number(name string, fallback, highest int) int {
 
 // length reads a time such as 30m, 12h or 7d.
 func (r *reader) length(name, fallback string) time.Duration {
-	units := map[string]time.Duration{"m": time.Minute, "h": time.Hour, "d": 24 * time.Hour}
-	var length time.Duration
-	if parts := lengthOfTime.FindStringSubmatch(r.text(name, fallback)); parts != nil {
-		if count, err := strconv.Atoi(parts[1]); err == nil {
-			length = time.Duration(count) * units[parts[2]]
-		}
-	}
-	if length < shortestSession || length > longestSession {
+	length, ok := schedule.Length(r.text(name, fallback))
+	if !ok || length < shortestSession || length > longestSession {
 		r.problem(name, "must be a time from 5m to 365d, such as 30m, 12h or 7d")
 	}
 	return length
+}
+
+func (r *reader) schedule(name, fallback string) schedule.Schedule {
+	value := r.text(name, fallback)
+	parsed, err := schedule.Parse(value)
+	if err != nil {
+		r.problem(name, "%w, not %q", err, value)
+	}
+	return parsed
 }
 
 func (r *reader) boolean(name string) bool {
