@@ -236,8 +236,8 @@ func TestSignInNeedsItsSettings(t *testing.T) {
 
 func TestIssuerOverHTTP(t *testing.T) {
 	for issuer, valid := range map[string]bool{
-		"https://auth.example.com": true, "http://127.0.0.1:9091": true, "http://localhost:9091": true, "http://[::1]:9091": true,
-		"http://auth.example.com": false, "HTTP://192.168.1.5:9091": false, "http://127.0.0.1.example.com": false,
+		"https://auth.example.com": true, "HTTPS://127.0.0.1:9091": true,
+		"http://auth.example.com": false, "HTTP://192.168.1.5:9091": false, "http://127.0.0.1:9091": false, "http://localhost:9091": false,
 	} {
 		_, err := loadWith("OIDC_ENABLED", "true", "OIDC_ISSUER_URL", issuer, "OIDC_CLIENT_ID", "lancensus",
 			"OIDC_CLIENT_SECRET", "hunter2", "OIDC_ADMIN_GROUP", "admins", "APP_URL", "https://lan.example.com")

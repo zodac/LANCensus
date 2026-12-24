@@ -299,7 +299,7 @@ A port scan answers with a line of JSON for each open port as it is found, then 
    access. Groups are the only way in (Decided), so a provider without them, such as Google, can't be used. They are read from the ID token or the
    user info, in the claim `OIDC_GROUPS_CLAIM`.
 4. **It fails closed.** With OIDC enabled and the provider unreachable, nobody new signs in, and it is tried again at each sign-in. A missing OIDC
-   setting stops startup. So does an issuer over http, unless it is on this machine, as others on the network could forge its answers.
+   setting stops startup. So does an issuer over http, even on this machine (Decided), as its answers could be forged.
 5. **A password** can be used instead of OIDC, or beside it: `PASSWORD_AUTH_ENABLED` lets the one administrator in the settings in. Beside OIDC it
    is also the way in when the provider is down, so it works over plain http at the machine's own address too, as the reverse proxy may be down as
    well. After 10 wrong passwords in a minute, everybody waits. Changing the username or password ends its sessions.
