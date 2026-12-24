@@ -1,0 +1,38 @@
+// What the browser tests share.
+import { expect, test, type APIRequestContext } from "@playwright/test"
+
+export interface FoundDevice {
+    id: number
+    name: string
+    ip: string
+    macs: Array<{ mac: string }>
+}
+
+// What went wrong in the page during a test. Empty it after something that should go wrong.
+export const problems: string[] = []
+
+export async function devices(request: APIRequestContext): Promise<FoundDevice[]> {
+    return await (await request.get("/api/devices")).json() as FoundDevice[]
+}
+
+// Fails a test whose page reports an error, or asks for something outside the app.
+export function watchForProblems(): void {
+    test.beforeEach(({ page }) => {
+        problems.length = 0
+        page.on("console", message => {
+            if (message.type() === "error") {
+                problems.push(message.text())
+            }
+        })
+        page.on("pageerror", error => problems.push(error.message))
+        page.on("request", request => {
+            if (new URL(request.url()).origin !== new URL(process.env["APP_ADDRESS"] ?? "").origin) {
+                problems.push(`A request left the app: ${request.url()}`)
+            }
+        })
+    })
+
+    test.afterEach(() => {
+        expect(problems).toEqual([])
+    })
+}

@@ -210,12 +210,12 @@ func (m *Monitor) sendAlerts(ctx context.Context, alerts []store.Alert) {
 	for i, one := range alerts {
 		name, state := one.Name, "is offline"
 		if name == "" {
-			name = one.MAC
+			name = strings.ToUpper(one.MAC)
 		}
 		if one.Online {
 			state = "is back online"
 		}
-		slog.Info("A device with alerts "+state, "name", one.Name, "ip", one.IP, "mac", one.MAC, "lastSeen", one.LastSeen)
+		slog.Info("A device with alerts "+state, "name", one.Name, "ip", one.IP, "mac", strings.ToUpper(one.MAC), "lastSeen", one.LastSeen)
 		title = name + " " + state
 		lines[i] = fmt.Sprintf("%s (%s) %s", name, one.IP, state)
 		if !one.Online {
@@ -387,7 +387,7 @@ func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, from ma
 		if i := slices.IndexFunc(recorded.Moved, func(s store.Sighting) bool { return s.MAC == one.MAC }); i >= 0 {
 			name = names[i]
 		}
-		slog.Info("Found a new device", "ip", one.IP, "mac", one.MAC, "vendor", one.Vendor, "name", name, "interface", from[one.MAC])
+		slog.Info("Found a new device", "ip", one.IP, "mac", strings.ToUpper(one.MAC), "vendor", one.Vendor, "name", name, "interface", from[one.MAC])
 		lines = append(lines, describe(one, name, from[one.MAC]))
 	}
 	if m.options.Notifier != nil {
@@ -401,7 +401,7 @@ func describe(one store.Sighting, name, interfaceName string) string {
 	if vendor == "" {
 		vendor = "unknown vendor"
 	}
-	text := fmt.Sprintf("%s, %s, %s, on %s", one.IP, one.MAC, vendor, interfaceName)
+	text := fmt.Sprintf("%s, %s, %s, on %s", one.IP, strings.ToUpper(one.MAC), vendor, interfaceName)
 	if name != "" {
 		text = name + ": " + text
 	}

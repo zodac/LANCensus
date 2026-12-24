@@ -45,7 +45,8 @@ func TestEveryRouteIsProtected(t *testing.T) {
 
 	needNothing := []string{
 		"GET /healthz", "GET /auth/login", "GET /auth/callback", "POST /auth/logout", "POST /auth/password", "GET /api/me",
-		"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /about", "GET /logo", "GET /favicon", "GET /assets/{name}", "GET /icons/{name}",
+		"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /settings", "GET /about", "GET /logo", "GET /favicon", "GET /assets/{name}",
+		"GET /icons/{name}",
 	}
 	if len(mux.patterns) < 30 || len(needNothing) != len(open) {
 		t.Fatalf("%d routes, of which %d are open", len(mux.patterns), len(open))

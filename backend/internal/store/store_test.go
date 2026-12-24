@@ -351,46 +351,69 @@ func TestDeletedDeviceReturnsAsNew(t *testing.T) {
 
 func TestLabels(t *testing.T) {
 	f := newFixture(t)
-	seed := func(categories []config.Category, owners, rooms []string) {
+	seed := func(want bool, categories []config.Category, owners, rooms []string) {
 		t.Helper()
-		if err := f.Seed(t.Context(), categories, owners, rooms); err != nil {
-			t.Fatal(err)
+		if seeded, err := f.Seed(t.Context(), categories, owners, rooms); err != nil || seeded != want {
+			t.Fatalf("got %t, error %v", seeded, err)
 		}
 	}
-	seed([]config.Category{{Name: "Phone", Icon: "phone"}, {Name: "TV", Icon: "tv"}}, []string{"Ann"}, []string{"Attic", "Kitchen"})
-	seed([]config.Category{{Name: "Phone", Icon: "phone"}}, nil, []string{"Kitchen"}) // TV, Ann and Attic were removed from the settings
+	seed(true, []config.Category{{Name: "Phone", Icon: "phone"}, {Name: "TV", Icon: "tv"}}, []string{"Ann"}, []string{"Attic", "Kitchen"})
 
 	categories, err := f.Categories(t.Context())
-	if err != nil || len(categories) != 2 || !categories[0].FromEnvironment || categories[1].FromEnvironment {
+	if err != nil || len(categories) != 2 {
 		t.Fatalf("got %+v, error %v", categories, err)
 	}
 	owners, err := f.Labels(t.Context(), Owner)
-	if err != nil || len(owners) != 1 || owners[0].FromEnvironment {
+	if err != nil || len(owners) != 1 {
 		t.Fatalf("got %+v, error %v", owners, err)
 	}
 	rooms, err := f.Labels(t.Context(), Room)
-	if err != nil || len(rooms) != 2 || rooms[0].FromEnvironment || !rooms[1].FromEnvironment {
+	if err != nil || len(rooms) != 2 {
 		t.Fatalf("got %+v, error %v", rooms, err)
 	}
 	phone, tv := categories[0], categories[1]
+
+	// They are edited and deleted like any other, and the next start leaves that alone
+	red := "red"
+	if _, err = f.UpdateCategory(t.Context(), phone.ID, nil, nil, &red); err != nil {
+		t.Error(err)
+	}
+	if err = f.DeleteLabel(t.Context(), Room, rooms[0].ID); err != nil {
+		t.Error(err)
+	}
+	seed(false, []config.Category{{Name: "Phone", Icon: "tv"}, {Name: "Lamp", Icon: "lamp"}}, []string{"Ben"}, []string{"Attic", "Kitchen"})
+	if categories, err = f.Categories(t.Context()); err != nil || len(categories) != 2 || categories[0].Colour != red || categories[0].Icon != "phone" {
+		t.Errorf("got %+v, error %v", categories, err)
+	}
+	if rooms, err = f.Labels(t.Context(), Room); err != nil || len(rooms) != 1 || rooms[0].Name != "Kitchen" {
+		t.Errorf("got %+v, error %v", rooms, err)
+	}
 	name := "Phones"
+	if _, err = f.UpdateLabel(t.Context(), Owner, 999, &name, nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("editing one that doesn't exist gave %v", err)
+	}
 	var conflict ConflictError
-	if _, err = f.UpdateCategory(t.Context(), phone.ID, &name, nil, nil); !errors.As(err, &conflict) {
-		t.Errorf("editing one from the settings gave %v", err)
-	}
-	if err = f.DeleteCategory(t.Context(), phone.ID); !errors.As(err, &conflict) {
-		t.Errorf("deleting one from the settings gave %v", err)
-	}
 	if _, err = f.AddCategory(t.Context(), " Phone ", "", ""); !errors.As(err, &conflict) {
 		t.Errorf("a second Phone gave %v", err)
 	}
 	if got, err := f.UpdateCategory(t.Context(), tv.ID, &name, nil, nil); err != nil || got.Name != "Phones" || got.Icon != "tv" {
 		t.Errorf("got %+v, error %v", got, err)
 	}
-	if _, err = f.RenameLabel(t.Context(), Room, rooms[1].ID, "Hall"); !errors.As(err, &conflict) {
-		t.Errorf("renaming a room from the settings gave %v", err)
+	hall, custom, bad := "Hall", "#1e90ff", "#1E90FF; x"
+	if got, err := f.UpdateLabel(t.Context(), Room, rooms[0].ID, &hall, nil); err != nil || got.Name != hall || got.Colour != rooms[0].Colour {
+		t.Errorf("got %+v, error %v", got, err)
 	}
-	if _, err = f.AddLabel(t.Context(), Owner, " "); err == nil {
+	if got, err := f.UpdateLabel(t.Context(), Room, rooms[0].ID, nil, &custom); err != nil || got.Name != hall || got.Colour != custom {
+		t.Errorf("got %+v, error %v", got, err)
+	}
+	var invalidColour InvalidError
+	if _, err = f.UpdateLabel(t.Context(), Room, rooms[0].ID, nil, &bad); !errors.As(err, &invalidColour) {
+		t.Errorf("a wrong colour gave %v", err)
+	}
+	if got, err := f.AddLabel(t.Context(), Room, "Cellar", ""); err != nil || got.Colour != Colours[1] {
+		t.Errorf("got %+v, error %v", got, err)
+	}
+	if _, err = f.AddLabel(t.Context(), Owner, " ", ""); err == nil {
 		t.Error("an owner without a name was accepted")
 	}
 

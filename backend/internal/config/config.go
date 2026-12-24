@@ -65,7 +65,7 @@ type Scan struct {
 	Subnet    netip.Prefix
 }
 
-// Category is a category seeded at startup.
+// Category is a category that a new database starts with.
 type Category struct {
 	Name string
 	Icon string

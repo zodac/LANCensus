@@ -21,12 +21,14 @@ RUN go mod download
 
 COPY backend/ .
 COPY --from=frontend /src/frontend/dist/ internal/web/ui/
+COPY VERSION ./
 
 ARG TARGETOS TARGETARCH
-ARG VERSION="development"
+# Empty: the version in the VERSION file
+ARG VERSION=""
 # The file capability gives a non-root user raw sockets. It has no effect with `no-new-privileges`, so leave that off
 RUN CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
-        go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /lancensus ./cmd/lancensus \
+        go build -trimpath -ldflags="-s -w -X main.version=${VERSION:-$(cat VERSION)}" -o /lancensus ./cmd/lancensus \
     && setcap cap_net_raw+ep /lancensus
 
 
@@ -49,7 +51,7 @@ ARG GIT_REVISION="0000000000000000000000000000000000000000"
 ARG VERSION="0.0.0"
 LABEL org.opencontainers.image.created="${BUILD_DATE}" \
       org.opencontainers.image.description="A small self-hosted device inventory for a home network" \
-      org.opencontainers.image.licenses="0BSD AND MIT AND ISC AND BSD-3-Clause AND Apache-2.0 AND MPL-2.0" \
+      org.opencontainers.image.licenses="0BSD AND MIT AND ISC AND BSD-3-Clause AND Apache-2.0 AND MPL-2.0 AND OFL-1.1" \
       org.opencontainers.image.revision="${GIT_REVISION}" \
       org.opencontainers.image.source="https://github.com/zodac/LANCensus" \
       org.opencontainers.image.title="LANCensus" \

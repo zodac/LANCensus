@@ -22,7 +22,7 @@ func EmbeddedUI() (fs.FS, error) {
 }
 
 // contentPolicy lets a page use nothing but the app's own files, whatever a device's name or vendor holds.
-const contentPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; " +
+const contentPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; " +
 	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // registerUI serves the interface's files, and its one page at each address that it has a view for (frontend/src/app.tsx).
@@ -35,7 +35,7 @@ func registerUI(mux *routes, files fs.FS, brand Brand, icons Icons) {
 		}
 		serveContent(w, r, "text/html; charset=utf-8", content)
 	}
-	for _, pattern := range []string{"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /about"} {
+	for _, pattern := range []string{"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /settings", "GET /about"} {
 		mux.HandleFunc(pattern, page)
 	}
 	mux.HandleFunc("GET /logo", serveImage(files, brand.Logo))

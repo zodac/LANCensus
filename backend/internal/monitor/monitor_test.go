@@ -292,3 +292,10 @@ func TestLongMessage(t *testing.T) {
 		t.Errorf("got %q\n%q", title, body)
 	}
 }
+
+func TestDescribe(t *testing.T) {
+	got := describe(store.Sighting{MAC: "9c:05:d6:10:20:0a", IP: netip.MustParseAddr("192.168.1.2")}, "", "eth0")
+	if want := "192.168.1.2, 9C:05:D6:10:20:0A, unknown vendor, on eth0"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

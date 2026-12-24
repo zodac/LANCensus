@@ -35,16 +35,18 @@ type Scans interface {
 
 // API answers the requests under /api.
 type API struct {
-	Version string
-	Brand   Brand
-	Icons   Icons
-	Store   *store.Store
-	Scans   Scans
-	Ports   *portscan.Scanner
-	Vendor  func(mac net.HardwareAddr) string
-	Wake    func(interfaceName string, mac net.HardwareAddr) error
-	Auth    *auth.Auth                                          // nil: there is no sign-in, and everybody is an administrator
-	Notify  func(ctx context.Context, title, body string) error // nil: notifications are off
+	Version      string
+	ScanInterval string // SCAN_INTERVAL
+	NotifyTag    string // APPRISE_TAG
+	Brand        Brand
+	Icons        Icons
+	Store        *store.Store
+	Scans        Scans
+	Ports        *portscan.Scanner
+	Vendor       func(mac net.HardwareAddr) string
+	Wake         func(interfaceName string, mac net.HardwareAddr) error
+	Auth         *auth.Auth                                          // nil: there is no sign-in, and everybody is an administrator
+	Notify       func(ctx context.Context, title, body string) error // nil: notifications are off
 }
 
 // problem is an error with its own status, whose text is for the user.
@@ -79,12 +81,12 @@ func (a *API) register(mux *routes) {
 
 		"GET /api/owners":         a.listLabels(store.Owner),
 		"POST /api/owners":        a.addLabel(store.Owner),
-		"PATCH /api/owners/{id}":  withID(a.renameLabel(store.Owner)),
+		"PATCH /api/owners/{id}":  withID(a.editLabel(store.Owner)),
 		"DELETE /api/owners/{id}": withID(a.deleteLabel(store.Owner)),
 
 		"GET /api/rooms":         a.listLabels(store.Room),
 		"POST /api/rooms":        a.addLabel(store.Room),
-		"PATCH /api/rooms/{id}":  withID(a.renameLabel(store.Room)),
+		"PATCH /api/rooms/{id}":  withID(a.editLabel(store.Room)),
 		"DELETE /api/rooms/{id}": withID(a.deleteLabel(store.Room)),
 
 		"POST /api/restore": a.restore,
@@ -429,25 +431,27 @@ func (a *API) listLabels(kind store.LabelKind) endpoint {
 func (a *API) addLabel(kind store.LabelKind) endpoint {
 	return func(r *http.Request) (int, any, error) {
 		var body struct {
-			Name string `json:"name"`
+			Name   string `json:"name"`
+			Colour string `json:"colour"`
 		}
 		if err := readJSON(r, &body); err != nil {
 			return 0, nil, err
 		}
-		label, err := a.Store.AddLabel(r.Context(), kind, body.Name)
+		label, err := a.Store.AddLabel(r.Context(), kind, body.Name, body.Colour)
 		return http.StatusCreated, label, err
 	}
 }
 
-func (a *API) renameLabel(kind store.LabelKind) func(*http.Request, int64) (int, any, error) {
+func (a *API) editLabel(kind store.LabelKind) func(*http.Request, int64) (int, any, error) {
 	return func(r *http.Request, id int64) (int, any, error) {
 		var body struct {
-			Name string `json:"name"`
+			Name   *string `json:"name"`
+			Colour *string `json:"colour"`
 		}
 		if err := readJSON(r, &body); err != nil {
 			return 0, nil, err
 		}
-		label, err := a.Store.RenameLabel(r.Context(), kind, id, body.Name)
+		label, err := a.Store.UpdateLabel(r.Context(), kind, id, body.Name, body.Colour)
 		return http.StatusOK, label, err
 	}
 }
@@ -503,10 +507,12 @@ func (a *API) restore(r *http.Request) (int, any, error) {
 
 func (a *API) status(*http.Request) (int, any, error) {
 	return http.StatusOK, struct {
-		Version       string `json:"version"`
-		Notifications bool   `json:"notifications"`
+		Version         string `json:"version"`
+		ScanInterval    string `json:"scanInterval"`
+		Notifications   bool   `json:"notifications"`
+		NotificationTag string `json:"notificationTag"`
 		monitor.State
-	}{a.Version, a.Notify != nil, a.Scans.State()}, nil
+	}{a.Version, a.ScanInterval, a.Notify != nil, a.NotifyTag, a.Scans.State()}, nil
 }
 
 func (a *API) scanNow(*http.Request) (int, any, error) {

@@ -39,6 +39,7 @@ type Device struct {
 	LastSeen    *time.Time `json:"lastSeen"`
 	OnlineSince *time.Time `json:"onlineSince"`
 	MACs        []MAC      `json:"macs"`
+	Hours       []Status   `json:"hours"`            // of the last day, the oldest first. Online: at least once in that hour
 	Uptime      *Uptime    `json:"uptime,omitempty"` // only when one device is asked for
 }
 
@@ -131,6 +132,13 @@ func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int
 			device.MACs = append(device.MACs, one)
 			return nil
 		})
+		if err != nil {
+			return err
+		}
+		hours, err := readHours(ctx, tx, id, now, now.Add(-rules.Grace))
+		for i := range devices {
+			devices[i].Hours = hours.of(devices[i].ID)
+		}
 		return err
 	})
 	if err != nil {

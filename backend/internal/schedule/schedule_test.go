@@ -28,6 +28,16 @@ func at(t *testing.T, text string) time.Time {
 	return parsed
 }
 
+func TestString(t *testing.T) {
+	for text, want := range map[string]string{
+		"30s": "30s", "90s": "90s", "120s": "2m", "5m": "5m", "60m": "1h", "1d": "24h", "@hourly": "@hourly", "*/15 * * * *": "*/15 * * * *",
+	} {
+		if got := parse(t, text).String(); got != want {
+			t.Errorf("%q: got %q, want %q", text, got, want)
+		}
+	}
+}
+
 func TestNext(t *testing.T) {
 	for _, test := range []struct{ schedule, now, want string }{
 		{"2m", "2026-01-05 10:07", "2026-01-05 10:09"},

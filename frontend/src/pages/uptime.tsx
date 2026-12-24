@@ -1,5 +1,5 @@
-import { createMemo, createSignal, For, Show, type JSX } from "solid-js"
-import type { Uptime } from "../api"
+import { createMemo, createSignal, For, Index, Show, type JSX } from "solid-js"
+import type { Status, Uptime } from "../api"
 import { exact } from "../format"
 import { statusNames } from "../parts"
 import { state } from "../state"
@@ -10,6 +10,29 @@ const LONGEST_LIST = 100
 
 const time = (milliseconds: number): string => exact(new Date(milliseconds).toISOString())
 const describe = (span: Span): string => `${statusNames[span.status]}: ${time(span.from)} to ${time(span.until)}`
+
+const HOUR = 3_600_000
+const BAR = 6
+
+// The last day in the device list: a bar for each hour.
+export function Hours(props: { hours: Status[] }): JSX.Element {
+    const online = (): number => props.hours.filter(hour => hour === "online").length
+    const clock = (hoursAgo: number): string => new Date(state.now.getTime() - hoursAgo * HOUR).toLocaleTimeString(undefined, { timeStyle: "short" })
+    return (
+        <svg
+            class="timeline hours" viewBox={`0 0 ${String(props.hours.length * BAR)} 20`} preserveAspectRatio="none"
+            role="img" aria-label={`Online in ${String(online())} of the last ${String(props.hours.length)} hours`}
+        >
+            <Index each={props.hours}>
+                {(hour, index) => (
+                    <rect class={hour()} x={index * BAR} width={BAR - 1} y={hour() === "offline" ? 13 : 0} height={hour() === "offline" ? 7 : 20}>
+                        <title>{`${statusNames[hour()]}: ${clock(props.hours.length - index)} to ${clock(props.hours.length - index - 1)}`}</title>
+                    </rect>
+                )}
+            </Index>
+        </svg>
+    )
+}
 
 // The percentages choose what the timeline shows. A status differs in height as well as in colour.
 export function UptimePanel(props: { uptime: Uptime | undefined }): JSX.Element {

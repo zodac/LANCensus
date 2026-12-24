@@ -13,7 +13,7 @@ import (
 
 const (
 	backupFormat  = "lancensus-backup"
-	backupVersion = 3 // 2 added the alerts, and 3 the rooms
+	backupVersion = 4 // 2 added the alerts, 3 the rooms, and 4 the colours of owners and rooms
 )
 
 // Backup is everything about the devices except when each was online. It has their last addresses too, as after a loss not every
@@ -40,7 +40,8 @@ type BackupCategory struct {
 
 // BackupLabel is an owner or a room in a backup.
 type BackupLabel struct {
-	Name string `json:"name"`
+	Name   string `json:"name"`
+	Colour string `json:"colour"` // empty before version 4, which had none
 }
 
 // BackupDevice is a device in a backup.
@@ -157,7 +158,7 @@ func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 }
 
 func backupLabels(ctx context.Context, tx pgx.Tx, kind LabelKind) ([]BackupLabel, error) {
-	rows, err := tx.Query(ctx, "SELECT name FROM "+kind.table()+" ORDER BY lower(name), id")
+	rows, err := tx.Query(ctx, "SELECT name, colour FROM "+kind.table()+" ORDER BY lower(name), id")
 	if err != nil {
 		return nil, err
 	}
@@ -177,11 +178,11 @@ func (b *Backup) check() error {
 		}
 		categories[c.Name] = true
 	}
-	owners, err := checkLabels(Owner, b.Owners)
+	owners, err := checkLabels(Owner, b.Owners, b.Version)
 	if err != nil {
 		return err
 	}
-	rooms, err := checkLabels(Room, b.Rooms)
+	rooms, err := checkLabels(Room, b.Rooms, b.Version)
 	if err != nil {
 		return err
 	}
@@ -195,10 +196,14 @@ func (b *Backup) check() error {
 }
 
 // checkLabels returns the names that a device may have, which include none.
-func checkLabels(kind LabelKind, labels []BackupLabel) (map[string]bool, error) {
+func checkLabels(kind LabelKind, labels []BackupLabel, version int) (map[string]bool, error) {
 	names := map[string]bool{"": true}
 	for _, l := range labels {
-		if err := plainLabel(l.Name); err != nil {
+		err := plainLabel(l.Name)
+		if l.Colour != "" || version >= 4 {
+			err = errors.Join(err, validColour(l.Colour))
+		}
+		if err != nil {
 			return nil, InvalidError(fmt.Sprintf("%s %q: %s", kind, l.Name, firstLine(err)))
 		}
 		names[l.Name] = true
@@ -243,10 +248,10 @@ func (d *BackupDevice) check(categories, owners, rooms, macs map[string]bool) er
 			return err
 		}
 		if macs[mac] {
-			return InvalidError("its MAC address " + mac + " is in the backup twice")
+			return InvalidError("its MAC address " + strings.ToUpper(mac) + " is in the backup twice")
 		}
 		if (m.FirstSeen == nil) != (m.LastSeen == nil) || (m.FirstSeen != nil && m.LastSeen.Before(*m.FirstSeen)) {
-			return InvalidError("the dates of " + mac + " don't fit together")
+			return InvalidError("the dates of " + strings.ToUpper(mac) + " don't fit together")
 		}
 		for _, a := range m.Addresses {
 			if ip, err := netip.ParseAddr(a.IP); err != nil || !ip.Is4() {
@@ -312,10 +317,7 @@ func restoreLabels(ctx context.Context, tx pgx.Tx, b Backup) (labelIDs, error) {
 		var id int64
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO category (name, icon, colour) VALUES ($1, $2, $3)
-			ON CONFLICT (name) DO UPDATE SET
-				icon = CASE WHEN category.from_environment THEN category.icon ELSE excluded.icon END,
-				colour = CASE WHEN category.from_environment THEN category.colour ELSE excluded.colour END
-			RETURNING id`, c.Name, c.Icon, c.Colour).Scan(&id); err != nil {
+			ON CONFLICT (name) DO UPDATE SET icon = excluded.icon, colour = excluded.colour RETURNING id`, c.Name, c.Icon, c.Colour).Scan(&id); err != nil {
 			return labelIDs{}, fmt.Errorf("restore category %q: %w", c.Name, err)
 		}
 		ids.categories[c.Name] = &id
@@ -331,9 +333,13 @@ func restoreLabels(ctx context.Context, tx pgx.Tx, b Backup) (labelIDs, error) {
 func restoreNames(ctx context.Context, tx pgx.Tx, kind LabelKind, labels []BackupLabel) (map[string]*int64, error) {
 	ids := map[string]*int64{}
 	for _, l := range labels {
+		next, err := nextColour(ctx, tx, kind)
+		if err != nil {
+			return nil, err
+		}
 		var id int64
-		if err := tx.QueryRow(ctx, "INSERT INTO "+kind.table()+` (name) VALUES ($1)
-			ON CONFLICT (name) DO UPDATE SET name = excluded.name RETURNING id`, l.Name).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, "INSERT INTO "+kind.table()+` AS label (name, colour) VALUES ($1, coalesce(nullif($2, ''), $3))
+			ON CONFLICT (name) DO UPDATE SET colour = coalesce(nullif($2, ''), label.colour) RETURNING id`, l.Name, l.Colour, next).Scan(&id); err != nil {
 			return nil, fmt.Errorf("restore %s %q: %w", kind, l.Name, err)
 		}
 		ids[l.Name] = &id

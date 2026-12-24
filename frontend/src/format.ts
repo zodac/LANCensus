@@ -32,6 +32,20 @@ export function count(number: number, one: string, many = `${one}s`): string {
     return `${String(number)} ${number === 1 ? one : many}`
 }
 
+// SCAN_INTERVAL in words: "5 minutes after each scan", or its cron schedule as it is.
+export function interval(text: string): string {
+    const [, number, unit] = /^(\d+)([smh])$/.exec(text) ?? []
+    if (number === undefined) {
+        return text
+    }
+    return `${count(Number(number), unit === "s" ? "second" : unit === "m" ? "minute" : "hour")} after each scan`
+}
+
+// The app keeps MAC addresses in small letters, and shows them in capitals.
+export function macText(mac: string | undefined): string {
+    return mac?.toUpperCase() ?? ""
+}
+
 export function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error)
 }

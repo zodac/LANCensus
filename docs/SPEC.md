@@ -15,7 +15,8 @@ it.
 Decided.
 
 - **Minimal.** Anything that doesn't serve the purpose above needs a reason to be there, and so does every dependency.
-- **Settings come from environment variables only.** There is no config file and no settings form.
+- **Settings come from environment variables only.** There is no config file and no settings form. Categories, owners and rooms are data, not settings:
+  their variables only fill a new instance.
 - **Go and PostgreSQL.** No other database, no cache, no metrics export.
 - **One container**, on the host's network, beside a PostgreSQL container.
 - **Works with no internet access.** No CDN, remote fonts or remote icons.
@@ -51,7 +52,7 @@ Go lives in `backend/` (module `github.com/zodac/LANCensus`, program `lancensus`
 ## Data model
 
 A device is not a MAC address: it has one or more. Times are `timestamptz`, MACs use the `macaddr` type (which makes letter case irrelevant), and
-addresses use `inet`.
+addresses use `inet`. The API and backups write a MAC in small letters. Pages, notifications and the log show it in capitals.
 
 | Table | Columns |
 | ----- | ------- |
@@ -60,8 +61,9 @@ addresses use `inet`.
 | `mac_address` | `mac` and `target` (primary key together), `ip`, `last_seen`, `missed` (successful scans in a row without an answer) |
 | `presence` | `mac`, `online_from`, `online_until` (null while online) |
 | `coverage` | `target`, `covered_from`, `covered_until` |
-| `category` | `id`, `name` (unique), `icon`, `colour`, `from_environment` |
-| `owner`, `room` | `id`, `name` (unique), `from_environment` |
+| `category` | `id`, `name` (unique), `icon`, `colour` |
+| `owner`, `room` | `id`, `name` (unique), `colour` |
+| `seeded` | One row, once the settings have filled the database with its first categories, owners and rooms |
 | `session` | `id` (hash of the cookie), `issuer`, `subject`, `display_name`, `role`, `expires_at` |
 
 - **Presence belongs to the MAC**, not the device. A device is online if any of its MACs is, and merging or splitting never rewrites history.
@@ -71,7 +73,8 @@ addresses use `inet`.
   several subnets with the same MAC. The MAC alone still identifies the device.
 - Migrations are never edited once released: a change is a new one.
 - An owner is a label for a person. It isn't linked to who signs in.
-- A room is where a device is. Like an owner it is only a name, without an icon or colour.
+- A room is where a device is. Like an owner it has a name and a colour, but no icon.
+- A colour is the name of one of ten presets, or a code such as `#1e90ff`.
 
 ## Behaviour
 
@@ -101,10 +104,11 @@ addresses use `inet`.
 
 ### Devices
 
-- **List:** name, category, owner, room, IP (a link to `http://<ip>`), MAC, vendor, last seen or online since, known, online. Refreshes every minute
-  without losing the search, filters, sort or an edit in progress.
+- **List:** name, category, owner, room, IP (a link to `http://<ip>`), MAC, vendor, last seen or online since, uptime of the last day, known,
+  online. Refreshes every minute without losing the search, filters, sort or an edit in progress.
 - **Search** by any text shown except times, and by DNS name. Every word must match. **Filter** by category, owner, room, target, known and online, in
-  any combination. **Sort** by any column, with IPs in numeric order. Empty cells sort last. The browser remembers filters and sort.
+  any combination. **Sort** by any column, with IPs in numeric order. Empty cells sort last. The browser remembers filters,
+  sort and columns.
 - **Counts** of total, online, offline and new devices, as the tiles in [Device list](#device-list) describe.
 - **Edit** name, category, owner, room, notes, known and alerts. Names may hold any character, `/` included.
 - **Add** a device by hand from its MAC, with an optional name. It starts as known. A MAC that already exists returns the existing device and changes
@@ -115,9 +119,12 @@ addresses use `inet`.
 
 ### Categories, owners and rooms
 
-The interface calls them labels. Seeded from `CATEGORIES`, `OWNERS` and `ROOMS` at startup. Seeded ones are read-only in the UI, which names the
-variable; others can be added, renamed and deleted there. Deleting one leaves its devices without it. One removed from the environment becomes an
-ordinary editable one, so no device loses it by accident.
+The interface calls them labels. `CATEGORIES`, `OWNERS` and `ROOMS` fill a new instance with them at its first start (Decided), and do nothing after
+that. From then on all of them are added, changed and deleted in the app, and one that was deleted stays away. The database records that it was filled,
+so an empty list of categories isn't taken for a new instance. Deleting a label leaves its devices without it.
+
+Each has a colour: a preset, or a custom one from a colour wheel with a brightness slider, or as RGB numbers. One made without a colour, such as from
+the settings, gets the next preset.
 
 ### Uptime
 
@@ -125,6 +132,8 @@ ordinary editable one, so no device loses it by accident.
   restored backup doesn't count, as a backup has no presence. A device with several MACs is online for the union of their times. Time without
   coverage counts as neither. With no coverage at all, show "no data", not 0%. A figure is rounded away from 0% and 100%, which mean never and
   always.
+- The list shows the last 24 hours as one status each: online if a device answered at least once in that hour, offline if it was scanned but never
+  answered, and otherwise unknown. It comes from the same presence and coverage, so nothing more is stored.
 - PostgreSQL multiranges (`range_agg`, `*`) work out the online and offline periods in the query, and the percentages are sums of them.
 - The device page has a timeline with online, offline and unknown time.
 - Presence and coverage older than `PRESENCE_RETENTION_DAYS` are deleted daily. A presence that is still open is kept, and
@@ -139,7 +148,7 @@ ordinary editable one, so no device loses it by accident.
   nothing until it returns.
 - All the devices found by one scan go in one message, naming each device's IP, MAC, vendor and interface. Every new device is also logged.
 - Sent outside the scan loop, with a timeout and a few retries. A stopped Apprise never delays a scan.
-- A test button on the About page reports whether Apprise accepted the message.
+- A test button on the Settings page reports whether Apprise accepted the message.
 
 ### Network tools
 
@@ -149,20 +158,23 @@ ordinary editable one, so no device loses it by accident.
 
 ### Backup and restore
 
-- **Backup** is one JSON file, downloaded from the About page: categories, owners, rooms, and devices with every detail that a person entered (name,
+- **Backup** is one JSON file, downloaded from the Settings page: categories, owners, rooms, and devices with every detail that a person entered (name,
   category, owner, room, notes, known, alerts) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target. A detail that
   becomes editable later, such as the vendor, goes in it too.
 - The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
 - It leaves out presence and coverage. PostgreSQL's own `pg_dump` keeps everything.
 - **Restore** works on a system that has scanned already. Devices are matched by MAC, and the backup wins: its details, and which MACs are one
-  device. Devices that it doesn't hold stay, and so do the look of categories from the settings and whatever a scan saw more recently.
+  device. Devices that it doesn't hold stay, and so does whatever a scan saw more recently.
 - A backup is checked completely first, and then stored completely or not at all. Restoring it twice changes nothing.
-- The file has a format version. A newer one than the program knows is refused. One from before there were rooms leaves them alone.
+- The file has a format version. A newer one than the program knows is refused. One from before there were rooms leaves them alone, and
+  one from before owners and rooms had colours leaves those alone.
 
-### About page
+### Settings and About pages
 
-Version, scan targets with the state of the last scan, the notification test, backup and restore, and a credit and link to
-WatchYourLAN. It never shows an address or secret of PostgreSQL, Apprise or OIDC.
+- **Settings** shows whether notifications are on, with Apprise's tag and the test; the scan interval, and the scan targets with the state of the last
+  scan; and backup and restore. It changes no setting, as those are environment variables, and names the variables instead.
+- **About** has the version, and credits with links to WatchYourLAN, Lucide and Chivo.
+- Neither ever shows an address or secret of PostgreSQL, Apprise or OIDC.
 
 ## Interface
 
@@ -175,7 +187,8 @@ of its code or images are ever copied into the app, its MIT notice must go with 
 ### Layout
 
 - **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (categories, owners and
-  rooms) and **About**. The version is at the bottom. On a phone it is hidden behind a menu button.
+  rooms), **Settings** and **About**. The logo and title lead to the devices. The version is at the bottom. Its edge can be dragged, or moved with the
+  arrow keys, to make it wider or narrower, and the browser remembers that. On a phone it is hidden behind a menu button.
 - **Top bar:** devices online out of the total, a "new" count, **Scan now**, and the signed-in user with a sign-out menu. A failed scan shows
   here on every page.
 - **Content:** panels with rounded corners and a thin border on a slightly darker page. No shadows or gradients.
@@ -189,13 +202,20 @@ The home page, from top to bottom:
 2. A row of controls, which wraps in a narrow window: tabs for all, online and offline; a **New** toggle that combines with any tab; search; and
    menus for category, owner, room and scan target. Then **Add device**.
 3. The table. The **device** column holds the category's icon, the name, a "New" badge, the MAC in small monospaced text ("+1" if there are more)
-   and the category as a coloured pill. Then owner, room, IP, vendor, status as a pill with a dot, and last seen as relative time, with the exact time
+   and the category as a coloured pill. Then owner, room, IP, vendor, status as a pill with a dot, uptime as a bar for each of
+   the last 24 hours, and last seen as relative time, with the exact time
    on hover. Clicking a row opens the device, and clicking an IP opens it in the browser.
 
+Dragging a column's header moves the column. A menu at the end of the header shows, hides and moves columns, also from the keyboard, and resets them.
+The device column can't be hidden. Hidden columns are still searched.
+
 "New" means not yet known. Clicking the badge marks the device as known. Ticking rows shows a bar with **Merge** and **Delete**, which
-only ever act on ticked rows that the filters show. On a phone, vendor, owner, room and last seen are hidden, and the page never scrolls sideways.
+only ever act on ticked rows that the filters show. On a phone, vendor, owner, room, uptime and last seen are hidden, and the page never
+scrolls sideways. The table takes the whole width of the window, and scrolls inside its panel where the columns need more.
 
 ### Device page
+
+It opens with a short animation, except where the browser asks for reduced motion.
 
 1. A header panel: icon, name, category, owner, room and status, with small boxes for IP, MAC, last seen or online since, and 30-day uptime.
 2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the timeline below them, and the same
@@ -222,14 +242,18 @@ The logo's slate and sky replace LanLens's indigo. The theme follows the browser
 | Errors, delete | `#fca5a5` | `#b91c1c` |
 
 - **Proposed:** offline is the quieter text colour, not LanLens's red. A phone or laptop being off is normal at home, so red is kept for problems.
-- Pills use their colour as text on a faint tint of it. Category colours come from a fixed set that is readable in both themes. Colour is never the
+- Pills are rectangles with slightly rounded corners, always one line, and a label too long for that is cut short. Pills use their colour as text on a
+  faint tint of it. The presets are readable in both themes. A custom
+  colour keeps its hue, and is drawn lighter in the dark theme or darker in the light one as far as reading it needs. Colour is never the
   only sign: every status also has a word.
-- Fonts are the system's own, with a monospaced one for addresses. Nothing is downloaded.
+- The font is Chivo, with Chivo Mono for addresses, so the app looks the same on every device. Every zero has a slash, to tell it from an O.
+  Both are built in: all Latin letters in weights 400 to 700, about 85 KB. Other scripts use the system's font. `generate_fonts.sh` makes the
+  files, as the ready-made web versions have no slashed zero.
 - Everything works from the keyboard with a visible focus outline, and text meets WCAG AA contrast.
 
 ### Left out of LanLens's interface
 
-Dashboards, topology map, services directory, DHCP monitor, deep scan, notification list, settings pages, archived devices, connect buttons, and
+Dashboards, topology map, services directory, DHCP monitor, deep scan, notification list, forms for settings, archived devices, connect buttons, and
 language and theme switches.
 
 ## API
@@ -249,7 +273,7 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 | `POST /api/devices/{id}/split` | Detach the MAC in the body |
 | `POST /api/devices/{id}/wake`, `POST /api/devices/{id}/port-scan` | Network tools |
 | `GET`, `POST /api/categories`; `PATCH`, `DELETE /api/categories/{id}` | The same four exist for `/api/owners` and `/api/rooms` |
-| `GET /api/status`, `POST /api/scan` | Version, targets and last scan; scan now |
+| `GET /api/status`, `POST /api/scan` | Version, scan interval, targets, last scan, and whether notifications are on with their tag; scan now |
 | `GET /api/backup`, `POST /api/restore` | Download a backup; restore the one in the body, and count the devices added and updated |
 | `POST /api/notifications/test` | Send a test |
 | `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout`, `POST /auth/password`, `GET /api/me` | Sign-in; which ways of signing in are on, who is signed in, and their role |
@@ -296,8 +320,8 @@ file, and setting both is an error. Unquoted numbers and booleans in a Compose f
 | `SCAN_INTERVAL` | When to scan: a wait after each scan from `1s` to `24h`, or a cron schedule such as `@hourly`, in the time zone of `TZ` | `5m` |
 | `OFFLINE_AFTER_MISSED_SCANS` | Grace period | `3` |
 | `PRESENCE_RETENTION_DAYS` | How long to keep uptime data | `365` |
-| `CATEGORIES` | Seeded categories with icons, such as `Phone:smartphone,Laptop:laptop`. The icons are Lucide's, and any other name is drawn as a plain device, with a warning in the log. Each gets the next colour of the set | A short built-in list |
-| `OWNERS`, `ROOMS` | Seeded owners and rooms, separated by commas | None |
+| `CATEGORIES` | Categories of a new instance, with icons, such as `Phone:smartphone,Laptop:laptop`. The icons are Lucide's, and any other name is drawn as a plain device, with a warning in the log. Each gets the next colour of the set | A short built-in list |
+| `OWNERS`, `ROOMS` | Owners and rooms of a new instance, separated by commas | None |
 | `APPRISE_URL` † | Full notify address, such as `http://127.0.0.1:8000/notify/lancensus` | None (off) |
 | `APPRISE_TAG` | Which of Apprise's services to use | None (untagged ones) |
 | `OIDC_ENABLED` | Let people log in with an OpenID Connect provider | `false` |
@@ -325,7 +349,7 @@ Each was found in the old app, and each needs a test here.
 | A rescan started a second loop beside the first, sharing state without locks | Scanning 1 |
 | Editing and deleting were unauthenticated `GET`s | Security 1 and 8 |
 | Scan options went to a command run as root, and could write files | Security 10 |
-| The API returned the notification address, password included | About page |
+| The API returned the notification address, password included | Settings and About pages |
 | Settings saved in the UI were overridden by the environment at restart | Principles |
 | `port: 8840` without quotes crashed the app | Settings |
 | MACs that differed only in case made two devices | Data model |
@@ -336,7 +360,8 @@ Each was found in the old app, and each needs a test here.
 
 Adapt the workflows and scripts in `reference/.github`, which follow the owner's other projects.
 
-- `VERSION` holds the bare next version. `RELEASE_NOTES.md` is optional text for the top of the next GitHub release, and is emptied after it.
+- `VERSION` holds the bare next version. An image built by hand takes its version from there too. `RELEASE_NOTES.md` is optional
+  text for the top of the next GitHub release, and is emptied after it.
 - **Releases:** a push to `main` that changes the app is a release. The gate runs, `THIRD_PARTY_NOTICES.txt` is regenerated, the image is built for
   `amd64` and `arm64`, the commit is tagged, a GitHub release is created, and `VERSION` moves to the next patch. A minor or major release is a hand
   edit of `VERSION`.
@@ -361,7 +386,7 @@ Adapt the workflows and scripts in `reference/.github`, which follow the owner's
 ## Licence
 
 BSD Zero Clause. LANCensus takes ideas and behaviour from WatchYourLAN (MIT) but none of its code, so its notice isn't needed. The README and the
-About page credit it, and Lucide (ISC and MIT) too. The image carries the licence texts of everything compiled into the program.
+About page credit it, and Lucide (ISC and MIT) and Chivo (OFL 1.1) too. The image carries the licence texts of everything compiled into the program.
 
 ## Build order
 

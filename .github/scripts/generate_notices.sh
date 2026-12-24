@@ -3,7 +3,7 @@
 # Script Name:  generate_notices.sh
 #
 # Description:  Writes THIRD_PARTY_NOTICES.txt: the licence texts of everything compiled into the program (Go itself,
-#               the Go modules, and the npm packages of the interface). Their licences ask for these to go with every copy, so the Docker image includes the file.
+#               the Go modules, and the npm packages and fonts of the interface). Their licences ask for these to go with every copy, so the Docker image includes the file.
 #               publish.yml runs this for each release and commits the result, so nobody needs to run it by hand. Between
 #               releases the committed file can therefore be behind the dependencies.
 #
@@ -81,6 +81,10 @@ mkdir -p "${CACHE_DIR}"
                 cat "${licence}"
                 echo
             done < packages'
+
+    line="$(printf '=%.0s' {1..80})"
+    printf '\n%s\nChivo and Chivo Mono, cut down to the characters used (LICENSE.txt)\n%s\n\n' "${line}" "${line}"
+    cat frontend/src/fonts/LICENSE.txt
 } > "${notices}"
 
 if [[ "${1:-}" == "--check" ]]; then

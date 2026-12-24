@@ -1,12 +1,12 @@
 import { For, type JSX } from "solid-js"
 import { change, type Device } from "../api"
 import { displayName, mainMac } from "../devices"
-import { count } from "../format"
+import { count, macText } from "../format"
 import { FormDialog } from "../parts"
 import { refresh } from "../state"
 
 export function describe(device: Device): string {
-    return [displayName(device), device.ip, mainMac(device)?.mac].filter(text => text !== undefined && text !== "").join(" · ")
+    return [displayName(device), device.ip, macText(mainMac(device)?.mac)].filter(text => text !== undefined && text !== "").join(" · ")
 }
 
 export function DeleteDialog(props: { devices: Device[], onDone(): void, onClose(): void }): JSX.Element {

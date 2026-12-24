@@ -4,9 +4,9 @@ import { countDevices, mainMac, narrow, search, sortDevices, targetsOf, type Col
 import { ago } from "./format"
 
 const labels = {
-    categories: [{ id: 1, name: "Phone", icon: "phone", colour: "sky", fromEnvironment: true }],
-    owners: [{ id: 5, name: "Zoë", fromEnvironment: false }],
-    rooms: [{ id: 7, name: "Kitchen", fromEnvironment: false }],
+    categories: [{ id: 1, name: "Phone", icon: "phone", colour: "sky" }],
+    owners: [{ id: 5, name: "Zoë", colour: "pink" }],
+    rooms: [{ id: 7, name: "Kitchen", colour: "#1e90ff" }],
 }
 const anything: Filters = { tab: "all", onlyNew: false, category: "", owner: "", room: "", target: "" }
 
@@ -20,7 +20,7 @@ function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Part
 function device(id: number, more: Partial<Device> = {}): Device {
     return {
         id, name: "", categoryId: null, ownerId: null, roomId: null, notes: "", known: true, alerts: false, createdAt: "", status: "online", ip: "",
-        firstSeen: null, lastSeen: null, onlineSince: null, macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
+        firstSeen: null, lastSeen: null, onlineSince: null, hours: [], macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
     }
 }
 
@@ -98,4 +98,15 @@ test("times are relative", () => {
     expect(ago("2026-03-10T09:00:00Z", now)).toBe("3 hours ago")
     expect(ago("2026-03-01T09:00:00Z", now)).toBe("1 week ago")
     expect(ago("2024-01-01T00:00:00Z", now)).toBe("2 years ago")
+})
+
+test("uptime sorts by the share of the scanned hours, and a device without any goes last", () => {
+    const always = device(1, { hours: ["unknown", "online"] })
+    const half = device(2, { hours: ["offline", "online"] })
+    const never = device(3, { hours: ["offline", "offline"] })
+    const unknown = device(4, { hours: ["unknown", "unknown"] })
+    const none = { categories: [], owners: [], rooms: [] }
+    const ids = (descending: boolean): number[] => sortDevices([unknown, never, always, half], { column: "uptime", descending }, none).map(one => one.id)
+    expect(ids(false)).toEqual([1, 2, 3, 4])
+    expect(ids(true)).toEqual([3, 2, 1, 4])
 })

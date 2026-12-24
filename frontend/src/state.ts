@@ -1,8 +1,9 @@
 // What the whole app shares: the last answers of the server, and keeping them fresh.
-import { batch, createSignal } from "solid-js"
+import { batch, createMemo, createRoot, createSignal } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { get, post, setSignedOut, SignedOutError, type AppStatus, type Category, type Device, type Label, type Me } from "./api"
-import type { Filters, Sort } from "./devices"
+import { arrange, usualColumns, type ColumnChoice } from "./columns"
+import type { Column, Filters, Sort } from "./devices"
 import { messageOf } from "./format"
 
 // APP_TITLE: the server puts it into the page
@@ -134,22 +135,23 @@ export async function scanNow(): Promise<void> {
     setScanning(false)
 }
 
-// ── The list's search, filters and sort. They outlive a visit to another page, and all but the search a visit to the app ──
+// ── The list's search, filters, sort and columns. They outlive a visit to another page, and all but the search a visit to the app ──
 
 const VIEW_KEY = "lancensus.view"
 
 interface View {
     filters: Filters
     sort: Sort
+    columns: ColumnChoice[]
 }
 
 export const anyFilters: Filters = { tab: "all", onlyNew: false, category: "", owner: "", room: "", target: "" }
 
 function rememberedView(): View {
-    const view: View = { filters: anyFilters, sort: { column: "ip", descending: false } }
+    const view: View = { filters: anyFilters, sort: { column: "ip", descending: false }, columns: usualColumns }
     try {
         const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}") as Partial<View>
-        return { filters: { ...view.filters, ...saved.filters }, sort: { ...view.sort, ...saved.sort } }
+        return { filters: { ...view.filters, ...saved.filters }, sort: { ...view.sort, ...saved.sort }, columns: arrange(saved.columns) }
     } catch {
         return view // storage can be blocked, or hold nonsense
     }
@@ -166,8 +168,14 @@ export function sort(): Sort {
     return view().sort
 }
 
-export function changeView(change: { filters?: Partial<Filters>, sort?: Sort }): void {
-    const next = { filters: { ...filters(), ...change.filters }, sort: change.sort ?? sort() }
+export function columns(): ColumnChoice[] {
+    return view().columns
+}
+
+export const shownColumns = createRoot(() => createMemo((): Column[] => columns().filter(one => one.shown).map(one => one.column)))
+
+export function changeView(change: { filters?: Partial<Filters>, sort?: Sort, columns?: ColumnChoice[] }): void {
+    const next = { filters: { ...filters(), ...change.filters }, sort: change.sort ?? sort(), columns: change.columns ?? columns() }
     setView(next)
     try {
         localStorage.setItem(VIEW_KEY, JSON.stringify(next))

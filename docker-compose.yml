@@ -1,18 +1,21 @@
 services:
+
   lancensus:
     image: zodac/lancensus
     network_mode: host # needed to scan the network
     restart: unless-stopped
+    container_name: lancensus
+    hostname: lancensus
     read_only: true
     cap_drop: [ ALL ]
     cap_add: [ NET_RAW ] # needed to scan; `no-new-privileges` would take it away again
     depends_on:
-      postgres:
+      lancensus-db:
         condition: service_healthy
     environment:
       # PG_CONNECT_FILE can name a file holding this address instead, for Docker secrets
       PG_CONNECT: postgres://lancensus:${POSTGRES_PASSWORD}@127.0.0.1:5432/lancensus?sslmode=disable
-      TZ: Etc/UTC
+      TZ: Pacific/Auckland
       HOST: 0.0.0.0 # 127.0.0.1 if a reverse proxy on this machine is the only way in
       PORT: 8282
       APP_URL: "" # how your browser reaches LANCensus, such as https://lancensus.example.com. OIDC needs it
@@ -26,9 +29,10 @@ services:
       OFFLINE_AFTER_MISSED_SCANS: 3 # how many scans in a row a device may miss before it is offline
       PRESENCE_RETENTION_DAYS: 365 # how long to keep uptime data
 
-      CATEGORIES: Phone:smartphone,Laptop:laptop,Desktop:monitor,Server:server,Network:network,TV:tv,Printer:printer,Smart home:house # name:icon. Every icon: https://lucide.dev/icons
-      OWNERS: ${OWNERS:-} # people to choose from, separated by commas, such as Alice,Ben
-      ROOMS: "Kitchen,Living Room,Office,Master Bedroom" # rooms to choose from, separated by commas, such as Kitchen,Living room
+      # Only for the first start of a new instance. After that, change these on the Labels page
+      CATEGORIES: Phone:smartphone,Laptop:laptop,Desktop:monitor-pc,Router:network,TV:tv-minimal,Smart home:house,Webcam:webcam # name:icon. Every icon: https://lucide.dev/icons
+      OWNERS: ${OWNERS:-} # people, separated by commas, such as Alice,Ben
+      ROOMS: "Kitchen,Living Room,Office,Master Bedroom" # separated by commas, such as Kitchen,Living room
 
       # Notifications, through your own Apprise API server. Empty turns them off
       APPRISE_URL: "" # such as http://127.0.0.1:8000/notify/lancensus
@@ -42,7 +46,7 @@ services:
       SESSION_LENGTH: 7d # how long a login lasts, such as 30m, 12h or 7d
 
       # Signing in: enable either or both. With neither, everybody who can reach LANCensus is an administrator
-      PASSWORD_AUTH_ENABLED: false
+      PASSWORD_AUTH_ENABLED: true
       ADMIN_USERNAME: admin
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-} # set it in .env, with at least 12 characters
 
@@ -57,9 +61,11 @@ services:
       OIDC_SCOPES: email,groups,profile
       OIDC_LOGOUT_URL: "" # such as https://auth.example.com/logout, to log out of the provider too
 
-  postgres:
+  lancensus-db:
     image: postgres:18.7-alpine
     restart: unless-stopped
+    container_name: lancensus-db
+    hostname: lancensus-db
     ports:
       # This machine only. LANCensus is on the host's network, so it can't use the name "postgres"
       - 127.0.0.1:5432:5432

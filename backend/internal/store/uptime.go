@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -65,6 +66,54 @@ func (s *Store) Uptime(ctx context.Context, id int64, now time.Time, rules Rules
 		u.Percentages = append(u.Percentages, Percentage{days, percentOnline(timeline, now.Add(-time.Duration(days)*day))})
 	}
 	return u, nil
+}
+
+const hoursShown = 24
+
+// lastHours holds the hours of the last day for each device that has any presence or coverage in them.
+type lastHours map[int64][]Status
+
+func (h lastHours) of(id int64) []Status {
+	if h[id] == nil {
+		h[id] = slices.Repeat([]Status{Unknown}, hoursShown)
+	}
+	return h[id]
+}
+
+// readHours tells for each of the last hours whether a device was online at least once, even for a single scan. Nil reads all devices.
+func readHours(ctx context.Context, tx pgx.Tx, id *int64, now, limit time.Time) (lastHours, error) {
+	start := now.Add(-hoursShown * time.Hour)
+	// The offline rows are all the time that was scanned, which presence then overrules
+	rows, err := tx.Query(ctx, `
+		SELECT m.device_id, 'offline', greatest(c.covered_from, m.tracked_from), CASE WHEN c.covered_until >= $3 THEN $2 ELSE c.covered_until END
+		FROM device_mac m JOIN mac_address a ON a.mac = m.mac JOIN coverage c ON c.target = a.target
+		WHERE ($1::bigint IS NULL OR m.device_id = $1) AND c.covered_until > $4 AND m.tracked_from IS NOT NULL
+		UNION ALL
+		SELECT m.device_id, 'online', p.online_from, coalesce(p.online_until, CASE WHEN EXISTS (
+			SELECT FROM mac_address a JOIN coverage c ON c.target = a.target WHERE a.mac = m.mac AND c.covered_until >= $3)
+			THEN $2 ELSE m.last_seen END, p.online_from)
+		FROM device_mac m JOIN presence p ON p.mac = m.mac
+		WHERE ($1::bigint IS NULL OR m.device_id = $1) AND (p.online_until IS NULL OR p.online_until >= $4)`, id, now, limit, start)
+	if err != nil {
+		return nil, err
+	}
+	hours := lastHours{}
+	var (
+		deviceID int64
+		p        Period
+	)
+	_, err = pgx.ForEachRow(rows, []any{&deviceID, &p.Status, &p.From, &p.Until}, func() error {
+		device := hours.of(deviceID)
+		for i := range device {
+			from := start.Add(time.Duration(i) * time.Hour)
+			within := p.From.Before(from.Add(time.Hour)) || (i == hoursShown-1 && !p.From.After(now))
+			if within && !p.Until.Before(from) && !p.Until.Before(p.From) && device[i] != Online {
+				device[i] = p.Status
+			}
+		}
+		return nil
+	})
+	return hours, err
 }
 
 func percentOnline(timeline []Period, since time.Time) *float64 {

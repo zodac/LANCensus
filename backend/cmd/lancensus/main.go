@@ -27,8 +27,8 @@ import (
 
 const databasePatience = time.Minute
 
-// version is set by the Dockerfile.
-var version = "development"
+// version is set by the Dockerfile, from the VERSION file.
+var version = "0.0.0-development"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -76,7 +76,8 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("update the database: %w", err)
 	}
 	devices := store.New(pool)
-	if err = devices.Seed(ctx, settings.Categories, settings.Owners, settings.Rooms); err != nil {
+	seeded, err := devices.Seed(ctx, settings.Categories, settings.Owners, settings.Rooms)
+	if err != nil {
 		return fmt.Errorf("store the categories, owners and rooms: %w", err)
 	}
 	makers, err := vendors.Load()
@@ -93,7 +94,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 	for _, category := range settings.Categories {
-		if _, ok := icons[category.Icon]; !ok && len(icons) > 0 {
+		if _, ok := icons[category.Icon]; !ok && len(icons) > 0 && seeded {
 			slog.Warn("CATEGORIES names an icon that doesn't exist, so a plain one is drawn", "category", category.Name, "icon", category.Icon)
 		}
 	}
@@ -104,7 +105,8 @@ func run(ctx context.Context) error {
 		AppURL:    settings.AppURL, Vendor: makers.Name, Lookup: monitor.LookupName,
 	}
 	api := &web.API{
-		Version: version, Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon}, Icons: icons,
+		Version: version, ScanInterval: settings.ScanInterval.String(), NotifyTag: settings.AppriseTag,
+		Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon}, Icons: icons,
 		Store: devices, Ports: portscan.New(), Vendor: makers.Name, Wake: arp.Wake,
 	}
 	if settings.AppriseURL != "" {

@@ -147,6 +147,46 @@ func TestUptimeAfterARestore(t *testing.T) {
 	f.wantUptime(15, macA, 30, 100, "online 10-15")
 }
 
+// wantHours checks the last hours, as a letter for each: n for online, f for offline and u for unknown.
+func (f fixture) wantHours(minute int, mac, want string) {
+	f.t.Helper()
+	got := ""
+	for _, status := range f.deviceOf(minute, mac).Hours {
+		got += map[Status]string{Online: "n", Offline: "f", Unknown: "u"}[status]
+	}
+	if want = strings.Repeat("u", hoursShown-len(want)) + want; got != want {
+		f.t.Errorf("minute %d: the hours of %s are %s, want %s", minute, mac, got, want)
+	}
+}
+
+func TestHours(t *testing.T) {
+	f := newFixture(t)
+	for minute := 0; minute <= 300; minute += 5 {
+		seen := []Sighting{see(macB, "192.168.1.11")}
+		if minute <= 30 || minute == 190 { // the second time for only one scan
+			seen = append(seen, see(macA, "192.168.1.10"))
+		}
+		f.scan(minute, lan, seen...)
+	}
+	f.wantHours(300, macA, "nffnf")
+	f.wantHours(300, macB, "nnnnn")
+	// Nothing is known of the time since the scanner stopped. Its last scan was in the hour that begins then
+	f.wantHours(300+120, macA, "nffnffu")
+	f.wantHours(300+120, macB, "nnnnnnu")
+	f.wantHours(300+48*60, macB, "")
+
+	// A device's hours are those of all its MACs
+	if err := f.Merge(t.Context(), f.deviceOf(300, macA).ID, []int64{f.deviceOf(300, macB).ID}); err != nil {
+		t.Fatal(err)
+	}
+	f.wantHours(300, macA, "nnnnn")
+
+	if _, _, err := f.AddDevice(t.Context(), "00:00:00:00:00:77", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.wantHours(300, "00:00:00:00:00:77", "") // never seen
+}
+
 func TestPrune(t *testing.T) {
 	f := newFixture(t)
 	for minute := 0; minute <= 60; minute += 5 {

@@ -47,11 +47,11 @@ func fill(f fixture) Backup {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := f.AddLabel(t.Context(), Owner, "Zoë")
+	owner, err := f.AddLabel(t.Context(), Owner, "Zoë", "#1e90ff")
 	if err != nil {
 		t.Fatal(err)
 	}
-	room, err := f.AddLabel(t.Context(), Room, "Küche")
+	room, err := f.AddLabel(t.Context(), Room, "Küche", "pink")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestRestoredTwice(t *testing.T) {
 func TestRestoreAfterAScan(t *testing.T) {
 	b := full(t)
 	f := newFixture(t)
-	if err := f.Seed(t.Context(), []config.Category{{Name: "Büro / PC", Icon: "desktop"}}, nil, nil); err != nil {
+	if _, err := f.Seed(t.Context(), []config.Category{{Name: "Büro / PC", Icon: "desktop"}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// The laptop's two MACs were found as two devices, and there is one that the backup doesn't know
@@ -151,7 +151,7 @@ func TestRestoreAfterAScan(t *testing.T) {
 		t.Errorf("%d devices, error %v", len(devices), err)
 	}
 	categories, err := f.Categories(t.Context())
-	if err != nil || len(categories) != 1 || categories[0].Icon != "desktop" || !categories[0].FromEnvironment {
+	if err != nil || len(categories) != 1 || categories[0].Icon != b.Categories[0].Icon || categories[0].Colour != b.Categories[0].Colour {
 		t.Errorf("got %+v, error %v", categories, err)
 	}
 }
@@ -163,7 +163,7 @@ func TestRestoreAnOldBackup(t *testing.T) {
 	b := f.backup()
 	b.Version, b.Rooms, b.Devices[0].Alerts, b.Devices[0].Room = 1, nil, nil, nil
 	f.alertsOn(macA)
-	room, err := f.AddLabel(t.Context(), Room, "Kitchen")
+	room, err := f.AddLabel(t.Context(), Room, "Kitchen", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,6 +174,20 @@ func TestRestoreAnOldBackup(t *testing.T) {
 	f.restore(b, at(1))
 	if d := f.deviceOf(1, macA); !d.Alerts || d.RoomID == nil {
 		t.Errorf("the alerts or the room were lost: %+v", d)
+	}
+}
+
+// Before version 4 owners and rooms had no colour: one that exists keeps its own, and a new one gets the next.
+func TestRestoreWithoutColours(t *testing.T) {
+	b := full(t)
+	b.Version, b.Owners[0].Colour, b.Rooms[0].Colour = 3, "", ""
+	f := newFixture(t)
+	if _, err := f.AddLabel(t.Context(), Owner, "Zoë", "#123456"); err != nil {
+		t.Fatal(err)
+	}
+	f.restore(b, at(1))
+	if got := f.backup(); got.Owners[0].Colour != "#123456" || got.Rooms[0].Colour != Colours[0] {
+		t.Errorf("got %+v and %+v", got.Owners, got.Rooms)
 	}
 }
 
@@ -210,6 +224,7 @@ func TestRestoreRefusesABadBackup(t *testing.T) {
 		`owner "Gone"`:             func(b *Backup) { b.Devices[1].Owner = "Gone" },
 		`room "Gone"`:              func(b *Backup) { b.Devices[1].Room = new("Gone") },
 		"the colour must be":       func(b *Backup) { b.Categories[0].Colour = "url(x)" },
+		`owner "Zoë": the colour`:  func(b *Backup) { b.Owners[0].Colour = "" },
 		"don't fit together":       func(b *Backup) { b.Devices[1].MACs[0].FirstSeen = nil },
 		"isn't an IPv4":            func(b *Backup) { b.Devices[1].MACs[0].Addresses[0].IP = "::1" },
 		"no network or date":       func(b *Backup) { b.Devices[1].MACs[0].Addresses[0].Target = "" },

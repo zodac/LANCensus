@@ -16,6 +16,7 @@ func TestInterface(t *testing.T) {
 		"logo.svg":              {Data: []byte("<svg/>")},
 		"assets/index-abc.js":   {Data: []byte("script")},
 		"assets/tags-abc.js.gz": {Data: compressed(t, "words")},
+		"assets/text-a.woff2":   {Data: []byte("wOF2 letters")},
 		".gitkeep":              {},
 	}
 	handler := Handler(fakeDatabase{}, &API{}, files)
@@ -26,11 +27,13 @@ func TestInterface(t *testing.T) {
 		{"/", "the page", "text/html", "no-cache", 200},
 		{"/devices/12", "the page", "text/html", "no-cache", 200},
 		{"/labels", "the page", "text/html", "no-cache", 200},
+		{"/settings", "the page", "text/html", "no-cache", 200},
 		{"/about", "the page", "text/html", "no-cache", 200},
 		{"/logo", "<svg/>", "image/svg+xml", "no-cache", 200},
 		{"/favicon", "<svg/>", "image/svg+xml", "no-cache", 200},
 		{"/assets/index-abc.js", "script", "text/javascript", "public, max-age=31536000, immutable", 200},
 		{"/assets/tags-abc.js", string(compressed(t, "words")), "text/javascript", "public, max-age=31536000, immutable", 200},
+		{"/assets/text-a.woff2", "letters", "font/woff2", "public, max-age=31536000, immutable", 200},
 		{"/assets/old.js", "not found", "application/json", "no-store", 404},
 		{"/assets/..%2Findex.html", "not found", "application/json", "no-store", 404},
 		{"/assets/", "", "", "", 404},

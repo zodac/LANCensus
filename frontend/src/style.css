@@ -1,3 +1,18 @@
+/* Built in, so that the app looks the same on every device. Made by .github/scripts/generate_fonts.sh */
+@font-face {
+    font-family: Chivo;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("./fonts/chivo.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Chivo Mono";
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("./fonts/chivo-mono.woff2") format("woff2");
+}
+
 :root {
     --page: #0f172a;
     --panel: #1e293b;
@@ -60,7 +75,12 @@ body {
     margin: 0;
     background: var(--page);
     color: var(--text);
-    font: 14px/1.5 system-ui, sans-serif;
+
+    /* Not the `font` shorthand: the build puts it last, where it would reset the slashed zero */
+    font-family: Chivo, system-ui, sans-serif;
+    font-size: 14px;
+    font-variant-numeric: slashed-zero;
+    line-height: 1.5;
     overflow-wrap: anywhere;
 }
 
@@ -195,8 +215,12 @@ input[type="number"] {
 /* Text */
 
 .mono {
-    font-family: ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    font-family: "Chivo Mono", ui-monospace, monospace;
     font-size: 13px;
+}
+
+.capitals {
+    text-transform: uppercase;
 }
 
 .small {
@@ -248,10 +272,20 @@ input[type="number"] {
     min-height: 0;
     padding: 1px 9px;
     border: 1px solid color-mix(in srgb, currentcolor 35%, transparent);
-    border-radius: 999px;
+    border-radius: 6px;
     background: color-mix(in srgb, currentcolor 10%, transparent);
     font-size: 12px;
     font-weight: 500;
+}
+
+/* Always one line. Its title has the whole name */
+.pill.label {
+    display: inline-block;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+    white-space: nowrap;
 }
 
 .pill.online {
@@ -298,11 +332,25 @@ input[type="number"] {
 .colour-lime { color: var(--lime); }
 .colour-red { color: var(--red); }
 
+/* A custom colour keeps its hue, and is only as light or dark as it takes to read it */
+.colour-custom {
+    color: oklch(from var(--custom) max(l, 0.78) c h);
+}
+
+@media (prefers-color-scheme: light) {
+    .colour-custom {
+        color: oklch(from var(--custom) min(l, 0.47) c h);
+    }
+}
+
 /* Layout */
 
+/* The sidebar is never so wide that a small window has no room for the page */
 .layout {
+    --sidebar-shown: min(var(--sidebar), 33vw);
+
     display: grid;
-    grid-template-columns: 224px minmax(0, 1fr);
+    grid-template-columns: var(--sidebar-shown) minmax(0, 1fr);
     min-height: 100vh;
 }
 
@@ -317,13 +365,49 @@ input[type="number"] {
     background: var(--panel);
 }
 
+/* As wide as a finger can find, with a thin line that shows on the sidebar's border */
+.splitter {
+    position: fixed;
+    z-index: 1;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--sidebar-shown) - 6px);
+    width: 11px;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+}
+
+.splitter::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 4px;
+    width: 3px;
+    background: var(--accent);
+    content: "";
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+.splitter:hover::after,
+.splitter:active::after,
+.splitter:focus-visible::after {
+    opacity: 1;
+}
+
 .brand {
     display: flex;
     align-items: center;
     gap: 12px;
     padding: 14px 16px;
+    color: var(--text);
     font-size: 17px;
     font-weight: 700;
+}
+
+.brand:hover {
+    text-decoration: none;
 }
 
 /* A logo of the owner's can have any shape */
@@ -499,7 +583,6 @@ progress::-moz-progress-bar {
 main {
     display: grid;
     gap: 16px;
-    max-width: 1400px;
     padding: 24px;
 }
 
@@ -602,9 +685,11 @@ main {
     padding: 8px 16px;
 }
 
+/* In a window too narrow for every column it scrolls, and not the page */
 .table {
+    position: relative; /* or what is positioned inside would widen the page */
     padding: 0;
-    overflow: hidden;
+    overflow-x: auto;
 }
 
 table {
@@ -630,6 +715,71 @@ th[aria-sort] button {
     color: var(--text);
 }
 
+.column {
+    position: relative;
+    touch-action: pan-y;
+    user-select: none;
+}
+
+.column.dragged {
+    opacity: 0.5;
+}
+
+/* Where a dragged column would go */
+.drop-before::before,
+.drop-after::after {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 0;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--accent);
+    content: "";
+}
+
+.drop-after::after {
+    right: 0;
+    left: auto;
+}
+
+.columns-cell {
+    width: 44px;
+}
+
+.columns-button {
+    display: grid;
+    margin-left: auto;
+}
+
+.column-menu {
+    position: absolute;
+    inset: auto;
+    width: 260px;
+    margin: 0;
+    color: var(--text);
+    font-weight: 400;
+}
+
+.column-menu li {
+    display: flex;
+    align-items: center;
+}
+
+.column-menu li button {
+    padding: 6px;
+}
+
+.column-menu [aria-disabled="true"] {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.column-menu .reset {
+    margin-top: 6px;
+    color: var(--accent);
+}
+
 .arrow {
     display: inline-block;
     width: 16px;
@@ -639,7 +789,7 @@ th[aria-sort] button {
 
 th,
 td {
-    padding: 9px 12px;
+    padding: 9px 10px;
 }
 
 tbody tr {
@@ -713,7 +863,38 @@ td.device {
     text-align: center;
 }
 
+/* A phone has no room for this */
+@media (width > 800px) {
+    td.vendor {
+        overflow-wrap: break-word;
+    }
+
+    td .mono {
+        white-space: nowrap;
+    }
+
+    td.uptime {
+        min-width: 110px;
+    }
+}
+
 /* Device page */
+
+/* It grows a little as it opens. Growing from smaller never makes the page scroll */
+.device-page {
+    display: grid;
+    gap: inherit;
+    min-width: 0;
+    transform-origin: top;
+    animation: open 0.22s ease-out;
+}
+
+@keyframes open {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+}
 
 .device-header {
     display: flex;
@@ -819,6 +1000,15 @@ dt {
     height: 28px;
 }
 
+td.uptime {
+    width: 160px;
+}
+
+.timeline.hours {
+    min-width: 72px;
+    height: 20px;
+}
+
 .timeline .online,
 .swatch-online {
     fill: var(--online);
@@ -875,7 +1065,7 @@ summary {
     overflow-y: auto;
 }
 
-/* Labels and About */
+/* Labels and Settings */
 
 .columns {
     display: grid;
@@ -1015,11 +1205,76 @@ legend {
     background: currentcolor;
 }
 
+.swatch.any {
+    background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);
+}
+
+.custom-colour {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 20px;
+}
+
+.custom-colour .grow {
+    display: grid;
+    flex-basis: 200px;
+    gap: 12px;
+}
+
+.wheel {
+    position: relative;
+    width: 150px;
+    height: 150px;
+    margin: 8px;
+    cursor: crosshair;
+    touch-action: none;
+    user-select: none;
+}
+
+.wheel::before {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, white, transparent), conic-gradient(red, yellow, lime, aqua, blue, magenta, red);
+    content: "";
+    filter: brightness(var(--brightness));
+}
+
+.wheel span {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border: 2px solid white;
+    border-radius: 50%;
+    outline: 1px solid black;
+    translate: -50% -50%;
+}
+
+input[type="range"] {
+    padding: 0;
+    accent-color: var(--accent);
+}
+
+.rgb {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.rgb input {
+    width: 100%;
+}
+
 /* A phone */
 
 @media (width <= 800px) {
     .layout {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .splitter {
+        display: none;
     }
 
     .sidebar {
@@ -1042,6 +1297,10 @@ legend {
         z-index: 1;
         inset: 0;
         background: rgb(0 0 0 / 55%);
+    }
+
+    .pill.label {
+        max-width: 120px;
     }
 
     .menu-button {
@@ -1098,6 +1357,15 @@ legend {
         display: none;
     }
 
+    /* So that a MAC address stays on one line */
+    td .mono {
+        font-size: 12px;
+    }
+
+    td .mono.small {
+        font-size: 11px;
+    }
+
     td:last-of-type,
     th:last-of-type {
         padding-right: 12px;
@@ -1113,7 +1381,12 @@ legend {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .sidebar {
+    .sidebar,
+    .splitter::after {
         transition: none;
+    }
+
+    .device-page {
+        animation: none;
     }
 }

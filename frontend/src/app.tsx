@@ -6,10 +6,12 @@ import { About } from "./pages/about"
 import { DeviceList } from "./pages/device-list"
 import { DevicePage } from "./pages/device"
 import { Labels } from "./pages/labels"
+import { Settings } from "./pages/settings"
 import { CloseButton } from "./parts"
 import { deviceId, Link, navigate, path } from "./router"
 import { signedOut } from "./api"
 import { SignIn } from "./pages/sign-in"
+import { sidebarWidth, Splitter } from "./splitter"
 import {
     actionProblem, anyFilters, appTitle, begin, changeView, mayEdit, me, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signOut, state,
 } from "./state"
@@ -25,7 +27,7 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
                 props.onLeave()
             }
         }}>
-            <div class="brand"><img src="/logo" alt="" width="32" height="32" />{appTitle}</div>
+            <Link to="/" class="brand"><img src="/logo" alt="" width="32" height="32" />{appTitle}</Link>
             <div class="network">
                 <div class="split"><span>Network</span><span>{counts().online}/{counts().total}</span></div>
                 <progress max={Math.max(counts().total, 1)} value={counts().online} aria-label="Devices online" />
@@ -34,9 +36,10 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
             <div class="links">
                 <Link to="/" current={path() === "/" || deviceId(path()) !== undefined}><Icon name="list" />Devices</Link>
                 <Link to="/labels" current={path() === "/labels"}><Icon name="tag" />Labels</Link>
+                <Link to="/settings" current={path() === "/settings"}><Icon name="settings" />Settings</Link>
                 <Link to="/about" current={path() === "/about"}><Icon name="info" />About</Link>
             </div>
-            <div class="version">LANCensus {state.status?.version}</div>
+            <div class="version">LANCensus<Show when={state.status}>{status => <> v{status().version}</>}</Show></div>
         </nav>
     )
 }
@@ -155,12 +158,13 @@ function Pages(): JSX.Element {
     createEffect(on(path, () => main?.focus({ preventScroll: true }), { defer: true }))
 
     return (
-        <div class="layout" onKeyDown={event => {
+        <div class="layout" style={{ "--sidebar": `${String(sidebarWidth())}px` }} onKeyDown={event => {
             if (event.key === "Escape") {
                 setMenuOpen(false)
             }
         }}>
             <Sidebar open={menuOpen()} onLeave={() => setMenuOpen(false)} />
+            <Splitter />
             <Show when={menuOpen()}><div class="backdrop" onClick={() => setMenuOpen(false)} /></Show>
             <div class="content">
                 <TopBar menuOpen={menuOpen()} onMenu={() => setMenuOpen(open => !open)} />
@@ -171,6 +175,7 @@ function Pages(): JSX.Element {
                             <Match when={path() === "/"}><DeviceList /></Match>
                             <Match when={deviceId(path())} keyed>{id => <DevicePage id={id} />}</Match>
                             <Match when={path() === "/labels"}><Labels /></Match>
+                            <Match when={path() === "/settings"}><Settings /></Match>
                             <Match when={path() === "/about"}><About /></Match>
                         </Switch>
                     </Show>

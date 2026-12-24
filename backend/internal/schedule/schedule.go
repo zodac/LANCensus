@@ -29,6 +29,7 @@ var errInvalid = errors.New("must be a time from 1s to 24h, such as 30s, 2m or 1
 type Schedule struct {
 	every time.Duration // 0: at the times in cron
 	cron  cron.Schedule
+	text  string // what cron was read from
 }
 
 // Length reads a time such as 30s, 5m, 12h or 7d.
@@ -66,7 +67,21 @@ func Parse(text string) (Schedule, error) {
 	if parsed.Next(time.Now()).IsZero() {
 		return Schedule{}, errors.New("is a cron schedule that never comes, such as 30 February")
 	}
-	return Schedule{cron: parsed}, nil
+	return Schedule{cron: parsed, text: text}, nil
+}
+
+// String returns the schedule as SCAN_INTERVAL has it. A length of time is in its largest whole unit, so 60s is 1m.
+func (s Schedule) String() string {
+	switch {
+	case s.cron != nil:
+		return s.text
+	case s.every%time.Hour == 0:
+		return strconv.Itoa(int(s.every/time.Hour)) + "h"
+	case s.every%time.Minute == 0:
+		return strconv.Itoa(int(s.every/time.Minute)) + "m"
+	default:
+		return strconv.Itoa(int(s.every/time.Second)) + "s"
+	}
 }
 
 // Next returns when to scan after a scan that ended now.

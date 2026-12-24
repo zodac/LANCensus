@@ -1,6 +1,7 @@
 package database
 
 import (
+	"io/fs"
 	"strings"
 	"sync"
 	"testing"
@@ -60,6 +61,43 @@ func TestOnlyNewMigrationsRun(t *testing.T) {
 	}
 	if got := version(t, pool); got != 2 {
 		t.Errorf("version %d, want 2", got)
+	}
+}
+
+// A database from before the settings were used only once is not filled again, and a new one is.
+func TestSeededUpgrade(t *testing.T) {
+	for _, test := range []struct {
+		name, before string
+		want         int
+	}{{"new", "SELECT", 0}, {"used", "INSERT INTO category (name, icon, colour, from_environment) VALUES ('Phone', 'smartphone', 'sky', true)", 1}} {
+		t.Run(test.name, func(t *testing.T) {
+			pool := testdb.Empty(t)
+			old := fstest.MapFS{}
+			names, err := fs.Glob(migrationFiles, "migrations/000[1-6]_*.sql")
+			if err != nil || len(names) != 6 {
+				t.Fatalf("got %q, error %v", names, err)
+			}
+			for _, name := range names {
+				content, err := fs.ReadFile(migrationFiles, name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				old[strings.TrimPrefix(name, "migrations/")] = &fstest.MapFile{Data: content}
+			}
+			if err = migrate(t.Context(), pool, old); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = pool.Exec(t.Context(), test.before); err != nil {
+				t.Fatal(err)
+			}
+			if err = Migrate(t.Context(), pool); err != nil {
+				t.Fatal(err)
+			}
+			var got int
+			if err = pool.QueryRow(t.Context(), "SELECT count(*) FROM seeded").Scan(&got); err != nil || got != test.want {
+				t.Errorf("after %q: got %d, want %d, error %v", test.before, got, test.want, err)
+			}
+		})
 	}
 }
 

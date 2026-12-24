@@ -9,7 +9,7 @@ async function shoot(page: Page, name: string, whole: boolean): Promise<void> {
         const height = await page.evaluate(() => document.documentElement.scrollHeight)
         await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height })
     }
-    await page.screenshot({ path: `/out/${name}.png` })
+    await page.screenshot({ path: `/out/${name}.png`, animations: "disabled" })
 }
 
 async function openLaptop(page: Page): Promise<void> {

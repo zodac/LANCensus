@@ -31,6 +31,7 @@ var open = map[string]bool{
 	"GET /{$}":            true,
 	"GET /devices/{id}":   true,
 	"GET /labels":         true,
+	"GET /settings":       true,
 	"GET /about":          true,
 	"GET /logo":           true,
 	"GET /favicon":        true,

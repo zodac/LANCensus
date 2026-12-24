@@ -2,7 +2,7 @@
 import type { Category, Device, Label, Mac, Status } from "./api"
 
 export type Tab = "all" | "online" | "offline"
-export type Column = "device" | "owner" | "room" | "ip" | "vendor" | "status" | "lastSeen"
+export type Column = "device" | "owner" | "room" | "ip" | "vendor" | "status" | "uptime" | "lastSeen"
 
 // The category, owner and room are IDs as text: "" is any, and "none" those without one.
 export interface Filters {
@@ -120,6 +120,12 @@ function filled(text = ""): string | undefined {
     return text.trim() === "" ? undefined : text
 }
 
+// The share of the scanned hours of the last day in which it was online.
+function hoursOnline(device: Device): number | undefined {
+    const scanned = device.hours.filter(hour => hour !== "unknown")
+    return scanned.length === 0 ? undefined : scanned.filter(hour => hour === "online").length / scanned.length
+}
+
 // The values to sort by. Undefined is an empty cell, which goes last in either direction.
 const sortValues: Record<Column, (device: Device, labels: Labels) => string | number | undefined> = {
     device: device => filled(device.name),
@@ -128,7 +134,11 @@ const sortValues: Record<Column, (device: Device, labels: Labels) => string | nu
     ip: device => device.ip === "" ? undefined : ipNumber(device.ip),
     vendor: device => filled(mainMac(device)?.vendor),
     status: device => statusOrder[device.status],
-    // Negative, so that the first click puts the latest at the top
+    // Negative, so that the first click puts the most and the latest at the top
+    uptime: device => {
+        const share = hoursOnline(device)
+        return share === undefined ? undefined : -share
+    },
     lastSeen: device => device.lastSeen === null ? undefined : -new Date(device.lastSeen).getTime(),
 }
 

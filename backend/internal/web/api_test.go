@@ -50,7 +50,7 @@ func newSite(t *testing.T) *site {
 	}
 	s := &site{t: t}
 	s.api = &API{
-		Version: "1.2.3", Store: store.New(pool), Scans: &fakeScans{}, Ports: portscan.New(),
+		Version: "1.2.3", ScanInterval: "5m", NotifyTag: "lan", Store: store.New(pool), Scans: &fakeScans{}, Ports: portscan.New(),
 		Vendor: func(net.HardwareAddr) string { return "Maker" },
 		Wake: func(name string, mac net.HardwareAddr) error {
 			s.woken = append(s.woken, name+" "+mac.String())
@@ -127,8 +127,8 @@ func TestDevicesAPI(t *testing.T) {
 		t.Errorf("got %+v", edited)
 	}
 	room := decode[store.Label](t, s.ask("POST", "/api/rooms", `{"name":"Lounge"}`, 201))
-	s.ask("PATCH", fmt.Sprintf("/api/rooms/%d", room.ID), `{"name":"Kitchen"}`, 200)
-	if rooms := decode[[]store.Label](t, s.ask("GET", "/api/rooms", "", 200)); len(rooms) != 1 || rooms[0].Name != "Kitchen" {
+	s.ask("PATCH", fmt.Sprintf("/api/rooms/%d", room.ID), `{"name":"Kitchen","colour":"#1e90ff"}`, 200)
+	if rooms := decode[[]store.Label](t, s.ask("GET", "/api/rooms", "", 200)); len(rooms) != 1 || rooms[0].Name != "Kitchen" || rooms[0].Colour != "#1e90ff" {
 		t.Errorf("got %+v", rooms)
 	}
 	if edited = decode[store.Device](t, s.ask("PATCH", path, fmt.Sprintf(`{"roomId":%d}`, room.ID), 200)); edited.RoomID == nil || *edited.RoomID != room.ID {
@@ -210,7 +210,8 @@ func TestBadRequests(t *testing.T) {
 		{"POST", "/api/categories", `{"name":""}`, 400},
 		{"POST", "/api/categories", `{"name":"x","colour":"url(x)"}`, 400},
 		{"DELETE", "/api/owners/1", ``, 404},
-		{"POST", "/api/rooms", `{"name":"x","colour":"sky"}`, 400},
+		{"POST", "/api/rooms", `{"name":"x","icon":"tv"}`, 400},
+		{"POST", "/api/rooms", `{"name":"x","colour":"#12345"}`, 400},
 		{"PATCH", "/api/rooms/1", `{"name":"x"}`, 404},
 		{"POST", "/api/notifications/test", ``, 409},
 		{"GET", "/api/scan", ``, 405}, // nothing that changes state is a GET
@@ -237,7 +238,7 @@ func TestOtherSitesAreRefused(t *testing.T) {
 
 func TestStatusAndNotifications(t *testing.T) {
 	s := newSite(t)
-	if got := s.ask("GET", "/api/status", "", 200); !strings.Contains(got, `"version":"1.2.3","notifications":false,"scanning":false`) {
+	if got := s.ask("GET", "/api/status", "", 200); !strings.Contains(got, `"version":"1.2.3","scanInterval":"5m","notifications":false,"notificationTag":"lan","scanning":false`) {
 		t.Errorf("got %s", got)
 	}
 	s.ask("POST", "/api/scan", "", 202)

@@ -1,6 +1,7 @@
 // The small pieces that several pages use.
 import { createSignal, createUniqueId, For, onMount, Show, type JSX, type ParentProps } from "solid-js"
 import type { Category, Status } from "./api"
+import { isCustom } from "./colour"
 import { ago, exact, messageOf } from "./format"
 import { Icon } from "./icons"
 import { mayEdit, state } from "./state"
@@ -11,8 +12,17 @@ export function StatusPill(props: { status: Status }): JSX.Element {
     return <span class={`pill ${props.status}`}><span class="dot" />{statusNames[props.status]}</span>
 }
 
-export function CategoryPill(props: { category: Category }): JSX.Element {
-    return <span class={`pill colour-${props.category.colour}`}>{props.category.name}</span>
+// A category, owner or room in its colour. The style sheet keeps a custom one readable.
+export function LabelPill(props: { label: { name: string, colour: string }, title?: string }): JSX.Element {
+    const custom = (): boolean => isCustom(props.label.colour)
+    return (
+        <span
+            class={`pill label colour-${custom() ? "custom" : props.label.colour}`} title={props.title === undefined ? props.label.name : `${props.title}: ${props.label.name}`}
+            style={{ "--custom": custom() ? props.label.colour : undefined }}
+        >
+            {props.label.name}
+        </span>
+    )
 }
 
 export function NewBadge(props: { label: string, onClick(): void }): JSX.Element {

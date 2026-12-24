@@ -1,22 +1,15 @@
 import { createEffect, createMemo, createSignal, For, Show, type JSX } from "solid-js"
 import { change, post, type Device } from "../api"
 import { categoryOf, countDevices, displayName, mainMac, narrow, ownerOf, roomOf, search, sortDevices, targetsOf, type Column, type Labels, type Tab } from "../devices"
-import { count, exact } from "../format"
+import { count, exact, macText } from "../format"
 import { Icon } from "../icons"
-import { AddressLink, Ago, CategoryIcon, CategoryPill, Choice, Field, FormDialog, labelOptions, NewBadge, StatusPill } from "../parts"
+import { AddressLink, Ago, CategoryIcon, Choice, Field, FormDialog, labelOptions, LabelPill, NewBadge, StatusPill } from "../parts"
 import { Link, navigate } from "../router"
-import { act, changeView, filters, mayEdit, query, refresh, setQuery, sort, state } from "../state"
+import { act, changeView, filters, mayEdit, query, refresh, setQuery, shownColumns, sort, state } from "../state"
 import { DeleteDialog, describe } from "./delete-dialog"
+import { Hours } from "./uptime"
+import { columnClass, ColumnHeaders, ColumnMenu } from "./table-header"
 
-const columns: Array<{ column: Column, label: string, class?: string }> = [
-    { column: "device", label: "Device" },
-    { column: "owner", label: "Owner", class: "wide" },
-    { column: "room", label: "Room", class: "wide" },
-    { column: "ip", label: "IP address" },
-    { column: "vendor", label: "Vendor", class: "wide" },
-    { column: "status", label: "Status" },
-    { column: "lastSeen", label: "Last seen", class: "wide" },
-]
 const tabs: Array<{ tab: Tab, label: string }> = [
     { tab: "all", label: "All" },
     { tab: "online", label: "Online" },
@@ -82,19 +75,6 @@ function Controls(props: { onAdd(): void }): JSX.Element {
     )
 }
 
-function SortHeader(props: { column: Column, label: string, class?: string }): JSX.Element {
-    const active = (): boolean => sort().column === props.column
-    const direction = (): "ascending" | "descending" => sort().descending ? "descending" : "ascending"
-    const click = (): void => {
-        changeView({ sort: { column: props.column, descending: active() && !sort().descending } })
-    }
-    return (
-        <th class={props.class} aria-sort={active() ? direction() : undefined}>
-            <button type="button" onClick={click}>{props.label}<span class="arrow" aria-hidden="true">{active() ? (sort().descending ? "▼" : "▲") : ""}</span></button>
-        </th>
-    )
-}
-
 function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): void }): JSX.Element {
     const category = (): ReturnType<typeof categoryOf> => categoryOf(props.device, state.categories)
     const address = (): string => `/devices/${String(props.device.id)}`
@@ -111,14 +91,9 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
     const seen = (): string | undefined => props.device.onlineSince === null
         ? undefined
         : `${exact(props.device.lastSeen)}, online since ${exact(props.device.onlineSince)}`
-    return (
-        <tr onClick={open} classList={{ ticked: props.ticked }}>
-            <td class="tick">
-                <Show when={mayEdit()}>
-                    <label><input type="checkbox" checked={props.ticked} aria-label={`Select ${displayName(props.device)}`} onChange={event => { props.onTick(event.currentTarget.checked) }} /></label>
-                </Show>
-            </td>
-            <td class="device">
+    const cells: Record<Column, () => JSX.Element> = {
+        device: () => (
+            <>
                 <CategoryIcon category={category()} />
                 <div>
                     <div class="name-line">
@@ -129,18 +104,30 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
                     </div>
                     <div class="name-line">
                         <span class="mono small quiet">
-                            {mainMac(props.device)?.mac}<Show when={props.device.macs.length > 1}> +{props.device.macs.length - 1}</Show>
+                            {macText(mainMac(props.device)?.mac)}<Show when={props.device.macs.length > 1}> +{props.device.macs.length - 1}</Show>
                         </span>
-                        <Show when={category()}>{found => <CategoryPill category={found()} />}</Show>
+                        <Show when={category()}>{found => <LabelPill label={found()} />}</Show>
                     </div>
                 </div>
+            </>
+        ),
+        owner: () => <Show when={ownerOf(props.device, state.owners)}>{found => <LabelPill label={found()} />}</Show>,
+        room: () => <Show when={roomOf(props.device, state.rooms)}>{found => <LabelPill label={found()} />}</Show>,
+        ip: () => <Show when={props.device.ip !== ""}><AddressLink ip={props.device.ip} /></Show>,
+        vendor: () => <>{mainMac(props.device)?.vendor}</>,
+        status: () => <StatusPill status={props.device.status} />,
+        uptime: () => <Hours hours={props.device.hours} />,
+        lastSeen: () => <span class="quiet"><Ago time={props.device.lastSeen} title={seen()} /></span>,
+    }
+    return (
+        <tr onClick={open} classList={{ ticked: props.ticked }}>
+            <td class="tick">
+                <Show when={mayEdit()}>
+                    <label><input type="checkbox" checked={props.ticked} aria-label={`Select ${displayName(props.device)}`} onChange={event => { props.onTick(event.currentTarget.checked) }} /></label>
+                </Show>
             </td>
-            <td class="wide">{ownerOf(props.device, state.owners)?.name}</td>
-            <td class="wide">{roomOf(props.device, state.rooms)?.name}</td>
-            <td class="ip"><Show when={props.device.ip !== ""}><AddressLink ip={props.device.ip} /></Show></td>
-            <td class="wide">{mainMac(props.device)?.vendor}</td>
-            <td><StatusPill status={props.device.status} /></td>
-            <td class="wide quiet"><Ago time={props.device.lastSeen} title={seen()} /></td>
+            <For each={shownColumns()}>{column => <td class={`${column} ${columnClass(column)}`}>{cells[column]()}</td>}</For>
+            <td class="wide" />
         </tr>
     )
 }
@@ -156,7 +143,7 @@ function AddDialog(props: { onClose(): void }): JSX.Element {
     return (
         <FormDialog title="Add a device" submit="Add" onSubmit={add} onClose={props.onClose}>
             <Field label="MAC address">
-                {id => <input id={id} class="mono" required placeholder="00:11:22:aa:bb:cc" autocomplete="off" value={mac()} onInput={event => setMac(event.currentTarget.value)} />}
+                {id => <input id={id} class="mono capitals" required placeholder="00:11:22:AA:BB:CC" autocomplete="off" value={mac()} onInput={event => setMac(event.currentTarget.value)} />}
             </Field>
             <Field label="Name (optional)">
                 {id => <input id={id} maxlength="200" autocomplete="off" value={name()} onInput={event => setName(event.currentTarget.value)} />}
@@ -263,7 +250,8 @@ export function DeviceList(): JSX.Element {
                                     </label>
                                 </Show>
                             </th>
-                            <For each={columns}>{column => <SortHeader {...column} />}</For>
+                            <ColumnHeaders />
+                            <th class="wide columns-cell"><ColumnMenu /></th>
                         </tr>
                     </thead>
                     <tbody>

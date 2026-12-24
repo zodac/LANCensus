@@ -77,9 +77,9 @@ one marked † can come from a file instead, such as a Docker secret: add `_FILE
 | `SCAN_INTERVAL`                                               | How often to scan. See [Scan interval](#scan-interval)                                           | `5m`                        |
 | `OFFLINE_AFTER_MISSED_SCANS`                                  | How many scans in a row a device may miss before it is offline                                   | `3`                         |
 | `PRESENCE_RETENTION_DAYS`                                     | How long to keep uptime data                                                                     | `365`                       |
-| `CATEGORIES`                                                  | See [Categories](#categories)                                                                    | A short list                |
-| `OWNERS`                                                      | People to choose from as owners, separated by commas. More can be added in the app               | None                        |
-| `ROOMS`                                                       | Rooms to choose from, separated by commas. More can be added in the app                          | None                        |
+| `CATEGORIES`                                                  | Categories that a new instance starts with. See [Labels](#labels)                                | A short list                |
+| `OWNERS`                                                      | Owners that a new instance starts with, separated by commas. See [Labels](#labels)               | None                        |
+| `ROOMS`                                                       | Rooms that a new instance starts with, separated by commas. See [Labels](#labels)                | None                        |
 | `APPRISE_URL` †                                               | Where to send notifications, such as `http://127.0.0.1:8000/notify/lancensus`                    | None: off                   |
 | `APPRISE_TAG`                                                 | Which of Apprise's services to use                                                               | Those without a tag         |
 | `APP_URL`                                                     | How your browser reaches LANCensus, such as `https://lancensus.example.com`                      | Required for OpenID Connect |
@@ -177,7 +177,7 @@ device. To hear when a device goes offline or returns as well, open it, choose *
 
 ## Backups
 
-**About > Backup** downloads a file with your devices, their names, notes, last IP addresses and other details, and the categories, owners and
+**Settings > Backup** downloads a file with your devices, their names, notes, last IP addresses and other details, and the categories, owners and
 rooms. Restore it on the same page, also on a new system that has scanned already. It doesn't hold when each device was online. To keep that too,
 back up the database:
 
@@ -193,10 +193,13 @@ docker compose exec -T postgres pg_restore -U lancensus -d lancensus --clean --i
 docker compose start lancensus
 ```
 
-## Categories
+## Labels
 
-`CATEGORIES` sets the categories at startup, each a name and an icon: `Phone:smartphone,Laptop:laptop`. More can be added in the app, where the icons
-can be searched.
+`CATEGORIES`, `OWNERS` and `ROOMS` fill a new instance when it starts for the first time. After that they do nothing: add, change and delete categories,
+owners and rooms on the **Labels** page, where each gets a colour, and a category an icon
+too. A colour is one of ten presets, or any other from a colour wheel or as RGB numbers.
+
+In `CATEGORIES`, each one is a name and an icon: `Phone:smartphone,Laptop:laptop`.
 
 **[All the icons are listed at lucide.dev](https://lucide.dev/icons).** Use the name that is shown there, such as `washing-machine`. They are built into
 LANCensus, so it needs no internet access to draw them. An icon newer than your version of LANCensus is drawn as a plain one, and the log says so.
@@ -239,6 +242,7 @@ A push to `main` that changes the app is released as a GitHub pre-release. From 
 
 ## Credits and licence
 
-Inspired by [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg. The icons are [Lucide](https://lucide.dev)'s.
+Inspired by [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg. The icons are [Lucide](https://lucide.dev)'s, and the font is
+[Chivo](https://github.com/Omnibus-Type/Chivo) by Omnibus-Type.
 
 [BSD Zero Clause](LICENSE). The software compiled into the program is listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

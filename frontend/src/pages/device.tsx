@@ -1,9 +1,9 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js"
 import { change, get, post, scanPorts, type Device, type Mac, type Uptime } from "../api"
 import { categoryOf, displayName, mainMac, ownerOf, roomOf } from "../devices"
-import { count, exact, messageOf } from "../format"
+import { count, exact, macText, messageOf } from "../format"
 import { Icon } from "../icons"
-import { AddressLink, Ago, CategoryIcon, CategoryPill, Choice, Field, FormDialog, labelOptions, NewBadge, Problem, StatusPill } from "../parts"
+import { AddressLink, Ago, CategoryIcon, Choice, Field, FormDialog, labelOptions, LabelPill, NewBadge, Problem, StatusPill } from "../parts"
 import { Link, navigate } from "../router"
 import { act, mayEdit, refresh, state } from "../state"
 import { percentText } from "../uptime"
@@ -12,8 +12,6 @@ import { UptimePanel } from "./uptime"
 
 function Header(props: { device: Device, uptime: Uptime | undefined, onEdit(): void, onDelete(): void }): JSX.Element {
     const category = createMemo(() => categoryOf(props.device, state.categories))
-    const details = (): string => [ownerOf(props.device, state.owners)?.name, roomOf(props.device, state.rooms)?.name, mainMac(props.device)?.vendor]
-        .filter(text => text !== undefined && text !== "").join(" · ")
     const markKnown = (): void => {
         const path = `/api/devices/${String(props.device.id)}`
         void act(() => change("PATCH", path, { known: true }))
@@ -26,12 +24,16 @@ function Header(props: { device: Device, uptime: Uptime | undefined, onEdit(): v
                 <div class="grow">
                     <div class="name-line">
                         <h1>{displayName(props.device)}</h1>
-                        <Show when={category()}>{found => <CategoryPill category={found()} />}</Show>
+                        <Show when={category()}>{found => <LabelPill label={found()} title="Category" />}</Show>
                         <Show when={!props.device.known}>
                             <NewBadge label="New: mark as known" onClick={markKnown} />
                         </Show>
                     </div>
-                    <div class="quiet">{details()}</div>
+                    <div class="name-line quiet">
+                        <Show when={ownerOf(props.device, state.owners)}>{found => <LabelPill label={found()} title="Owner" />}</Show>
+                        <Show when={roomOf(props.device, state.rooms)}>{found => <LabelPill label={found()} title="Room" />}</Show>
+                        <span>{mainMac(props.device)?.vendor}</span>
+                    </div>
                 </div>
                 <StatusPill status={props.device.status} />
                 <Show when={mayEdit()}>
@@ -43,7 +45,7 @@ function Header(props: { device: Device, uptime: Uptime | undefined, onEdit(): v
                 <div><dt>IP address</dt><dd><Show when={props.device.ip !== ""} fallback="None yet"><AddressLink ip={props.device.ip} /></Show></dd></div>
                 <div>
                     <dt>MAC address</dt>
-                    <dd class="mono">{mainMac(props.device)?.mac}<Show when={props.device.macs.length > 1}> +{props.device.macs.length - 1}</Show></dd>
+                    <dd class="mono">{macText(mainMac(props.device)?.mac)}<Show when={props.device.macs.length > 1}> +{props.device.macs.length - 1}</Show></dd>
                 </div>
                 <Show when={props.device.onlineSince} fallback={<div><dt>Last seen</dt><dd><Ago time={props.device.lastSeen} /></dd></div>}>
                     {since => <div><dt>Online since</dt><dd class="text-online"><Ago time={since()} /></dd></div>}
@@ -65,9 +67,9 @@ function Addresses(props: { device: Device, onSplit(mac: Mac): void }): JSX.Elem
                 {mac => (
                     <div class="address">
                         <div class="split">
-                            <span class="name-line"><b class="mono">{mac.mac}</b><StatusPill status={mac.status} /></span>
+                            <span class="name-line"><b class="mono">{macText(mac.mac)}</b><StatusPill status={mac.status} /></span>
                             <Show when={mayEdit() && props.device.macs.length > 1}>
-                                <button type="button" aria-label={`Split off ${mac.mac}`} onClick={() => { props.onSplit(mac) }}>Split</button>
+                                <button type="button" aria-label={`Split off ${macText(mac.mac)}`} onClick={() => { props.onSplit(mac) }}>Split</button>
                             </Show>
                         </div>
                         <dl class="details">
@@ -214,7 +216,7 @@ function SplitDialog(props: { device: Device, mac: Mac, onClose(): void }): JSX.
     }
     return (
         <FormDialog title="Split off a MAC address?" submit="Split" onSubmit={split} onClose={props.onClose}>
-            <p><b class="mono">{props.mac.mac}</b> becomes a device of its own, with its own history. The rest of {displayName(props.device)} stays as it is.</p>
+            <p><b class="mono">{macText(props.mac.mac)}</b> becomes a device of its own, with its own history. The rest of {displayName(props.device)} stays as it is.</p>
         </FormDialog>
     )
 }
@@ -236,7 +238,7 @@ export function DevicePage(props: { id: number }): JSX.Element {
     return (
         <Show when={device()} fallback={<p>This device doesn't exist any more. <Link to="/">Go to the devices</Link></p>}>
             {found => (
-                <>
+                <div class="device-page">
                     <Header device={found()} uptime={uptimeOf(found().id)} onEdit={() => setEditing(true)} onDelete={() => setDeleting(true)} />
                     <UptimePanel uptime={uptimeOf(found().id)} />
                     <Addresses device={found()} onSplit={setSplitting} />
@@ -256,7 +258,7 @@ export function DevicePage(props: { id: number }): JSX.Element {
                         <DeleteDialog devices={[found()]} onDone={() => { navigate("/") }} onClose={() => setDeleting(false)} />
                     </Show>
                     <Show when={splitting()}>{mac => <SplitDialog device={found()} mac={mac()} onClose={() => setSplitting(undefined)} />}</Show>
-                </>
+                </div>
             )}
         </Show>
     )

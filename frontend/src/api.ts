@@ -35,6 +35,7 @@ export interface Device {
     firstSeen: string | null
     lastSeen: string | null
     onlineSince: string | null
+    hours: Status[] // of the last day, the oldest first. Online: at least once in that hour
     macs: Mac[]
 }
 
@@ -54,14 +55,13 @@ export interface Category {
     name: string
     icon: string
     colour: string
-    fromEnvironment: boolean
 }
 
-// An owner or a room: only a name
+// An owner or a room
 export interface Label {
     id: number
     name: string
-    fromEnvironment: boolean
+    colour: string // a preset, or #rrggbb
 }
 
 export interface Target {
@@ -83,7 +83,9 @@ export interface Me {
 
 export interface AppStatus {
     version: string
+    scanInterval: string // a time such as 5m, or a cron schedule
     notifications: boolean
+    notificationTag: string // empty: Apprise's services without a tag
     scanning: boolean
     lastScan: string | null
     targets: Target[]

@@ -68,7 +68,7 @@ func (s *Store) membership(ctx context.Context, change func(tx pgx.Tx) error) er
 func ParseMAC(text string) (string, error) {
 	mac, err := net.ParseMAC(strings.TrimSpace(text))
 	if err != nil || !arp.ValidMAC(mac) {
-		return "", InvalidError("that isn't a device's MAC address, such as 00:11:22:aa:bb:cc")
+		return "", InvalidError("that isn't a device's MAC address, such as 00:11:22:AA:BB:CC")
 	}
 	return mac.String(), nil
 }
@@ -94,7 +94,10 @@ const (
 	foreignKeyViolation = "23503"
 )
 
-// Colours are the names of the colours a category can have. The interface gives each a shade for its dark and light themes.
+// Colours are the names of the preset colours of categories, owners and rooms. The interface gives each a shade for its dark and light
+// themes. Any other colour is a code, such as #1e90ff.
 var Colours = []string{"sky", "violet", "amber", "green", "pink", "teal", "orange", "indigo", "lime", "red"}
+
+var customColour = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
 var iconName = regexp.MustCompile(`^[a-z0-9-]{1,50}$`)
