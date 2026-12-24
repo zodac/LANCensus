@@ -250,3 +250,13 @@ func TestStatusWithAnUnscannedTarget(t *testing.T) {
 	f.wantAlerts(30, macA+" 192.168.1.10 false 0")
 	f.want(30+int(2*day/time.Minute), macA, Unknown)
 }
+
+// Multiplied before it is divided, some lengths would give a little less, which the interface shows as not always online.
+func TestAlwaysOnlineIsExactly100(t *testing.T) {
+	for i := range 10_000 {
+		length := time.Duration(i+1) * 1_234_567 * time.Microsecond
+		if got := percentOnline([]Period{{Online, start, start.Add(length)}}, start); *got != 100 {
+			t.Fatalf("%v online gave %v", length, *got)
+		}
+	}
+}

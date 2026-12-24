@@ -83,7 +83,7 @@ func percentOnline(timeline []Period, since time.Time) *float64 {
 	if covered == 0 {
 		return nil
 	}
-	return new(100 * online.Seconds() / covered.Seconds())
+	return new(100 * (online.Seconds() / covered.Seconds())) // in this order, as it gives exactly 100
 }
 
 // Prune deletes the presence and coverage from before a time. Coverage that goes on after it is cut there: where presence is
