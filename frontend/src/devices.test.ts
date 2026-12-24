@@ -20,7 +20,7 @@ function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Part
 function device(id: number, more: Partial<Device> = {}): Device {
     return {
         id, name: "", categoryId: null, ownerId: null, roomId: null, notes: "", known: true, alerts: false, createdAt: "", status: "online", ip: "",
-        firstSeen: null, lastSeen: null, onlineSince: null, hours: [], macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
+        firstSeen: null, lastSeen: null, onlineSince: null, hours: [], hoursUntil: "", macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
     }
 }
 
@@ -103,10 +103,11 @@ test("times are relative", () => {
 test("uptime sorts by the share of the scanned hours, and a device without any goes last", () => {
     const always = device(1, { hours: ["unknown", "online"] })
     const half = device(2, { hours: ["offline", "online"] })
+    const mostly = device(5, { hours: ["partial", "online"] })
     const never = device(3, { hours: ["offline", "offline"] })
     const unknown = device(4, { hours: ["unknown", "unknown"] })
     const none = { categories: [], owners: [], rooms: [] }
-    const ids = (descending: boolean): number[] => sortDevices([unknown, never, always, half], { column: "uptime", descending }, none).map(one => one.id)
-    expect(ids(false)).toEqual([1, 2, 3, 4])
-    expect(ids(true)).toEqual([3, 2, 1, 4])
+    const ids = (descending: boolean): number[] => sortDevices([unknown, never, always, half, mostly], { column: "uptime", descending }, none).map(one => one.id)
+    expect(ids(false)).toEqual([1, 5, 2, 3, 4])
+    expect(ids(true)).toEqual([3, 2, 5, 1, 4])
 })

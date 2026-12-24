@@ -24,6 +24,7 @@
     --button-text: #0f172a;
     --online: #4ade80;
     --new: #fbbf24;
+    --partial: #fbbf24;
     --problem: #fca5a5;
     --sky: #38bdf8;
     --violet: #c4b5fd;
@@ -51,6 +52,7 @@
         --button-text: #ffffff;
         --online: #166534;
         --new: #92400e;
+        --partial: #c08400;
         --problem: #b91c1c;
         --sky: #075985;
         --violet: #5b21b6;
@@ -1022,6 +1024,10 @@ td.uptime {
 .swatch-online {
     fill: var(--online);
     background: var(--online);
+}
+
+.timeline .partial {
+    fill: var(--partial);
 }
 
 .timeline .offline,

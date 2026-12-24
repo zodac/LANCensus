@@ -2,6 +2,7 @@
 import { createSignal } from "solid-js"
 
 export type Status = "online" | "offline" | "unknown"
+export type Hour = Status | "partial" // partial: online for a part of the hour, and offline for another
 
 export interface Address {
     target: string
@@ -35,7 +36,8 @@ export interface Device {
     firstSeen: string | null
     lastSeen: string | null
     onlineSince: string | null
-    hours: Status[] // of the last day, the oldest first. Online: at least once in that hour
+    hours: Hour[] // the last 24 whole ones, the oldest first
+    hoursUntil: string // when the last of them ended
     macs: Mac[]
 }
 

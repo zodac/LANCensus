@@ -133,8 +133,11 @@ the settings, gets the next preset.
   restored backup doesn't count, as a backup has no presence. A device with several MACs is online for the union of their times. Time without
   coverage counts as neither. With no coverage at all, show "no data", not 0%. A figure is rounded away from 0% and 100%, which mean never and
   always.
-- The list shows the last 24 hours as one status each: online if a device answered at least once in that hour, offline if it was scanned but never
-  answered, and otherwise unknown. It comes from the same presence and coverage, so nothing more is stored.
+- The list shows the last 24 hours as one status each. They are whole hours of the clock in `TZ`, without the current one, which is still being
+  scanned: at 5:03 the last is from 4:00 to 5:00. An hour is online, partly online if the device was also offline for at least a minute of that
+  hour, offline if it was scanned but never answered, and otherwise unknown. Offline means what it does everywhere, so fewer missed scans than
+  `OFFLINE_AFTER_MISSED_SCANS` don't show. Sorting counts a partly online hour as half. It comes from the same presence and coverage, so nothing
+  more is stored.
 - PostgreSQL multiranges (`range_agg`, `*`) work out the online and offline periods in the query, and the percentages are sums of them.
 - The device page has a timeline with online, offline and unknown time.
 - Presence and coverage older than `PRESENCE_RETENTION_DAYS` are deleted daily. A presence that is still open is kept, and
@@ -241,6 +244,7 @@ The logo's slate and sky replace LanLens's indigo. The theme follows the browser
 | Main button | `#38bdf8` with `#0f172a` text | `#0369a1` with white text |
 | Online | `#4ade80` | `#166534` |
 | New | `#fbbf24` | `#92400e` |
+| Partly online, in the bars of the last day | `#fbbf24` | `#c08400` |
 | Errors, delete | `#fca5a5` | `#b91c1c` |
 
 - **Proposed:** offline is the quieter text colour, not LanLens's red. A phone or laptop being off is normal at home, so red is kept for problems.

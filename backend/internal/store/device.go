@@ -21,6 +21,9 @@ const (
 	Online  Status = "online"
 	Offline Status = "offline"
 	Unknown Status = "unknown"
+
+	// Partial is only for an hour: online for a part of it, and offline for another.
+	Partial Status = "partial"
 )
 
 // Device is a device with everything known about it.
@@ -40,7 +43,8 @@ type Device struct {
 	LastSeen    *time.Time `json:"lastSeen"`
 	OnlineSince *time.Time `json:"onlineSince"`
 	MACs        []MAC      `json:"macs"`
-	Hours       []Status   `json:"hours"`            // of the last day, the oldest first. Online: at least once in that hour
+	Hours       []Status   `json:"hours"`            // the last 24 whole ones, the oldest first. Partial: both online and offline in that hour
+	HoursUntil  time.Time  `json:"hoursUntil"`       // when the last of them ended
 	Uptime      *Uptime    `json:"uptime,omitempty"` // only when one device is asked for
 }
 
@@ -138,7 +142,7 @@ func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int
 		}
 		hours, err := readHours(ctx, tx, id, now, now.Add(-rules.Grace))
 		for i := range devices {
-			devices[i].Hours = hours.of(devices[i].ID)
+			devices[i].Hours, devices[i].HoursUntil = hours.of(devices[i].ID), wholeHour(now)
 		}
 		return err
 	})

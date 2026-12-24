@@ -313,13 +313,20 @@ test("the app has the title from its settings, and a logo", async ({ page }) => 
 })
 
 test("the list shows each device's last day, and fills the window", async ({ page }) => {
+    // The app has only just started, and the current hour isn't shown
+    const hours = [...Array<string>(22).fill("unknown"), "partial", "online"]
+    await page.route("**/api/devices", async route => {
+        const response = await route.fetch()
+        const devices = await response.json() as object[]
+        await route.fulfill({ response, json: devices.map(device => ({ ...device, hours, hoursUntil: new Date(2026, 0, 2, 5).toISOString() })) })
+    })
     await page.goto("/")
     const row = page.getByRole("row").filter({ hasText: process.env["WIFI_IP"] })
-    const day = row.getByRole("img", { name: /^Online in 1 of the last 24 hours/ })
+    const day = row.getByRole("img", { name: /^Online in 2 of the last 24 hours, 1 of them only partly$/ })
     // The last bar, which says its hour under the mouse
     await expect(day.locator("path.online")).toHaveAttribute("d", "M138 0h5v20h-5z")
     await day.hover({ position: { x: ((await day.boundingBox())?.width ?? 0) - 3, y: 5 } })
-    await expect(day.locator("title")).toHaveText(/^Online: .+ to .+/)
+    await expect(day.locator("title")).toHaveText(/^Online: 4:00.AM to 5:00.AM$/)
     for (const width of [820, 1024, 1280, 1920, 2560]) {
         await page.setViewportSize({ width, height: 800 })
         const panel = await page.locator(".table").boundingBox()

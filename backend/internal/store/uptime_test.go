@@ -147,12 +147,12 @@ func TestUptimeAfterARestore(t *testing.T) {
 	f.wantUptime(15, macA, 30, 100, "online 10-15")
 }
 
-// wantHours checks the last hours, as a letter for each: n for online, f for offline and u for unknown.
+// wantHours checks the last hours, as a letter for each: n for online, a for online for a part of it, f for offline and u for unknown.
 func (f fixture) wantHours(minute int, mac, want string) {
 	f.t.Helper()
 	got := ""
 	for _, status := range f.deviceOf(minute, mac).Hours {
-		got += map[Status]string{Online: "n", Offline: "f", Unknown: "u"}[status]
+		got += map[Status]string{Online: "n", Partial: "a", Offline: "f", Unknown: "u"}[status]
 	}
 	if want = strings.Repeat("u", hoursShown-len(want)) + want; got != want {
 		f.t.Errorf("minute %d: the hours of %s are %s, want %s", minute, mac, got, want)
@@ -168,10 +168,16 @@ func TestHours(t *testing.T) {
 		}
 		f.scan(minute, lan, seen...)
 	}
-	f.wantHours(300, macA, "nffnf")
+	f.wantHours(300, macA, "affaf")
 	f.wantHours(300, macB, "nnnnn")
+	// The current hour isn't over
+	f.wantHours(299, macA, "affa")
+	f.wantHours(359, macA, "affaf")
+	if got := f.deviceOf(359, macA).HoursUntil; !got.Equal(at(300)) {
+		t.Errorf("the hours end at %s, want %s", got, at(300))
+	}
 	// Nothing is known of the time since the scanner stopped. Its last scan was in the hour that begins then
-	f.wantHours(300+120, macA, "nffnffu")
+	f.wantHours(300+120, macA, "affaffu")
 	f.wantHours(300+120, macB, "nnnnnnu")
 	f.wantHours(300+48*60, macB, "")
 
@@ -185,6 +191,40 @@ func TestHours(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.wantHours(300, "00:00:00:00:00:77", "") // never seen
+}
+
+func TestPartsOfAnHour(t *testing.T) {
+	period := func(from, until time.Duration) Period { return Period{From: start.Add(from), Until: start.Add(until)} }
+	const m = time.Minute
+	always := []Period{period(0, 60*m)}
+	for name, test := range map[string]struct {
+		scanned, online []Period
+		want            Status
+	}{
+		"always online":         {always, always, Online},
+		"a gap":                 {always, []Period{period(0, 20*m), period(40*m, 60*m)}, Partial},
+		"one scan":              {always, []Period{period(30*m, 30*m)}, Partial},
+		"a gap of seconds":      {always, []Period{period(30*time.Second, 60*m)}, Online},
+		"two MACs take turns":   {always, []Period{period(30*m, 60*m), period(0, 35*m)}, Online},
+		"one within another":    {always, []Period{period(0, 60*m), period(10*m, 20*m)}, Online},
+		"a gap between scans":   {[]Period{period(0, 20*m), period(40*m, 60*m)}, []Period{period(0, 20*m), period(40*m, 60*m)}, Online},
+		"never online":          {always, nil, Offline},
+		"never scanned":         {nil, nil, Unknown},
+		"only the hour before":  {[]Period{period(-60*m, -m)}, nil, Unknown},
+		"the end of the period": {[]Period{period(-60*m, 90*m)}, []Period{period(-60*m, 50*m)}, Partial},
+	} {
+		hours := []Status{Unknown}
+		if fillHours(hours, slices.Clone(test.scanned), slices.Clone(test.online), start); hours[0] != test.want {
+			t.Errorf("%s: got %s, want %s", name, hours[0], test.want)
+		}
+	}
+}
+
+func TestWholeHour(t *testing.T) {
+	india := time.FixedZone("IST", 5*3600+1800)
+	if got, want := wholeHour(time.Date(2026, 1, 2, 5, 3, 4, 5, india)), time.Date(2026, 1, 2, 5, 0, 0, 0, india); !got.Equal(want) {
+		t.Errorf("got %s, want %s", got, want)
+	}
 }
 
 func TestPrune(t *testing.T) {

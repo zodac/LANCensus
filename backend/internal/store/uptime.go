@@ -68,7 +68,13 @@ func (s *Store) Uptime(ctx context.Context, id int64, now time.Time, rules Rules
 	return u, nil
 }
 
-const hoursShown = 24
+const (
+	hoursShown = 24
+
+	// shortestGap is how long a device must be offline in an hour to spoil it. Two targets are never scanned at the same moment, and
+	// a gap can reach a few seconds into the next hour.
+	shortestGap = time.Minute
+)
 
 // lastHours holds the hours of the last day for each device that has any presence or coverage in them.
 type lastHours map[int64][]Status
@@ -80,9 +86,15 @@ func (h lastHours) of(id int64) []Status {
 	return h[id]
 }
 
-// readHours tells for each of the last hours whether a device was online at least once, even for a single scan. Nil reads all devices.
+// wholeHour returns when the current hour began, on the clock of the time's own zone, which can be half an hour off UTC's.
+func wholeHour(now time.Time) time.Time {
+	return now.Add(-time.Duration(now.Minute())*time.Minute - time.Duration(now.Second())*time.Second - time.Duration(now.Nanosecond()))
+}
+
+// readHours tells for each of the last whole hours whether a device was online, even for a single scan, and whether it was also offline for
+// a part of it. Nil reads all devices.
 func readHours(ctx context.Context, tx pgx.Tx, id *int64, now, limit time.Time) (lastHours, error) {
-	start := now.Add(-hoursShown * time.Hour)
+	start := wholeHour(now).Add(-hoursShown * time.Hour) // the current hour is still being scanned, so it isn't shown
 	// The offline rows are all the time that was scanned, which presence then overrules
 	rows, err := tx.Query(ctx, `
 		SELECT m.device_id, 'offline', greatest(c.covered_from, m.tracked_from), CASE WHEN c.covered_until >= $3 THEN $2 ELSE c.covered_until END
@@ -97,23 +109,69 @@ func readHours(ctx context.Context, tx pgx.Tx, id *int64, now, limit time.Time) 
 	if err != nil {
 		return nil, err
 	}
-	hours := lastHours{}
+	scanned, online := map[int64][]Period{}, map[int64][]Period{}
 	var (
 		deviceID int64
 		p        Period
 	)
-	_, err = pgx.ForEachRow(rows, []any{&deviceID, &p.Status, &p.From, &p.Until}, func() error {
-		device := hours.of(deviceID)
-		for i := range device {
-			from := start.Add(time.Duration(i) * time.Hour)
-			within := p.From.Before(from.Add(time.Hour)) || (i == hoursShown-1 && !p.From.After(now))
-			if within && !p.Until.Before(from) && !p.Until.Before(p.From) && device[i] != Online {
-				device[i] = p.Status
-			}
+	if _, err = pgx.ForEachRow(rows, []any{&deviceID, &p.Status, &p.From, &p.Until}, func() error {
+		if p.Until.Before(p.From) {
+			return nil
+		}
+		// It was scanned whenever it was online, too
+		scanned[deviceID] = append(scanned[deviceID], p)
+		if p.Status == Online {
+			online[deviceID] = append(online[deviceID], p)
 		}
 		return nil
-	})
-	return hours, err
+	}); err != nil {
+		return nil, err
+	}
+	hours := lastHours{}
+	for id := range scanned {
+		fillHours(hours.of(id), scanned[id], online[id], start)
+	}
+	return hours, nil
+}
+
+// fillHours sets the status of each hour from the start on. The periods can be in any order and overlap, as those of several MACs do.
+func fillHours(hours []Status, scanned, online []Period, start time.Time) {
+	byStart := func(a, b Period) int { return a.From.Compare(b.From) }
+	slices.SortFunc(scanned, byStart)
+	slices.SortFunc(online, byStart)
+	for i := range hours {
+		from := start.Add(time.Duration(i) * time.Hour)
+		until := from.Add(time.Hour)
+		touches := func(p Period) bool { return !p.Until.Before(from) && p.From.Before(until) }
+		switch {
+		case !slices.ContainsFunc(scanned, touches):
+		case !slices.ContainsFunc(online, touches):
+			hours[i] = Offline
+		case covered(scanned, from, until)-covered(online, from, until) >= shortestGap:
+			hours[i] = Partial
+		default:
+			hours[i] = Online
+		}
+	}
+}
+
+// covered returns how much of a time is in at least one of the periods, which are in the order of their starts.
+func covered(periods []Period, from, until time.Time) time.Duration {
+	var total time.Duration
+	for _, p := range periods {
+		if p.From.After(from) {
+			from = p.From
+		}
+		end := p.Until
+		if end.After(until) {
+			end = until
+		}
+		if end.After(from) {
+			total += end.Sub(from)
+			from = end
+		}
+	}
+	return total
 }
 
 func percentOnline(timeline []Period, since time.Time) *float64 {

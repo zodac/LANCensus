@@ -131,7 +131,7 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
         ip: () => <Show when={props.device.ip !== ""}><AddressLink ip={props.device.ip} /></Show>,
         vendor: () => <>{mainMac(props.device)?.vendor}</>,
         status: () => <StatusPill status={props.device.status} />,
-        uptime: () => <Hours hours={props.device.hours} />,
+        uptime: () => <Hours hours={props.device.hours} until={props.device.hoursUntil} />,
         lastSeen: () => <span class="quiet"><Ago time={props.device.lastSeen} title={seen()} /></span>,
     }
     return (

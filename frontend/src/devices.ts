@@ -119,10 +119,10 @@ function filled(text = ""): string | undefined {
     return text.trim() === "" ? undefined : text
 }
 
-// The share of the scanned hours of the last day in which it was online.
+// The share of the scanned hours of the last day in which it was online. Partly online is half an hour.
 function hoursOnline(device: Device): number | undefined {
     const scanned = device.hours.filter(hour => hour !== "unknown")
-    return scanned.length === 0 ? undefined : scanned.filter(hour => hour === "online").length / scanned.length
+    return scanned.length === 0 ? undefined : scanned.reduce((total, hour) => total + (hour === "online" ? 1 : hour === "partial" ? 0.5 : 0), 0) / scanned.length
 }
 
 // The values to sort by. Undefined is an empty cell, which goes last in either direction.
