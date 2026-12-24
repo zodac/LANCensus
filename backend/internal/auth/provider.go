@@ -7,11 +7,12 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/zodac/LANCensus/internal/config"
 )
@@ -27,28 +28,29 @@ type provider struct {
 	callback string
 	client   *http.Client
 
-	lock  sync.Mutex
-	found *oidc.Provider // nil until it was reached once
+	attempts singleflight.Group
+	found    atomic.Pointer[oidc.Provider] // nil until it was reached once
 }
 
 func newProvider(settings config.OIDC, callback string) *provider {
 	return &provider{settings: settings, callback: callback, client: &http.Client{Timeout: providerTimeout}}
 }
 
-// discover asks the provider for its addresses, the first time that it can be reached.
+// discover asks the provider for its addresses, the first time that it can be reached. Sign-ins at the same time share one attempt.
 func (p *provider) discover() (*oidc.Provider, error) {
-	p.lock.Lock()
-	defer p.lock.Unlock()
-	if p.found != nil {
-		return p.found, nil
+	if found := p.found.Load(); found != nil {
+		return found, nil
 	}
-	// Not a request's context, as what is found outlives the request. The client has a timeout
-	found, err := oidc.NewProvider(oidc.ClientContext(context.Background(), p.client), p.settings.IssuerURL)
-	if err != nil {
-		return nil, fmt.Errorf("read the configuration of %s: %w", p.settings.IssuerURL, err)
-	}
-	p.found = found
-	return found, nil
+	_, err, _ := p.attempts.Do("", func() (any, error) {
+		// Not a request's context, as what is found outlives the request. The client has a timeout
+		found, err := oidc.NewProvider(oidc.ClientContext(context.Background(), p.client), p.settings.IssuerURL)
+		if err != nil {
+			return nil, fmt.Errorf("read the configuration of %s: %w", p.settings.IssuerURL, err)
+		}
+		p.found.Store(found)
+		return found, nil
+	})
+	return p.found.Load(), err
 }
 
 func (p *provider) oauth(found *oidc.Provider) *oauth2.Config {

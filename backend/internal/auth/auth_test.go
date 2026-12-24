@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"maps"
 	"math/big"
 	"net/http"
@@ -122,11 +123,11 @@ func (m memory) SaveSession(_ context.Context, id []byte, s Session, _ time.Time
 	return nil
 }
 
-func (m memory) Session(_ context.Context, id []byte, _ string, _ time.Time) (*Session, error) {
+func (m memory) Session(_ context.Context, id []byte, _ string, _ time.Time) (Session, error) {
 	if s, ok := m[string(id)]; ok {
-		return &s, nil
+		return s, nil
 	}
-	return nil, nil
+	return Session{}, ErrNoSession
 }
 
 func (m memory) DeleteSession(_ context.Context, id []byte) error {
@@ -218,7 +219,7 @@ func TestSignIn(t *testing.T) {
 	for _, cookie := range a.browser.Jar.Cookies(address) {
 		request.AddCookie(cookie)
 	}
-	if got, err := a.Session(request); err != nil || got == nil || got.Name != "Zoë" {
+	if got, err := a.Session(request); err != nil || got.Name != "Zoë" {
 		t.Errorf("got %+v, error %v", got, err)
 	}
 	a.open(a.server.URL + "/auth/login")
@@ -230,6 +231,9 @@ func TestSignIn(t *testing.T) {
 	}
 	if got := recorder.Header().Get("Set-Cookie"); !strings.Contains(got, "Max-Age=0") {
 		t.Errorf("the cookie stays: %s", got)
+	}
+	if _, err := a.Session(request); !errors.Is(err, ErrNoSession) {
+		t.Errorf("after signing out: got %v", err)
 	}
 }
 
@@ -319,6 +323,38 @@ func TestProviderDown(t *testing.T) {
 	a.provider.settings.IssuerURL = i.server.URL // it is back, without a restart
 	if got := a.open(a.server.URL + "/auth/login"); got != "/" || len(a.sessions) != 1 {
 		t.Errorf("ended at %s with %d sessions", got, len(a.sessions))
+	}
+}
+
+func TestSignInsShareAnAttempt(t *testing.T) {
+	const visitors = 5
+	arrived, answer := make(chan struct{}, visitors), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		arrived <- struct{}{}
+		<-answer
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	p := newProvider(config.OIDC{IssuerURL: server.URL}, "")
+	failures := make(chan error, visitors)
+	discover := func() {
+		_, err := p.discover()
+		failures <- err
+	}
+	go discover()
+	<-arrived
+	for range visitors - 1 {
+		go discover()
+	}
+	time.Sleep(50 * time.Millisecond) // for the others to join the first
+	close(answer)
+	for range visitors {
+		if err := <-failures; err == nil {
+			t.Error("a provider that is down was accepted")
+		}
+	}
+	if len(arrived) != 0 {
+		t.Errorf("the provider was asked %d more times", len(arrived))
 	}
 }
 

@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -256,15 +257,27 @@ func (s *Store) AddDevice(ctx context.Context, mac, name, vendor string) (id int
 	return id, created, nil
 }
 
-// Changes holds the new values of a device's details. Nil leaves one alone.
+// Optional is a value that may be absent, which isn't the same as null.
+type Optional[T any] struct {
+	Set   bool
+	Value T
+}
+
+// UnmarshalJSON is only called for a field that is there, null included.
+func (o *Optional[T]) UnmarshalJSON(content []byte) error {
+	o.Set = true
+	return json.Unmarshal(content, &o.Value)
+}
+
+// Changes holds the new values of a device's details. One that is nil or not set is left alone.
 type Changes struct {
 	Name       *string
 	Notes      *string
 	Known      *bool
 	Alerts     *bool
-	CategoryID **int64 // to nil: no category
-	OwnerID    **int64
-	RoomID     **int64
+	CategoryID Optional[*int64] // set to nil: no category
+	OwnerID    Optional[*int64]
+	RoomID     Optional[*int64]
 }
 
 // UpdateDevice edits a device.
@@ -279,28 +292,22 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, c Changes) error {
 			return err
 		}
 	}
-	var category, owner, room *int64
-	if c.CategoryID != nil {
-		category = *c.CategoryID
-	}
-	if c.OwnerID != nil {
-		owner = *c.OwnerID
-	}
-	if c.RoomID != nil {
-		room = *c.RoomID
-	}
 	result, err := s.pool.Exec(ctx, `
-		UPDATE device SET name = coalesce($2, name), notes = coalesce($3, notes), known = coalesce($4, known),
-			category_id = CASE WHEN $5 THEN $6 ELSE category_id END,
-			owner_id = CASE WHEN $7 THEN $8 ELSE owner_id END,
-			room_id = CASE WHEN $10 THEN $11 ELSE room_id END,
-			alerts = coalesce($9, alerts),
+		UPDATE device SET name = coalesce(@name, name), notes = coalesce(@notes, notes), known = coalesce(@known, known),
+			category_id = CASE WHEN @set_category THEN @category ELSE category_id END,
+			owner_id = CASE WHEN @set_owner THEN @owner ELSE owner_id END,
+			room_id = CASE WHEN @set_room THEN @room ELSE room_id END,
+			alerts = coalesce(@alerts, alerts),
 			-- Switched on while it is offline: the first alert is that it returns
-			alerted_offline = CASE WHEN $9 AND NOT alerts THEN NOT EXISTS (
+			alerted_offline = CASE WHEN @alerts AND NOT alerts THEN NOT EXISTS (
 				SELECT FROM device_mac m JOIN presence p ON p.mac = m.mac WHERE m.device_id = device.id AND p.online_until IS NULL)
 				ELSE alerted_offline END
-		WHERE id = $1`, id, c.Name, c.Notes, c.Known, c.CategoryID != nil, category, c.OwnerID != nil, owner, c.Alerts,
-		c.RoomID != nil, room)
+		WHERE id = @id`, pgx.StrictNamedArgs{
+		"id": id, "name": c.Name, "notes": c.Notes, "known": c.Known, "alerts": c.Alerts,
+		"set_category": c.CategoryID.Set, "category": c.CategoryID.Value,
+		"set_owner": c.OwnerID.Set, "owner": c.OwnerID.Value,
+		"set_room": c.RoomID.Set, "room": c.RoomID.Value,
+	})
 	if isCode(err, foreignKeyViolation) {
 		return InvalidError("that category, owner or room doesn't exist")
 	}
@@ -327,8 +334,7 @@ func (s *Store) DeleteDevice(ctx context.Context, id int64) error {
 
 // Merge gives a device the MACs of others, and deletes the others.
 func (s *Store) Merge(ctx context.Context, id int64, others []int64) error {
-	slices.Sort(others)
-	others = slices.Compact(others)
+	others = slices.Compact(slices.Sorted(slices.Values(others)))
 	if len(others) == 0 || slices.Contains(others, id) {
 		return InvalidError("name one or more other devices to merge into this one")
 	}

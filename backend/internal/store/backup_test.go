@@ -32,9 +32,18 @@ func (f fixture) restore(b Backup, now time.Time) Restored {
 // test, as each has one database.
 func full(t *testing.T) Backup {
 	t.Helper()
-	var b Backup
-	if !t.Run("source", func(t *testing.T) { b = fill(newFixture(t)) }) {
+	var (
+		b       Backup
+		skipped bool
+	)
+	if !t.Run("source", func(t *testing.T) {
+		defer func() { skipped = t.Skipped() }()
+		b = fill(newFixture(t))
+	}) {
 		t.FailNow()
+	}
+	if skipped { // Run counts that as a success
+		t.Skip("there is no database")
 	}
 	return b
 }
@@ -59,8 +68,10 @@ func fill(f fixture) Backup {
 	if err = f.Merge(t.Context(), laptop.ID, []int64{f.deviceOf(0, macB).ID}); err != nil {
 		t.Fatal(err)
 	}
-	name, notes, on, categoryID, ownerID, roomID := `AC/DC "laptop"`, "one\ntwo", true, &category.ID, &owner.ID, &room.ID
-	if err = f.UpdateDevice(t.Context(), laptop.ID, Changes{&name, &notes, &on, &on, &categoryID, &ownerID, &roomID}); err != nil {
+	name, notes, on := `AC/DC "laptop"`, "one\ntwo", true
+	if err = f.UpdateDevice(t.Context(), laptop.ID, Changes{
+		Name: &name, Notes: &notes, Known: &on, Alerts: &on, CategoryID: to(&category.ID), OwnerID: to(&owner.ID), RoomID: to(&room.ID),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return f.backup()
@@ -167,8 +178,7 @@ func TestRestoreAnOldBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	roomID := &room.ID
-	if err = f.UpdateDevice(t.Context(), f.deviceOf(0, macA).ID, Changes{RoomID: &roomID}); err != nil {
+	if err = f.UpdateDevice(t.Context(), f.deviceOf(0, macA).ID, Changes{RoomID: to(&room.ID)}); err != nil {
 		t.Fatal(err)
 	}
 	f.restore(b, at(1))
@@ -186,7 +196,7 @@ func TestRestoreWithoutColours(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.restore(b, at(1))
-	if got := f.backup(); got.Owners[0].Colour != "#123456" || got.Rooms[0].Colour != Colours[0] {
+	if got := f.backup(); got.Owners[0].Colour != "#123456" || got.Rooms[0].Colour != colours[0] {
 		t.Errorf("got %+v and %+v", got.Owners, got.Rooms)
 	}
 }

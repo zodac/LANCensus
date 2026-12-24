@@ -43,6 +43,9 @@ func newFixture(t *testing.T) fixture {
 	return fixture{New(pool), t, pool}
 }
 
+// to is a change of a device's category, owner or room.
+func to(id *int64) Optional[*int64] { return Optional[*int64]{Set: true, Value: id} }
+
 func at(minutes int) time.Time { return start.Add(time.Duration(minutes) * time.Minute) }
 
 func see(mac, ip string) Sighting {
@@ -410,7 +413,7 @@ func TestLabels(t *testing.T) {
 	if _, err = f.UpdateLabel(t.Context(), Room, rooms[0].ID, nil, &bad); !errors.As(err, &invalidColour) {
 		t.Errorf("a wrong colour gave %v", err)
 	}
-	if got, err := f.AddLabel(t.Context(), Room, "Cellar", ""); err != nil || got.Colour != Colours[1] {
+	if got, err := f.AddLabel(t.Context(), Room, "Cellar", ""); err != nil || got.Colour != colours[1] {
 		t.Errorf("got %+v, error %v", got, err)
 	}
 	if _, err = f.AddLabel(t.Context(), Owner, " ", ""); err == nil {
@@ -418,8 +421,8 @@ func TestLabels(t *testing.T) {
 	}
 
 	f.scan(0, lan, see(macA, "192.168.1.10"))
-	id, category, owner, room := f.deviceOf(0, macA).ID, &tv.ID, &owners[0].ID, &rooms[0].ID
-	if err = f.UpdateDevice(t.Context(), id, Changes{CategoryID: &category, OwnerID: &owner, RoomID: &room}); err != nil {
+	id := f.deviceOf(0, macA).ID
+	if err = f.UpdateDevice(t.Context(), id, Changes{CategoryID: to(&tv.ID), OwnerID: to(&owners[0].ID), RoomID: to(&rooms[0].ID)}); err != nil {
 		t.Fatal(err)
 	}
 	if err = f.DeleteCategory(t.Context(), tv.ID); err != nil {
@@ -434,9 +437,8 @@ func TestLabels(t *testing.T) {
 	if d := f.deviceOf(0, macA); d.OwnerID == nil || d.RoomID != nil {
 		t.Errorf("got %+v", d)
 	}
-	missing := new(int64(999))
 	var invalid InvalidError
-	if err = f.UpdateDevice(t.Context(), id, Changes{OwnerID: &missing}); !errors.As(err, &invalid) {
+	if err = f.UpdateDevice(t.Context(), id, Changes{OwnerID: to(new(int64(999)))}); !errors.As(err, &invalid) {
 		t.Errorf("an owner that doesn't exist gave %v", err)
 	}
 }

@@ -26,19 +26,19 @@ func (s *Store) SaveSession(ctx context.Context, id []byte, one auth.Session, no
 	})
 }
 
-// Session returns a session that hasn't ended, or nil. One of another issuer, from earlier settings, doesn't count.
-func (s *Store) Session(ctx context.Context, id []byte, issuer string, now time.Time) (*auth.Session, error) {
+// Session returns a session that hasn't ended, or auth.ErrNoSession. One of another issuer, from earlier settings, doesn't count.
+func (s *Store) Session(ctx context.Context, id []byte, issuer string, now time.Time) (auth.Session, error) {
 	var one auth.Session
 	err := s.pool.QueryRow(ctx, `
 		SELECT issuer, subject, display_name, role, expires_at FROM session WHERE id = $1 AND issuer = $2 AND expires_at > $3`,
 		id, issuer, now).Scan(&one.Issuer, &one.Subject, &one.Name, &one.Role, &one.ExpiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil //nolint:nilnil // nobody is signed in, which isn't an error
+		return auth.Session{}, auth.ErrNoSession
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read a session: %w", err)
+		return auth.Session{}, fmt.Errorf("read a session: %w", err)
 	}
-	return &one, nil
+	return one, nil
 }
 
 // DeleteSession ends a session.

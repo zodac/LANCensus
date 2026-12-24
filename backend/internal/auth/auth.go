@@ -39,10 +39,13 @@ type Session struct {
 	ExpiresAt time.Time
 }
 
-// Sessions stores the sessions. An ID is the hash of a cookie.
+// ErrNoSession means that nobody is signed in, or no longer.
+var ErrNoSession = errors.New("not signed in")
+
+// Sessions stores the sessions. An ID is the hash of a cookie. Session returns ErrNoSession if there is none.
 type Sessions interface {
 	SaveSession(ctx context.Context, id []byte, session Session, now time.Time) error
-	Session(ctx context.Context, id []byte, issuer string, now time.Time) (*Session, error)
+	Session(ctx context.Context, id []byte, issuer string, now time.Time) (Session, error)
 	DeleteSession(ctx context.Context, id []byte) error
 }
 
@@ -106,11 +109,11 @@ func (a *Auth) Check() {
 	slog.Info("The OIDC provider is ready", "issuer", a.provider.settings.IssuerURL)
 }
 
-// Session returns who sent a request, or nil if they aren't signed in.
-func (a *Auth) Session(r *http.Request) (*Session, error) {
+// Session returns who sent a request, or ErrNoSession if they aren't signed in.
+func (a *Auth) Session(r *http.Request) (Session, error) {
 	if cookie, err := r.Cookie(a.cookieName("session")); err == nil && a.provider != nil {
 		session, err := a.sessions.Session(r.Context(), hash(cookie.Value), a.provider.settings.IssuerURL, time.Now())
-		if session != nil || err != nil {
+		if !errors.Is(err, ErrNoSession) {
 			return session, err
 		}
 	}
@@ -211,7 +214,7 @@ func (a *Auth) forget(r *http.Request, name string) error {
 // SignOut ends the session, and returns where the browser should go.
 func (a *Auth) SignOut(w http.ResponseWriter, r *http.Request) (string, error) {
 	session, err := a.Session(r)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrNoSession) {
 		return "", err
 	}
 	for _, name := range []string{a.cookieName("session"), passwordCookie} {
@@ -222,7 +225,7 @@ func (a *Auth) SignOut(w http.ResponseWriter, r *http.Request) (string, error) {
 	a.setCookie(w, "session", "", -1)
 	setPasswordCookie(w, r, "", -1)
 	// The provider knows nothing of a sign-in with a password
-	withPassword := session != nil && a.password != nil && session.Issuer == a.password.issuer
+	withPassword := err == nil && a.password != nil && session.Issuer == a.password.issuer
 	if a.provider != nil && a.logoutURL != "" && !withPassword {
 		return a.logoutURL, nil
 	}

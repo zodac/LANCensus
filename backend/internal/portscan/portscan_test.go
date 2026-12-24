@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+	"time"
 )
 
 var loopback = netip.MustParseAddr("127.0.0.1")
@@ -21,7 +22,7 @@ func TestScan(t *testing.T) {
 
 	for _, limits := range [][2]uint16{{open, open}, {open - 5, open}, {1, 65535}} {
 		found := []uint16{}
-		if err = New().Scan(t.Context(), loopback, limits[0], limits[1], func(p uint16) { found = append(found, p) }); err != nil {
+		if err = New(t.Context()).Scan(t.Context(), loopback, limits[0], limits[1], func(p uint16) { found = append(found, p) }); err != nil {
 			t.Fatal(err)
 		}
 		if !slices.Contains(found, open) {
@@ -33,7 +34,27 @@ func TestScan(t *testing.T) {
 func TestStop(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := New().Scan(ctx, loopback, 1, 65535, func(uint16) {}); !errors.Is(err, context.Canceled) {
+	if err := New(t.Context()).Scan(ctx, loopback, 1, 65535, func(uint16) {}); !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestStopWithTheApp(t *testing.T) {
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	open := netip.MustParseAddrPort(listener.Addr().String()).Port()
+	app, stop := context.WithCancel(t.Context())
+	defer stop()
+	scanner := New(app)
+	// The scan only goes on once it was told to stop
+	err = scanner.Scan(t.Context(), loopback, open, open, func(uint16) {
+		stop()
+		time.Sleep(50 * time.Millisecond)
+	})
+	if !errors.Is(err, context.Canceled) {
 		t.Errorf("got %v", err)
 	}
 }

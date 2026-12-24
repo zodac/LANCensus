@@ -46,10 +46,10 @@ func allowed(w http.ResponseWriter, r *http.Request, a *auth.Auth, mux *routes) 
 	}
 	session, err := a.Session(r)
 	switch {
+	case errors.Is(err, auth.ErrNoSession):
+		writeError(w, r, problem{http.StatusUnauthorized, "you aren't signed in, or your sign-in has ended"})
 	case err != nil:
 		writeError(w, r, err)
-	case session == nil:
-		writeError(w, r, problem{http.StatusUnauthorized, "you aren't signed in, or your sign-in has ended"})
 	case session.Role != auth.Admin && r.Method != http.MethodGet && r.Method != http.MethodHead:
 		writeError(w, r, problem{http.StatusForbidden, "you may look, but not change anything"})
 	default:
@@ -75,12 +75,11 @@ func (a *API) registerSignIn(mux *routes) {
 		if a.Auth != nil {
 			answer.SignIn, answer.OIDC, answer.Provider, answer.Password = true, a.Auth.HasProvider(), a.Auth.ProviderName(), a.Auth.HasPassword()
 			session, err := a.Auth.Session(r)
-			if err != nil {
+			if err == nil {
+				answer.User = &user{session.Name, session.Role}
+			} else if !errors.Is(err, auth.ErrNoSession) {
 				writeError(w, r, err)
 				return
-			}
-			if session != nil {
-				answer.User = &user{session.Name, session.Role}
 			}
 		}
 		writeJSON(w, http.StatusOK, answer)

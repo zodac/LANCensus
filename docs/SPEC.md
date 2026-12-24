@@ -39,7 +39,7 @@ WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, 
 | ---- | ------ |
 | Web server | `net/http` |
 | Database | `jackc/pgx/v5` with plain SQL. Numbered migrations embedded in the program and run at startup |
-| Sign-in | `coreos/go-oidc` and `golang.org/x/oauth2` |
+| Sign-in | `coreos/go-oidc` and `golang.org/x/oauth2`. Sign-ins at the same time share one request for the provider's configuration, with `golang.org/x/sync`, which `pgx` needs anyway |
 | Cron schedules | `robfig/cron/v3`, only to read them and find the next time. It has no dependencies |
 | Logging | `log/slog` |
 | Scanner | ARP over a raw `AF_PACKET` socket. Written from the protocol, not from `arp-scan`'s code, which is GPL |
@@ -121,7 +121,8 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 
 The interface calls them labels. `CATEGORIES`, `OWNERS` and `ROOMS` fill a new instance with them at its first start (Decided), and do nothing after
 that. From then on all of them are added, changed and deleted in the app, and one that was deleted stays away. The database records that it was filled,
-so an empty list of categories isn't taken for a new instance. Deleting a label leaves its devices without it.
+so an empty list of categories isn't taken for a new instance. A setting is refused if a restore would refuse it: names have at most 200
+characters, and icons 50. Deleting a label leaves its devices without it.
 
 Each has a colour: a preset, or a custom one from a colour wheel with a brightness slider, or as RGB numbers. One made without a colour, such as from
 the settings, gets the next preset.
@@ -153,7 +154,7 @@ the settings, gets the next preset.
 ### Network tools
 
 - **Port scan:** TCP connect, from the server, for a range of ports on one device, with a limit on simultaneous connections and a way to stop. Open
-  ports are links. It takes a device ID, never an address, so that the app can't be used to probe other machines.
+  ports are links. It takes a device ID, never an address, so that the app can't be used to probe other machines. Stopping the app stops it.
 - **Wake-on-LAN:** a magic packet for a device's MAC, broadcast on the interface that last saw it. It also takes a device ID.
 
 ### Backup and restore
@@ -260,7 +261,8 @@ language and theme switches.
 ## API
 
 JSON, under `/api`. Errors have a real status code and `{"error": "..."}`. Reads are `GET`; nothing that changes state is. A misspelt field in a
-request is an error. The browser does the searching, filtering, sorting and counting, from the one list of devices.
+request is an error. So is a body that takes longer than a minute to arrive. The browser does the searching, filtering, sorting
+and counting, from the one list of devices.
 
 A port scan answers with a line of JSON for each open port as it is found, then `{"done": true}`. Closing the request stops it.
 

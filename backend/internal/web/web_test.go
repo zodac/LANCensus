@@ -1,8 +1,10 @@
 package web
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -73,5 +75,55 @@ func TestCheckHealthFailsWithTheDatabase(t *testing.T) {
 	defer server.Close()
 	if err := CheckHealth(t.Context(), server.Listener.Addr().String()); err == nil {
 		t.Error("healthy with the database down")
+	}
+}
+
+func TestSlowBody(t *testing.T) {
+	const timeout = 100 * time.Millisecond
+	routes := http.NewServeMux()
+	routes.HandleFunc("/reads", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := readBody(r, largestBody); err != nil {
+			writeError(w, r, err)
+		}
+	})
+	routes.HandleFunc("/ignores", func(http.ResponseWriter, *http.Request) {})
+	// The limit is for the body, and not for the answer to it
+	routes.HandleFunc("/answers-slowly", func(w http.ResponseWriter, r *http.Request) {
+		_, err := readBody(r, largestBody)
+		time.Sleep(3 * timeout)
+		if err = errors.Join(err, r.Context().Err()); err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	})
+	server := httptest.NewServer(limitBody(timeout, routes))
+	defer server.Close()
+	for _, test := range []struct {
+		path, body string
+		want       int
+	}{
+		{"/reads", "{", http.StatusRequestTimeout},
+		{"/reads", "{}", http.StatusOK},
+		{"/ignores", "{", http.StatusOK},
+		{"/answers-slowly", "{}", http.StatusOK},
+	} {
+		connection, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", server.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = connection.SetDeadline(time.Now().Add(5 * time.Second))
+		_, err = fmt.Fprintf(connection, "POST %s HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n%s", test.path, test.body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response, err := http.ReadResponse(bufio.NewReader(connection), nil)
+		if err != nil {
+			t.Errorf("%s with %q: %v", test.path, test.body, err)
+		} else {
+			if response.StatusCode != test.want {
+				t.Errorf("%s with %q: got %d, want %d", test.path, test.body, response.StatusCode, test.want)
+			}
+			_ = response.Body.Close()
+		}
+		_ = connection.Close()
 	}
 }

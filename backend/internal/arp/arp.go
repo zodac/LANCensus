@@ -106,7 +106,7 @@ func (Scanner) Subnets(interfaceName string) ([]netip.Prefix, error) {
 func usable(name string) (*net.Interface, error) {
 	ifi, err := net.InterfaceByName(name)
 	if err != nil {
-		return nil, fmt.Errorf("there is no interface %s", name)
+		return nil, fmt.Errorf("can't find the interface %s: %w", name, err)
 	}
 	if len(ifi.HardwareAddr) != 6 {
 		return nil, fmt.Errorf("%s isn't an Ethernet or Wi-Fi interface", name)

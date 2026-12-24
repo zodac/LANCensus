@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -16,6 +17,7 @@ import (
 const (
 	healthTimeout   = 3 * time.Second
 	shutdownTimeout = 5 * time.Second
+	bodyTimeout     = time.Minute // for a whole request, of which a backup is the largest
 )
 
 // Pinger is the part of the database that the health check needs.
@@ -48,14 +50,43 @@ func newHandler(database Pinger, api *API, ui fs.FS) (http.Handler, *routes) {
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, problem{http.StatusForbidden, "requests from other sites are refused"})
 	}))
-	return protection.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return limitBody(bodyTimeout, protection.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", contentPolicy)
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if api.Auth == nil || allowed(w, r, api.Auth, mux) {
 			mux.ServeHTTP(w, r)
 		}
-	})), mux
+	}))), mux
+}
+
+// limitBody ends a request whose body doesn't arrive in time, whether or not its handler reads the body. The server's own
+// ReadTimeout would also end a long answer, such as a port scan's.
+func limitBody(timeout time.Duration, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength != 0 { // -1: not known yet
+			controller := http.NewResponseController(w)
+			// The only error is that a test's recorder has no connection
+			_ = controller.SetReadDeadline(time.Now().Add(timeout))
+			r.Body = &timedBody{ReadCloser: r.Body, arrived: func() { _ = controller.SetReadDeadline(time.Time{}) }}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// timedBody tells when all of a body has arrived.
+type timedBody struct {
+	io.ReadCloser
+
+	arrived func()
+}
+
+func (b *timedBody) Read(into []byte) (int, error) {
+	n, err := b.ReadCloser.Read(into)
+	if errors.Is(err, io.EOF) {
+		b.arrived()
+	}
+	return n, err
 }
 
 // Serve answers requests until the context ends, then lets the ones in progress finish.

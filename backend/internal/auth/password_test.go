@@ -40,7 +40,7 @@ func TestPasswordSignIn(t *testing.T) {
 			}
 			request.AddCookie(cookie)
 			session, err := a.Session(request)
-			if err != nil || session == nil || session.Role != Admin || session.Name != "boss" ||
+			if err != nil || session.Role != Admin || session.Name != "boss" ||
 				time.Until(session.ExpiresAt).Round(time.Minute) != 12*time.Hour {
 				t.Fatalf("got %+v, error %v", session, err)
 			}

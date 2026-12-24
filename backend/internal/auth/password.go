@@ -97,10 +97,10 @@ func (a *Auth) WithPassword(w http.ResponseWriter, r *http.Request, username, se
 	return nil
 }
 
-func (a *Auth) passwordSession(r *http.Request) (*Session, error) {
+func (a *Auth) passwordSession(r *http.Request) (Session, error) {
 	cookie, err := r.Cookie(passwordCookie)
 	if err != nil || a.password == nil {
-		return nil, nil //nolint:nilerr,nilnil // not signed in
+		return Session{}, ErrNoSession
 	}
 	return a.sessions.Session(r.Context(), hash(cookie.Value), a.password.issuer, time.Now())
 }

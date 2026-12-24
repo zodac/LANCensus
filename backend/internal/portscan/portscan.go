@@ -16,22 +16,32 @@ const (
 
 // Scanner limits the connections of all its scans together.
 type Scanner struct {
-	slots chan struct{}
+	stopping <-chan struct{}
+	slots    chan struct{}
 }
 
-// New returns a Scanner.
-func New() *Scanner {
-	return &Scanner{slots: make(chan struct{}, connections)}
+// New returns a Scanner. When the context ends, so does every scan, as one can take longer than the app has to stop.
+func New(ctx context.Context) *Scanner {
+	return &Scanner{stopping: ctx.Done(), slots: make(chan struct{}, connections)}
 }
 
 // Scan calls found for each open port from first to last, in no particular order and never twice at once. It stops early
-// when the context ends.
+// with an error when the context ends, or the Scanner's own.
 func (s *Scanner) Scan(ctx context.Context, ip netip.Addr, first, last uint16, found func(port uint16)) error {
 	var (
 		group sync.WaitGroup
 		lock  sync.Mutex
 	)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	defer group.Wait()
+	go func() {
+		select {
+		case <-s.stopping:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	dialer := net.Dialer{Timeout: timeout}
 	for port := int(first); port <= int(last); port++ {
 		select {
@@ -51,5 +61,6 @@ func (s *Scanner) Scan(ctx context.Context, ip netip.Addr, first, last uint16, f
 			found(uint16(port)) // #nosec G115 -- at most 65535
 		})
 	}
-	return nil
+	group.Wait()
+	return ctx.Err() // the last connections may have been cut off
 }

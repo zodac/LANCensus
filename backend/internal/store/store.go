@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zodac/LANCensus/internal/arp"
+	"github.com/zodac/LANCensus/internal/config"
 )
 
 // ErrNotFound means that something doesn't exist.
@@ -31,7 +32,7 @@ type ConflictError string
 func (e ConflictError) Error() string { return string(e) }
 
 const (
-	longestName  = 200
+	longestName  = config.LongestLabel // of devices and everything else too
 	longestNotes = 10_000
 
 	// membershipLock is held by everything that creates, joins or removes devices, so that a scan and a person never do so at
@@ -94,10 +95,8 @@ const (
 	foreignKeyViolation = "23503"
 )
 
-// Colours are the names of the preset colours of categories, owners and rooms. The interface gives each a shade for its dark and light
+// colours are the names of the preset colours of categories, owners and rooms. The interface gives each a shade for its dark and light
 // themes. Any other colour is a code, such as #1e90ff.
-var Colours = []string{"sky", "violet", "amber", "green", "pink", "teal", "orange", "indigo", "lime", "red"}
+var colours = []string{"sky", "violet", "amber", "green", "pink", "teal", "orange", "indigo", "lime", "red"}
 
 var customColour = regexp.MustCompile(`^#[0-9a-f]{6}$`)
-
-var iconName = regexp.MustCompile(`^[a-z0-9-]{1,50}$`)

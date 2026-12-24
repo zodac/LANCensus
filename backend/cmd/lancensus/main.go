@@ -107,7 +107,7 @@ func run(ctx context.Context) error {
 	api := &web.API{
 		Version: version, ScanInterval: settings.ScanInterval.String(), NotifyTag: settings.AppriseTag,
 		Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon}, Icons: icons,
-		Store: devices, Ports: portscan.New(), Vendor: makers.Name, Wake: arp.Wake,
+		Store: devices, Ports: portscan.New(ctx), Vendor: makers.Name, Wake: arp.Wake,
 	}
 	if settings.AppriseURL != "" {
 		apprise := notify.New(settings.AppriseURL, settings.AppriseTag)

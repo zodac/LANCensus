@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -107,7 +108,13 @@ var imageTypes = map[string]string{
 	".webp": "image/webp",
 }
 
-var iconName = regexp.MustCompile(`^[a-z0-9-]+$`)
+var iconName = regexp.MustCompile(`^[a-z0-9-]{1,50}$`)
+
+// LongestLabel is the most characters in the name of a category, owner or room.
+const LongestLabel = 200
+
+// ValidIcon tells whether an icon can have this name. It needn't exist.
+func ValidIcon(name string) bool { return iconName.MatchString(name) }
 
 // Load reads the settings from the environment. Its error lists everything that is wrong, one problem to a line, and never
 // holds the value of a secret.
@@ -134,8 +141,8 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		OfflineAfterMissedScans: r.number("OFFLINE_AFTER_MISSED_SCANS", 3, 1000),
 		PresenceRetentionDays:   r.number("PRESENCE_RETENTION_DAYS", 365, 36_500),
 		Categories:              r.categories(),
-		Owners:                  r.unique("OWNERS", r.list("OWNERS", "")),
-		Rooms:                   r.unique("ROOMS", r.list("ROOMS", "")),
+		Owners:                  r.labels("OWNERS", r.list("OWNERS", "")),
+		Rooms:                   r.labels("ROOMS", r.list("ROOMS", "")),
 		AppriseURL:              r.address("APPRISE_URL", r.secret("APPRISE_URL")),
 		AppriseTag:              r.text("APPRISE_TAG", ""),
 		OIDC:                    r.oidc(),
@@ -253,6 +260,19 @@ func (r *reader) unique(name string, items []string) []string {
 		seen[item] = true
 	}
 	return items
+}
+
+// labels refuses names that a restore would refuse too, as a backup has to work.
+func (r *reader) labels(name string, items []string) []string {
+	for _, item := range items {
+		if !utf8.ValidString(item) {
+			r.problem(name, "holds %q, which isn't valid UTF-8", item)
+		}
+		if utf8.RuneCountInString(item) > LongestLabel {
+			r.problem(name, "holds a name longer than %d characters: %s", LongestLabel, item)
+		}
+	}
+	return r.unique(name, items)
 }
 
 // address checks a web address. It is never repeated in the problem, as it can hold a password.
@@ -379,13 +399,13 @@ func (r *reader) categories() []Category {
 	for _, item := range r.list("CATEGORIES", defaultCategories) {
 		name, icon, found := strings.Cut(item, ":")
 		name, icon = strings.TrimSpace(name), strings.TrimSpace(icon)
-		if name == "" || !found || !iconName.MatchString(icon) {
+		if name == "" || !found || !ValidIcon(icon) {
 			r.problem("CATEGORIES", "holds %q, which must be a name and an icon, such as Phone:smartphone", item)
 			continue
 		}
 		categories, names = append(categories, Category{Name: name, Icon: icon}), append(names, name)
 	}
-	r.unique("CATEGORIES", names)
+	r.labels("CATEGORIES", names)
 	return categories
 }
 

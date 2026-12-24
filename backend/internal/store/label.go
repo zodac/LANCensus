@@ -51,13 +51,13 @@ func (s *Store) Seed(ctx context.Context, categories []config.Category, owners, 
 			return nil
 		}
 		for i, c := range categories {
-			if _, err := tx.Exec(ctx, "INSERT INTO category (name, icon, colour) VALUES ($1, $2, $3)", c.Name, c.Icon, Colours[i%len(Colours)]); err != nil {
+			if _, err := tx.Exec(ctx, "INSERT INTO category (name, icon, colour) VALUES ($1, $2, $3)", c.Name, c.Icon, colours[i%len(colours)]); err != nil {
 				return fmt.Errorf("seed category %q: %w", c.Name, err)
 			}
 		}
 		for kind, names := range map[LabelKind][]string{Owner: owners, Room: rooms} {
 			for i, name := range names {
-				if _, err := tx.Exec(ctx, "INSERT INTO "+kind.table()+" (name, colour) VALUES ($1, $2)", name, Colours[i%len(Colours)]); err != nil {
+				if _, err := tx.Exec(ctx, "INSERT INTO "+kind.table()+" (name, colour) VALUES ($1, $2)", name, colours[i%len(colours)]); err != nil {
 					return fmt.Errorf("seed %s %q: %w", kind, name, err)
 				}
 			}
@@ -98,15 +98,15 @@ func labelName(name string) (string, error) {
 }
 
 func validLook(icon, colour string) error {
-	if !iconName.MatchString(icon) {
-		return InvalidError("an icon's name has only lower-case letters, digits and hyphens")
+	if !config.ValidIcon(icon) {
+		return InvalidError("an icon's name has at most 50 characters: lower-case letters, digits and hyphens")
 	}
 	return validColour(colour)
 }
 
 func validColour(colour string) error {
-	if !slices.Contains(Colours, colour) && !customColour.MatchString(colour) {
-		return InvalidError("the colour must be a code such as #1e90ff, or one of " + strings.Join(Colours, ", "))
+	if !slices.Contains(colours, colour) && !customColour.MatchString(colour) {
+		return InvalidError("the colour must be a code such as #1e90ff, or one of " + strings.Join(colours, ", "))
 	}
 	return nil
 }
@@ -122,7 +122,7 @@ func nextColour(ctx context.Context, db querier, kind LabelKind) (string, error)
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM "+kind.table()).Scan(&count); err != nil {
 		return "", fmt.Errorf("count the labels of kind %s: %w", kind, err)
 	}
-	return Colours[count%len(Colours)], nil
+	return colours[count%len(colours)], nil
 }
 
 // AddCategory creates a category. Without an icon or colour it gets a plain one.

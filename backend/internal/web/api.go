@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"strconv"
 	"time"
 
@@ -155,6 +156,9 @@ func readBody(r *http.Request, largest int64) ([]byte, error) {
 	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
 		return nil, problem{http.StatusRequestEntityTooLarge, "the request is too large"}
 	}
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return nil, problem{http.StatusRequestTimeout, "the request took too long to arrive"}
+	}
 	if err != nil {
 		return nil, problem{http.StatusBadRequest, "the request can't be read: " + err.Error()}
 	}
@@ -195,14 +199,6 @@ func (*API) deleted(remove func(ctx context.Context, id int64) error) func(r *ht
 	return func(r *http.Request, id int64) (int, any, error) {
 		return http.StatusNoContent, nil, remove(r.Context(), id)
 	}
-}
-
-// optional tells a field that is null from one that is absent.
-type optional[T any] struct{ value *T }
-
-func (o *optional[T]) UnmarshalJSON(content []byte) error {
-	o.value = new(T)
-	return json.Unmarshal(content, o.value)
 }
 
 func (a *API) device(r *http.Request, id int64) (store.Device, error) {
@@ -250,20 +246,20 @@ func (a *API) addDevice(r *http.Request) (int, any, error) {
 
 func (a *API) editDevice(r *http.Request, id int64) (int, any, error) {
 	var body struct {
-		Name       *string          `json:"name"`
-		Notes      *string          `json:"notes"`
-		Known      *bool            `json:"known"`
-		Alerts     *bool            `json:"alerts"`
-		CategoryID optional[*int64] `json:"categoryId"`
-		OwnerID    optional[*int64] `json:"ownerId"`
-		RoomID     optional[*int64] `json:"roomId"`
+		Name       *string                `json:"name"`
+		Notes      *string                `json:"notes"`
+		Known      *bool                  `json:"known"`
+		Alerts     *bool                  `json:"alerts"`
+		CategoryID store.Optional[*int64] `json:"categoryId"`
+		OwnerID    store.Optional[*int64] `json:"ownerId"`
+		RoomID     store.Optional[*int64] `json:"roomId"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		return 0, nil, err
 	}
 	if err := a.Store.UpdateDevice(r.Context(), id, store.Changes{
 		Name: body.Name, Notes: body.Notes, Known: body.Known, Alerts: body.Alerts,
-		CategoryID: body.CategoryID.value, OwnerID: body.OwnerID.value, RoomID: body.RoomID.value,
+		CategoryID: body.CategoryID, OwnerID: body.OwnerID, RoomID: body.RoomID,
 	}); err != nil {
 		return 0, nil, err
 	}
