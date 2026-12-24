@@ -299,12 +299,13 @@ A port scan answers with a line of JSON for each open port as it is found, then 
    access. Groups are the only way in (Decided), so a provider without them, such as Google, can't be used. They are read from the ID token or the
    user info, in the claim `OIDC_GROUPS_CLAIM`.
 4. **It fails closed.** With OIDC enabled and the provider unreachable, nobody new signs in, and it is tried again at each sign-in. A missing OIDC
-   setting stops startup.
+   setting stops startup. So does an issuer over http, unless it is on this machine, as others on the network could forge its answers.
 5. **A password** can be used instead of OIDC, or beside it: `PASSWORD_AUTH_ENABLED` lets the one administrator in the settings in. Beside OIDC it
    is also the way in when the provider is down, so it works over plain http at the machine's own address too, as the reverse proxy may be down as
    well. After 10 wrong passwords in a minute, everybody waits. Changing the username or password ends its sessions.
 6. The login page offers what is enabled. With only OIDC it goes straight to the provider, except after a failure or logging out. With neither
-   enabled, everybody who can reach the port is an administrator, and each startup warns of it.
+   enabled, everybody who can reach the port is an administrator, and each startup warns of it. Each startup also warns if there is a sign-in and
+   `APP_URL` isn't `https`.
    When a session ends while the app is open, a dialog that can't be dismissed covers it, with a link to log in again.
 7. The session cookie is random, `HttpOnly`, `SameSite=Lax`, and `Secure` when `APP_URL` is `https`. Only its hash is stored.
    A session lasts `SESSION_LENGTH`, and a changed group counts from the next sign-in. The provider can't set it, as OpenID Connect has no field

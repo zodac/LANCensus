@@ -474,5 +474,18 @@ func (r *reader) oidc() OIDC {
 	if r.text("OIDC_CLIENT_SECRET", "") == "" && r.text("OIDC_CLIENT_SECRET_FILE", "") == "" {
 		r.problem("OIDC_CLIENT_SECRET", "is required when OIDC_ENABLED is true")
 	}
+	if !privateIssuer(o.IssuerURL) {
+		r.problem("OIDC_ISSUER_URL", "must start with https://, unless the provider is on this machine: over http, others on the network could sign in as anybody")
+	}
 	return o
+}
+
+// privateIssuer tells whether nobody on the network can change what the provider says: over https, or without leaving this machine.
+func privateIssuer(address string) bool {
+	parsed, err := url.Parse(address)
+	if err != nil || parsed.Scheme != "http" {
+		return true // a wrong address has a problem of its own
+	}
+	ip, err := netip.ParseAddr(parsed.Hostname())
+	return strings.EqualFold(parsed.Hostname(), "localhost") || (err == nil && ip.IsLoopback())
 }

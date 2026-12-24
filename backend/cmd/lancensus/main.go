@@ -116,10 +116,10 @@ func run(ctx context.Context) error {
 	if settings.OIDC.Enabled || settings.Password.Enabled {
 		api.Auth = auth.New(settings.OIDC, settings.Password, settings.AppURL, settings.SessionLength, devices)
 	}
+	if api.Auth != nil && !strings.HasPrefix(strings.ToLower(settings.AppURL), "https://") {
+		slog.Warn("APP_URL isn't https. Without https, others on the network could read passwords and the sign-in cookie")
+	}
 	if settings.OIDC.Enabled {
-		if !strings.HasPrefix(settings.AppURL, "https://") {
-			slog.Warn("APP_URL isn't https, so others on the network could read the sign-in cookie")
-		}
 		go api.Auth.Check()
 	}
 	scans := monitor.New(devices, arp.Scanner{}, options)
