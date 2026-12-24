@@ -408,8 +408,14 @@ func (a *API) portsToScan(r *http.Request) (ip netip.Addr, first, last uint16, e
 	if device.IP == "" {
 		return ip, 0, 0, problem{http.StatusConflict, "this device has never been seen, so its address isn't known"}
 	}
-	ip, err = netip.ParseAddr(device.IP)
-	return ip, body.From, body.To, err
+	if ip, err = netip.ParseAddr(device.IP); err != nil {
+		return ip, 0, 0, err
+	}
+	// A restored backup can give a device any address, also one of a machine that isn't on the network
+	if !a.Scans.State().Covers(ip) {
+		return ip, 0, 0, problem{http.StatusConflict, "this device's address isn't in a network that is being scanned"}
+	}
+	return ip, body.From, body.To, nil
 }
 
 func (a *API) addCategory(r *http.Request) (int, any, error) {

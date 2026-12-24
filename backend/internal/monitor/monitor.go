@@ -70,6 +70,11 @@ type State struct {
 	Targets  []TargetState `json:"targets"`
 }
 
+// Covers tells whether an address is in a subnet that is scanned.
+func (s State) Covers(ip netip.Addr) bool {
+	return slices.ContainsFunc(s.Targets, func(t TargetState) bool { return parseTarget(t).Subnet.Contains(ip) })
+}
+
 // Monitor runs the only scan loop.
 type Monitor struct {
 	store   *store.Store

@@ -260,6 +260,19 @@ func TestWake(t *testing.T) {
 	}
 }
 
+func TestPortScanOnlyOfScannedNetworks(t *testing.T) {
+	s := newSite(t)
+	s.ask("POST", "/api/restore", `{"format":"lancensus-backup","version":4,"devices":[{"macs":[{"mac":"02:00:00:00:00:0a",
+		"addresses":[{"target":"eth0:127.0.0.0/24","ip":"127.0.1.1","lastSeen":"2026-01-01T00:00:00Z"}]}]}]}`, 200)
+	devices := decode[[]store.Device](t, s.ask("GET", "/api/devices", "", 200))
+	if len(devices) != 1 || devices[0].IP != "127.0.1.1" {
+		t.Fatalf("got %+v", devices)
+	}
+	if got := s.ask("POST", fmt.Sprintf("/api/devices/%d/port-scan", devices[0].ID), `{"from":1,"to":2}`, 409); !strings.Contains(got, "being scanned") {
+		t.Errorf("got %s", got)
+	}
+}
+
 func TestPortScan(t *testing.T) {
 	s := newSite(t)
 	d := decode[store.Device](t, s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a"}`, 201))
