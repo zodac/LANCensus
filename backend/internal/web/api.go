@@ -42,6 +42,7 @@ type API struct {
 	Version      string
 	ScanInterval string // SCAN_INTERVAL
 	NotifyTag    string // APPRISE_TAG
+	AppURL       string // APP_URL
 	Brand        Brand
 	Icons        Icons
 	Store        *store.Store

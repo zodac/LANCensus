@@ -57,7 +57,8 @@ docker compose up -d
 Then open port 8282 of that machine, such as <http://192.168.1.5:8282>. The first scan takes a few seconds.
 
 **Anybody who can reach that port can change everything** until you set up [sign-in](#sign-in). Behind a reverse proxy on the same machine, set `HOST`
-to `127.0.0.1`.
+to `127.0.0.1`. Without sign-in, LANCensus answers only at an IP address, a local name such as `nas` or `nas.lan`, and `APP_URL`, so set
+that if you use a domain of your own.
 
 To update, build the image again and run `docker compose up -d`. From 1.0.0, `docker compose pull` replaces the build.
 

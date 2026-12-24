@@ -309,7 +309,9 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 7. The session cookie is random, `HttpOnly`, `SameSite=Lax`, and `Secure` when `APP_URL` is `https`. Only its hash is stored.
    A session lasts `SESSION_LENGTH`, and a changed group counts from the next sign-in. The provider can't set it, as OpenID Connect has no field
    for it: the expiry of an ID token is about the token.
-8. State-changing requests are refused from other origins (`http.CrossOriginProtection`).
+8. State-changing requests are refused from other origins (`http.CrossOriginProtection`). Without a sign-in, a request whose `Host` is neither an IP
+   address, a name that only a local network can have (`nas`, `nas.lan`), nor `APP_URL`'s is refused too, except for `/healthz`. A website could
+   otherwise point its own name at the app (DNS rebinding).
 9. Send a content security policy that allows only the app's own files. Names, DNS names and vendors are untrusted text.
 10. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
 11. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
@@ -347,7 +349,7 @@ file, and setting both is an error. Unquoted numbers and booleans in a Compose f
 | `PASSWORD_AUTH_ENABLED` | Let an administrator log in with a password, with or without OIDC | `false` |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` † | That administrator. The password has at least 12 characters | Required with it |
 | `SESSION_LENGTH` | How long a login lasts, from `5m` to `365d`: a number with `m`, `h` or `d` | `7d` |
-| `APP_URL` | Public address, for the OIDC callback and links in notifications | Required with OIDC |
+| `APP_URL` | Public address, for the OIDC callback and links in notifications. Without a sign-in, also the only public name that the app answers to | Required with OIDC |
 | `APP_TITLE`, `APP_LOGO`, `APP_FAVICON` | Branding. The images are mounted files of at most 1 MB, read at startup, and not remote addresses. Without a favicon the logo is used for both | Built in |
 
 The OIDC names match diurnal's. The app is on the host's network, so it reaches other containers through `127.0.0.1` and a published port, never by

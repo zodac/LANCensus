@@ -50,7 +50,7 @@ func newSite(t *testing.T) *site {
 	}
 	s := &site{t: t}
 	s.api = &API{
-		Version: "1.2.3", ScanInterval: "5m", NotifyTag: "lan", Store: store.New(pool), Scans: &fakeScans{}, Ports: portscan.New(t.Context()),
+		Version: "1.2.3", ScanInterval: "5m", NotifyTag: "lan", AppURL: testAppURL, Store: store.New(pool), Scans: &fakeScans{}, Ports: portscan.New(t.Context()),
 		Vendor: func(net.HardwareAddr) string { return "Maker" },
 		Wake: func(name string, mac net.HardwareAddr) error {
 			s.woken = append(s.woken, name+" "+mac.String())

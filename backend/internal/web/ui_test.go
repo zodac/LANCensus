@@ -22,7 +22,7 @@ func TestInterface(t *testing.T) {
 		"assets/text-a.woff2":   {Data: []byte("wOF2 letters")},
 		".gitkeep":              {},
 	}
-	handler := Handler(fakeDatabase{}, &API{}, files)
+	handler := Handler(fakeDatabase{}, &API{AppURL: testAppURL}, files)
 	for _, test := range []struct {
 		path, content, kind, cache string
 		status                     int
@@ -77,7 +77,7 @@ func TestBrand(t *testing.T) {
 	} {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, test.path, http.NoBody)
-		Handler(fakeDatabase{}, &API{Brand: test.brand}, files).ServeHTTP(recorder, request)
+		Handler(fakeDatabase{}, &API{AppURL: testAppURL, Brand: test.brand}, files).ServeHTTP(recorder, request)
 		if recorder.Body.String() != test.content || recorder.Header().Get("Content-Type") != test.kind {
 			t.Errorf("%s: got %q %q", test.path, recorder.Header().Get("Content-Type"), recorder.Body)
 		}
@@ -87,7 +87,7 @@ func TestBrand(t *testing.T) {
 func TestUnchangedFilesArentSentAgain(t *testing.T) {
 	files := fstest.MapFS{"index.html": {Data: []byte("the page")}, "logo.svg": {Data: []byte("<svg/>")}}
 	icon := &config.Image{Type: "image/png", Content: []byte("icon")}
-	handler := Handler(fakeDatabase{}, &API{Brand: Brand{Favicon: icon}}, files)
+	handler := Handler(fakeDatabase{}, &API{AppURL: testAppURL, Brand: Brand{Favicon: icon}}, files)
 	get := func(path, tag string) *httptest.ResponseRecorder {
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
 		request.Header.Set("If-None-Match", tag)
@@ -147,7 +147,7 @@ func TestInterfaceNotBuilt(t *testing.T) {
 		t.Skip("a built interface is embedded")
 	}
 	recorder := httptest.NewRecorder()
-	Handler(fakeDatabase{}, &API{}, files).ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody))
+	Handler(fakeDatabase{}, &API{AppURL: testAppURL}, files).ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody))
 	if recorder.Code != http.StatusNotFound {
 		t.Errorf("got %d", recorder.Code)
 	}

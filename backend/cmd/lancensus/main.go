@@ -105,7 +105,7 @@ func run(ctx context.Context) error {
 		AppURL:    settings.AppURL, Vendor: makers.Name, Lookup: monitor.LookupName,
 	}
 	api := &web.API{
-		Version: version, ScanInterval: settings.ScanInterval.String(), NotifyTag: settings.AppriseTag,
+		Version: version, ScanInterval: settings.ScanInterval.String(), NotifyTag: settings.AppriseTag, AppURL: settings.AppURL,
 		Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon}, Icons: icons,
 		Store: devices, Ports: portscan.New(ctx), Vendor: makers.Name, Wake: arp.Wake,
 	}

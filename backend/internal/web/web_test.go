@@ -11,7 +11,13 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/zodac/LANCensus/internal/auth"
+	"github.com/zodac/LANCensus/internal/config"
 )
+
+// testAppURL has the Host that httptest gives a request.
+const testAppURL = "http://example.com"
 
 type fakeDatabase struct{ err error }
 
@@ -29,7 +35,7 @@ func TestHealth(t *testing.T) {
 		{http.MethodGet, "/", nil, http.StatusNotFound},
 	} {
 		recorder := httptest.NewRecorder()
-		Handler(fakeDatabase{test.err}, &API{}, fstest.MapFS{}).ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), test.method, test.path, http.NoBody))
+		Handler(fakeDatabase{test.err}, &API{AppURL: testAppURL}, fstest.MapFS{}).ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), test.method, test.path, http.NoBody))
 		if recorder.Code != test.want {
 			t.Errorf("%s %s with error %v: got %d, want %d", test.method, test.path, test.err, recorder.Code, test.want)
 		}
@@ -55,7 +61,7 @@ func TestServeAndCheckHealth(t *testing.T) {
 
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, address, Handler(fakeDatabase{}, &API{}, fstest.MapFS{})) }()
+	go func() { done <- Serve(ctx, address, Handler(fakeDatabase{}, &API{AppURL: testAppURL}, fstest.MapFS{})) }()
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if err = CheckHealth(t.Context(), address); err == nil {
 			break
@@ -71,7 +77,7 @@ func TestServeAndCheckHealth(t *testing.T) {
 }
 
 func TestCheckHealthFailsWithTheDatabase(t *testing.T) {
-	server := httptest.NewServer(Handler(fakeDatabase{errors.New("down")}, &API{}, fstest.MapFS{}))
+	server := httptest.NewServer(Handler(fakeDatabase{errors.New("down")}, &API{AppURL: testAppURL}, fstest.MapFS{}))
 	defer server.Close()
 	if err := CheckHealth(t.Context(), server.Listener.Addr().String()); err == nil {
 		t.Error("healthy with the database down")
@@ -125,5 +131,37 @@ func TestSlowBody(t *testing.T) {
 			_ = response.Body.Close()
 		}
 		_ = connection.Close()
+	}
+}
+
+func TestForeignHost(t *testing.T) {
+	password := auth.New(config.OIDC{}, boss, "", time.Hour, nil)
+	for _, test := range []struct {
+		host, appURL string
+		auth         *auth.Auth
+		path         string
+		want         int
+	}{
+		{"192.168.1.5:8282", "", nil, "/about", http.StatusOK},
+		{"[fd00::5]:8282", "", nil, "/about", http.StatusOK},
+		{"localhost", "", nil, "/about", http.StatusOK},
+		{"NAS:8282", "", nil, "/about", http.StatusOK},
+		{"nas.lan.:8282", "", nil, "/about", http.StatusOK},
+		{"lan.example.com", "https://LAN.example.com", nil, "/about", http.StatusOK},
+		{"evil.example:8282", "", nil, "/about", http.StatusForbidden},
+		{"evil.example", "https://lan.example.com", nil, "/api/me", http.StatusForbidden},
+		{"192.168.1.5.evil.example", "", nil, "/about", http.StatusForbidden},
+		{"evil.example:x", "", nil, "/about", http.StatusForbidden},
+		{"", "", nil, "/about", http.StatusForbidden},
+		{"evil.example", "", nil, "/healthz", http.StatusOK},
+		{"lan.example.com", "", password, "/about", http.StatusOK}, // a sign-in protects it
+	} {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, test.path, http.NoBody)
+		request.Host = test.host
+		Handler(fakeDatabase{}, &API{AppURL: test.appURL, Auth: test.auth}, fstest.MapFS{"index.html": {}}).ServeHTTP(recorder, request)
+		if recorder.Code != test.want {
+			t.Errorf("%s at %q with APP_URL %q: got %d, want %d", test.path, test.host, test.appURL, recorder.Code, test.want)
+		}
 	}
 }

@@ -30,7 +30,7 @@ func TestIcons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := Handler(fakeDatabase{}, &API{Icons: icons}, fstest.MapFS{})
+	handler := Handler(fakeDatabase{}, &API{AppURL: testAppURL, Icons: icons}, fstest.MapFS{})
 	for path, want := range map[string]string{
 		"/icons/tv.svg": `<path d="tv"/></svg>`, "/icons/nonsense.svg": `<path d="cpu"/></svg>`, "/icons/%3Cscript%3E": `<path d="cpu"/></svg>`,
 	} {

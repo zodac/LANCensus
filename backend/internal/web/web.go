@@ -11,6 +11,9 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -54,11 +57,39 @@ func newHandler(database Pinger, api *API, ui fs.FS) (http.Handler, *routes) {
 		w.Header().Set("Content-Security-Policy", contentPolicy)
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if api.Auth == nil && r.URL.Path != "/healthz" && !localHost(r.Host, api.AppURL) {
+			writeError(w, r, problem{http.StatusForbidden, "this address isn't known: set APP_URL to it, or turn on a way to sign in"})
+			return
+		}
 		if api.Auth == nil || allowed(w, r, api.Auth, mux) {
 			mux.ServeHTTP(w, r)
 		}
 	}))), mux
 }
+
+// localHost tells whether a request's Host is an IP address, a name that only a local network can have, or APP_URL's. Any
+// other could be a website whose name was pointed at this machine (DNS rebinding), which browsers then take for the app itself.
+// With a sign-in that is harmless, as the browser has no session for that name.
+func localHost(host, appURL string) bool {
+	parsed, err := url.Parse("//" + host)
+	if err != nil {
+		return false
+	}
+	name := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
+	if name == "" {
+		return false
+	}
+	if app, err := url.Parse(appURL); err == nil && strings.EqualFold(app.Hostname(), name) {
+		return true
+	}
+	if _, err := netip.ParseAddr(name); err == nil || !strings.Contains(name, ".") {
+		return true
+	}
+	return slices.ContainsFunc(localDomains, func(domain string) bool { return strings.HasSuffix(name, domain) })
+}
+
+// localDomains can't be registered on the internet.
+var localDomains = []string{".home", ".home.arpa", ".internal", ".lan", ".local", ".localdomain", ".localhost"}
 
 // limitBody ends a request whose body doesn't arrive in time, whether or not its handler reads the body. The server's own
 // ReadTimeout would also end a long answer, such as a port scan's.
