@@ -322,6 +322,13 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 12. In `docker-compose.yml` the database is hardened the same way, runs as its own user, with no capabilities, and keeps its data in a named volume.
     The file's format and hardening follow diurnal's.
 
+Accepted risks (Decided), after a review in December 2026:
+
+- `docker-compose.yml` turns on the password sign-in, with a known password until `ADMIN_PASSWORD` is set in `.env`.
+- The release pipeline pins GitHub Actions by tag, and the monthly update takes new versions at once.
+- Wrong passwords from one machine make everybody wait.
+- A session can't be ended by an administrator, and lasts after a change of `OIDC_ADMIN_GROUP` or `OIDC_USER_GROUP`.
+
 ## Settings
 
 Startup checks all of them and stops with one clear message that lists everything wrong. Secrets, marked †, also accept a `_FILE` variant naming a
