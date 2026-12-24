@@ -100,7 +100,9 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
    `/16` are refused.
 10. An interface that is down or has its cable out is a failed target, as a scan on it would hear nothing and make every device look offline.
 11. The machine that runs LANCensus never answers its own requests, so each successful scan adds its MAC and address on that interface and subnet.
-12. A target that is no longer scanned can't keep a device online. A device is "Unknown" only if none of its targets is being scanned.
+12. **False answers** fail the target, and nothing of that scan is stored: more than 4 MACs that claim one address, or more MACs than the subnet has
+    addresses (at least 16). One device that makes up answers could otherwise fill the memory and the database.
+13. A target that is no longer scanned can't keep a device online. A device is "Unknown" only if none of its targets is being scanned.
 
 ### Devices
 

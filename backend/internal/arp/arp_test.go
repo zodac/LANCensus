@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -168,4 +169,69 @@ func TestRealNetwork(t *testing.T) {
 		}
 	}
 	t.Error("the Wake-on-LAN packet wasn't sent")
+}
+
+// flood returns a session whose socket gets the frames that next returns, until the test ends.
+func flood(t *testing.T, subnet string, next func(i int) []byte) *session {
+	t.Helper()
+	sockets, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_DGRAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				_ = syscall.Sendto(sockets[1], next(i), syscall.MSG_DONTWAIT, nil)
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		close(stop)
+		<-done
+		_ = errors.Join(syscall.Close(sockets[0]), syscall.Close(sockets[1]))
+	})
+	return newSession(sockets[0], ours, netip.MustParsePrefix(subnet))
+}
+
+func TestFalseAnswers(t *testing.T) {
+	mac := func(i int) net.HardwareAddr { return net.HardwareAddr{2, 1, 0, byte(i >> 16), byte(i >> 8), byte(i)} }
+	for want, next := range map[string]func(i int) []byte{
+		"claim the address 192.168.1.2": func(i int) []byte { return answer(mac(i), ip2, ours) },
+		"more than 256 devices answered": func(i int) []byte {
+			return answer(mac(i), netip.AddrFrom4([4]byte{192, 168, 1, byte(i)}), ours)
+		},
+	} {
+		s := flood(t, "192.168.1.0/24", next)
+		if err := s.receive(t.Context(), time.Now().Add(5*time.Second)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("got %v, want %q", err, want)
+		}
+	}
+}
+
+func TestSharedAddress(t *testing.T) {
+	s := newSession(0, ours, netip.MustParsePrefix("192.168.1.0/24"))
+	for range 3 { // each round can bring the same answers again
+		for i := range macsPerAddress {
+			if err := s.add(Reply{MAC: net.HardwareAddr{2, 1, 0, 0, 0, byte(i)}, IP: ip2}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if len(s.found) != macsPerAddress {
+		t.Errorf("found %d", len(s.found))
+	}
+}
+
+func TestEndlessAnswers(t *testing.T) {
+	s := flood(t, "192.168.1.0/24", func(int) []byte { return answer(theirs, ip2, ours) })
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := s.receive(ctx, time.Now().Add(perRequest)); err != nil {
+		t.Errorf("it didn't stop by itself: %v", err)
+	}
 }

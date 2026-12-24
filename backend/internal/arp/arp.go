@@ -19,6 +19,11 @@ const (
 	perRequest   = time.Millisecond
 	afterRound   = time.Second
 	smallestBits = 16
+
+	// Limits on what a scan believes, or one device that makes up answers could fill the memory and the database
+	macsPerAddress = 4    // two devices can be set to one address by mistake
+	fewestMACs     = 16   // allowed in even the smallest subnet
+	lateFrames     = 1000 // read after a deadline. More than the socket's buffer holds, so all that were waiting then
 )
 
 // Target is a subnet to scan on an interface.
@@ -177,12 +182,12 @@ func (Scanner) Scan(ctx context.Context, target Target) ([]Reply, error) {
 	}
 	defer func() { _ = syscall.Close(fd) }()
 
-	s := session{fd: fd, mac: ifi.HardwareAddr, subnet: target.Subnet, found: map[string]Reply{}, answered: map[netip.Addr]bool{}}
+	s := newSession(fd, ifi.HardwareAddr, target.Subnet)
 	own := addresses(ifi)
 	from := sender(own, target.Subnet)
 	for range rounds {
 		for _, ip := range hosts(target.Subnet) {
-			if s.answered[ip] {
+			if s.answers[ip] > 0 {
 				continue
 			}
 			if err = send(fd, request(ifi.HardwareAddr, from, ip), address); err != nil {
@@ -222,13 +227,41 @@ type session struct {
 	fd       int
 	mac      net.HardwareAddr
 	subnet   netip.Prefix
-	found    map[string]Reply // by MAC and IP
-	answered map[netip.Addr]bool
+	found    map[string]Reply   // by MAC and IP
+	answers  map[netip.Addr]int // MACs that claim each address
+	macs     map[string]bool
+	mostMACs int
 }
 
-// receive collects answers until the deadline, and always reads the ones already waiting.
+func newSession(fd int, mac net.HardwareAddr, subnet netip.Prefix) *session {
+	return &session{
+		fd: fd, mac: mac, subnet: subnet, found: map[string]Reply{}, answers: map[netip.Addr]int{}, macs: map[string]bool{},
+		mostMACs: max(fewestMACs, 1<<(32-subnet.Bits())),
+	}
+}
+
+// add keeps an answer. Impossibly many mean that somebody makes them up, and then none of the scan can be trusted.
+func (s *session) add(r Reply) error {
+	mac := r.MAC.String()
+	key := mac + r.IP.String()
+	if _, known := s.found[key]; known {
+		return nil
+	}
+	if s.answers[r.IP] == macsPerAddress {
+		return fmt.Errorf("more than %d devices claim the address %s, so something on the network sends false answers", macsPerAddress, r.IP)
+	}
+	if !s.macs[mac] && len(s.macs) == s.mostMACs {
+		return fmt.Errorf("more than %d devices answered in %s, so something on the network sends false answers", s.mostMACs, s.subnet)
+	}
+	s.found[key], s.macs[mac] = r, true
+	s.answers[r.IP]++
+	return nil
+}
+
+// receive collects answers until the deadline, and always reads the ones already waiting, but no endless stream of them.
 func (s *session) receive(ctx context.Context, deadline time.Time) error {
 	buffer := make([]byte, 2048)
+	late := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -241,8 +274,14 @@ func (s *session) receive(ctx context.Context, deadline time.Time) error {
 		switch {
 		case err == nil:
 			if r, ok := reply(buffer[:n], s.mac); ok && s.subnet.Contains(r.IP) {
-				s.found[r.MAC.String()+r.IP.String()] = r
-				s.answered[r.IP] = true
+				if err = s.add(r); err != nil {
+					return err
+				}
+			}
+			if !time.Now().Before(deadline) {
+				if late++; late == lateFrames {
+					return nil
+				}
 			}
 		case errors.Is(err, syscall.EAGAIN), errors.Is(err, syscall.EINTR):
 			if !time.Now().Before(deadline) {
