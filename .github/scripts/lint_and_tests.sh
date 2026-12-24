@@ -30,7 +30,7 @@ set -euo pipefail
 GO_IMAGE="golang:1.27.5-trixie"
 GOLANGCI_LINT_IMAGE="golangci/golangci-lint:v2.16.0"
 GOVULNCHECK_VERSION="v1.11.0"
-POSTGRES_IMAGE="postgres:18.7-alpine"
+POSTGRES_IMAGE="postgres:19.0-alpine"
 GRYPE_IMAGE="anchore/grype:v0.124.0"
 
 SCRIPTS_DIR=".github/scripts"

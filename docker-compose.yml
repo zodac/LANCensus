@@ -1,83 +1,145 @@
+networks:
+  # For the database alone, as LANCensus is on the host's network. It can't be `internal`, which would publish no port
+  lancensus-network:
+    name: lancensus-network
+    driver: bridge
+
 services:
 
   lancensus:
     image: zodac/lancensus
-    network_mode: host # needed to scan the network
-    restart: unless-stopped
     container_name: lancensus
     hostname: lancensus
-    read_only: true
-    cap_drop: [ ALL ]
-    cap_add: [ NET_RAW ] # needed to scan; `no-new-privileges` would take it away again
+    cap_add:
+      - NET_RAW  # needed to scan
+    cap_drop:
+      - ALL
     depends_on:
       lancensus-db:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: "256M"
+          pids: "128"
+    memswap_limit: "256M"
     environment:
-      # PG_CONNECT_FILE can name a file holding this address instead, for Docker secrets
-      PG_CONNECT: postgres://lancensus:${POSTGRES_PASSWORD}@127.0.0.1:5432/lancensus?sslmode=disable
-      TZ: Pacific/Auckland
-      HOST: 0.0.0.0 # 127.0.0.1 if a reverse proxy on this machine is the only way in
-      PORT: 8282
-      APP_URL: "" # how your browser reaches LANCensus, such as https://lancensus.example.com. OIDC needs it
-
-      LOG_LEVEL: info # debug, info, warn or error
-
+      # Database configuration
+      DB_HOST: "127.0.0.1"
+      DB_NAME: "lancensus"
+      DB_PASSWORD: "${POSTGRES_PASSWORD}"  # DB_PASSWORD_FILE can name a file holding it instead, for Docker secrets
+      DB_PORT: "5432"
+      DB_USER: "lancensus"
+      # Application configuration
+      APP_URL: ""      # how your browser reaches LANCensus, such as https://lancensus.example.com. OIDC needs it
+      HOST: "0.0.0.0"  # 127.0.0.1 if a reverse proxy on this machine is the only way in
+      LOG_LEVEL: "info"  # debug, info, warn or error
+      PORT: "8282"
+      TZ: "Pacific/Auckland"
       # What to scan. Empty scans the network of this machine's default route
-      IFACES: "" # network interfaces, separated by spaces, such as eth0 wlan0
-      SCANS: "" # more subnets, separated by commas, such as eth0:192.168.5.0/24
-      SCAN_INTERVAL: 5m # the wait between scans, such as 30s or 1h, or a cron schedule in quotes, such as "@hourly" or "*/15 * * * *"
-      OFFLINE_AFTER_MISSED_SCANS: 3 # how many scans in a row a device may miss before it is offline
-      PRESENCE_RETENTION_DAYS: 365 # how long to keep uptime data
-
+      IFACES: ""  # network interfaces, separated by spaces, such as eth0 wlan0
+      OFFLINE_AFTER_MISSED_SCANS: "3"  # how many scans in a row a device may miss before it is offline
+      PRESENCE_RETENTION_DAYS: "365"   # how long to keep uptime data
+      SCAN_INTERVAL: "5m"  # the wait between scans, such as 30s or 1h, or a cron schedule, such as @hourly or */15 * * * *
+      SCANS: ""  # more subnets, separated by commas, such as eth0:192.168.5.0/24
       # Only for the first start of a new instance. After that, change these on the Labels page
-      CATEGORIES: Phone:smartphone,Laptop:laptop,Desktop:monitor-pc,Router:network,TV:tv-minimal,Smart home:house,Webcam:webcam # name:icon. Every icon: https://lucide.dev/icons
-      OWNERS: ${OWNERS:-} # people, separated by commas, such as Alice,Ben
-      ROOMS: "Kitchen,Living Room,Office,Master Bedroom" # separated by commas, such as Kitchen,Living room
-
+      CATEGORIES: "Phone:smartphone,Laptop:laptop,Desktop:monitor-pc,Router:network,TV:tv-minimal,Smart home:house,Webcam:webcam"  # name:icon. Every icon: https://lucide.dev/icons
+      OWNERS: "${OWNERS:-}"  # people, separated by commas, such as Alice,Ben
+      ROOMS: "Kitchen,Living Room,Office,Master Bedroom"  # separated by commas
       # Notifications, through your own Apprise API server. Empty turns them off
-      APPRISE_URL: "" # such as http://127.0.0.1:8000/notify/lancensus
-      APPRISE_TAG: "" # which of Apprise's services to use. Empty uses those without a tag
-
+      APPRISE_TAG: ""  # which of Apprise's services to use. Empty uses those without a tag
+      APPRISE_URL: ""  # such as http://127.0.0.1:8000/notify/lancensus
       # Your own name and images. An image must be mounted into the container, and this is its path there
-      APP_TITLE: LANCensus
+      APP_FAVICON: ""  # empty uses the logo
       APP_LOGO: ""
-      APP_FAVICON: "" # empty uses the logo
-
-      SESSION_LENGTH: 7d # how long a login lasts, such as 30m, 12h or 7d
-
-      # Signing in: enable either or both. With neither, everybody who can reach LANCensus is an administrator
-      PASSWORD_AUTH_ENABLED: true
-      ADMIN_USERNAME: admin
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-} # set it in .env, with at least 12 characters
-
-      OIDC_ENABLED: false
-      OIDC_PROVIDER_NAME: Authelia # for the button "Log in with Authelia"
-      OIDC_ISSUER_URL: https://auth.example.com # exactly as the provider writes it, with or without a slash at the end
-      OIDC_CLIENT_ID: lancensus
-      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-} # set it in .env
-      OIDC_ADMIN_GROUP: lancensus-admins # may do everything
-      OIDC_USER_GROUP: lancensus-users # may only look
-      OIDC_GROUPS_CLAIM: groups # what the provider calls the groups, such as realm_access.roles for Keycloak
-      OIDC_SCOPES: email,groups,profile
-      OIDC_LOGOUT_URL: "" # such as https://auth.example.com/logout, to log out of the provider too
+      APP_TITLE: "LANCensus"
+      # Authentication config. Enable either or both. With neither, everybody who can reach LANCensus is an administrator
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-admin123456789}"  # <--- TODO: Change this, by setting it in .env, with at least 12 characters
+      ADMIN_USERNAME: "admin"
+      PASSWORD_AUTH_ENABLED: "true"
+      SESSION_LENGTH: "7d"  # how long a login lasts, such as 30m, 12h or 7d
+      # OIDC config
+      OIDC_ADMIN_GROUP: "lancensus-admins"  # may do everything
+      OIDC_CLIENT_ID: "lancensus"
+      OIDC_CLIENT_SECRET: "${OIDC_CLIENT_SECRET:-}"  # set it in .env
+      OIDC_ENABLED: "false"
+      OIDC_GROUPS_CLAIM: "groups"  # what the provider calls the groups, such as realm_access.roles for Keycloak
+      OIDC_ISSUER_URL: "https://auth.example.com"  # exactly as the provider writes it, with or without a slash at the end
+      OIDC_LOGOUT_URL: ""  # such as https://auth.example.com/logout, to log out of the provider too
+      OIDC_PROVIDER_NAME: "Authelia"  # for the button "Log in with Authelia"
+      OIDC_SCOPES: "email,groups,profile"
+      OIDC_USER_GROUP: "lancensus-users"  # may only look
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    network_mode: host  # needed to scan the network
+    read_only: true  # Immutable root filesystem - the app writes no files
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges=true
+    user: "10001:10001"  # nonroot user
 
   lancensus-db:
-    image: postgres:18.7-alpine
-    restart: unless-stopped
+    image: postgres:19.0-alpine
     container_name: lancensus-db
     hostname: lancensus-db
-    ports:
-      # This machine only. LANCensus is on the host's network, so it can't use the name "postgres"
-      - 127.0.0.1:5432:5432
-    volumes:
-      - ./data/postgres:/var/lib/postgresql
+    cap_drop:
+      - ALL
+    # Sized for a small database that is written to at every scan, perhaps on a Raspberry Pi
+    command:
+      - -ccheckpoint_timeout=15min
+      - -ceffective_cache_size=256MB
+      - -cjit=off
+      - -cmaintenance_work_mem=32MB
+      - -cmax_connections=25  # LANCensus uses at most 10
+      - -cmax_wal_size=512MB
+      - -crandom_page_cost=1.1  # 1.1 assumes SSD/NVMe, set it to 4 if the database lives on a spinning disk
+      - -cshared_buffers=64MB
+      - -cwal_compression=lz4
     environment:
-      POSTGRES_USER: lancensus
-      POSTGRES_DB: lancensus
-      # Set it in a .env file beside this one. Letters and digits only, as it goes into the address above
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: "lancensus"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"  # Set it in a .env file beside this one
+      POSTGRES_USER: "lancensus"
+      TZ: "UTC"
     healthcheck:
-      test: [ CMD, pg_isready, -h, 127.0.0.1, -U, lancensus ]
-      interval: 5s
-      timeout: 3s
-      retries: 12
+      # Over TCP, as the temporary server of the first start listens on the socket alone
+      test:
+        - CMD
+        - pg_isready
+        - -h
+        - 127.0.0.1
+        - -U
+        - lancensus
+        - -d
+        - lancensus
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - lancensus-network
+    ports:
+      - "127.0.0.1:5432:5432"  # This machine only. LANCensus is on the host's network, so it can't use the name "lancensus-db"
+    read_only: true  # Immutable root filesystem - the database writes only to its volume and the tmpfs mounts
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges=true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+      - /var/run/postgresql:uid=70,gid=70,mode=775
+    user: "70:70"  # postgres user of the Alpine image
+    volumes:
+      - lancensus-db_data:/var/lib/postgresql
+
+volumes:
+  lancensus-db_data:
+    name: lancensus-db_data

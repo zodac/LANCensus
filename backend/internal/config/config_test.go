@@ -12,11 +12,9 @@ import (
 	"github.com/zodac/LANCensus/internal/schedule"
 )
 
-const validDatabase = "postgres://lancensus:hunter2@127.0.0.1:5432/lancensus?sslmode=disable"
-
-// loadWith loads the settings with a valid database address, plus or overridden by the given pairs.
+// loadWith loads the settings with a database password, plus or overridden by the given pairs.
 func loadWith(pairs ...string) (Config, error) {
-	env := map[string]string{"PG_CONNECT": validDatabase}
+	env := map[string]string{"DB_PASSWORD": "hunter2"}
 	for i := 0; i < len(pairs); i += 2 {
 		env[pairs[i]] = pairs[i+1]
 	}
@@ -94,8 +92,11 @@ func TestEmptyCountsAsNotSet(t *testing.T) {
 func TestInvalid(t *testing.T) {
 	directory := t.TempDir()
 	for _, test := range []struct{ name, value, want string }{
-		{"PG_CONNECT", "", "is required"},
-		{"PG_CONNECT", "postgres://u:p@host:port/db", "isn't a valid PostgreSQL address"},
+		{"DB_PASSWORD", "", "is required"},
+		{"DB_HOST", "db:5432", "without a port"},
+		{"DB_HOST", "postgres://db", "must be a host name"},
+		{"DB_PORT", "x", "from 1 to 65535"},
+		{"DB_SSL_MODE", "yes", "must be one of disable"},
 		{"HOST", "example.com", "must be an IP address"},
 		{"PORT", "0", "from 1 to 65535"},
 		{"PORT", "8282x", "from 1 to 65535"},
@@ -161,13 +162,36 @@ func TestEveryProblemIsListed(t *testing.T) {
 	}
 }
 
+func TestDatabase(t *testing.T) {
+	c, err := loadWith()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := c.Database.ConnConfig
+	if got.Host != "127.0.0.1" || got.Port != 5432 || got.Database != "lancensus" || got.User != "lancensus" || got.TLSConfig != nil || c.Database.MaxConns != databaseConnections {
+		t.Errorf("unexpected defaults: %s:%d, %s, %s", got.Host, got.Port, got.Database, got.User)
+	}
+	// Nothing needs escaping
+	const special = `p@ss:w/o?r#d%zz &=+'"\$ö`
+	for _, host := range []string{"db.example.com", "lancensus-db", "fd00::1"} {
+		c, err = loadWith("DB_HOST", host, "DB_PORT", "6000", "DB_NAME", "my/db?x", "DB_USER", "a@b:c", "DB_PASSWORD", special, "DB_SSL_MODE", "require")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = c.Database.ConnConfig
+		if got.Host != host || got.Port != 6000 || got.Database != "my/db?x" || got.User != "a@b:c" || got.Password != special || got.TLSConfig == nil {
+			t.Errorf("got %s:%d, %s, %s, %s", got.Host, got.Port, got.Database, got.User, got.Password)
+		}
+	}
+}
+
 func TestSecretFromFile(t *testing.T) {
-	c, err := loadWith("PG_CONNECT", "", "PG_CONNECT_FILE", write(t, validDatabase+"\n"))
-	if err != nil || c.Database.ConnConfig.Password != "hunter2" {
-		t.Errorf("the address wasn't read from the file: %v", err)
+	c, err := loadWith("DB_PASSWORD", "", "DB_PASSWORD_FILE", write(t, "from a file\n"))
+	if err != nil || c.Database.ConnConfig.Password != "from a file" {
+		t.Errorf("the password wasn't read from the file: %v", err)
 	}
 	for name, pairs := range map[string][]string{
-		"both set": {"PG_CONNECT_FILE", write(t, validDatabase)},
+		"both set": {"DB_PASSWORD_FILE", write(t, "hunter2")},
 		"empty":    {"APPRISE_URL_FILE", write(t, "\n")},
 		"missing":  {"APPRISE_URL_FILE", "/nonexistent"},
 	} {
@@ -179,9 +203,8 @@ func TestSecretFromFile(t *testing.T) {
 
 func TestSecretsAreNeverRepeated(t *testing.T) {
 	for _, pair := range [][2]string{
-		{"PG_CONNECT", "postgres://u:hunter2@host:port/db"},
-		{"PG_CONNECT", "host=x password=hunter2 port=y"},
-		{"PG_CONNECT", "postgres://u:hunter2%zz@host/db"},
+		{"DB_HOST", "a b"}, // DB_PASSWORD is hunter2 here
+		{"DB_PORT", "x"},
 		{"APPRISE_URL", "hunter2"},
 	} {
 		if _, err := loadWith(pair[0], pair[1]); err == nil || strings.Contains(err.Error(), "hunter2") {

@@ -68,7 +68,10 @@ one marked † can come from a file instead, such as a Docker secret: add `_FILE
 
 | Variable                                                      | Purpose                                                                                          | Default                     |
 |---------------------------------------------------------------|--------------------------------------------------------------------------------------------------|-----------------------------|
-| `PG_CONNECT` †                                                | Address of PostgreSQL                                                                            | Required                    |
+| `DB_HOST`, `DB_PORT`                                          | Where PostgreSQL is: a host name or IP address, and its port                                     | `127.0.0.1`, `5432`         |
+| `DB_NAME`, `DB_USER`                                          | The database, and the user that owns it                                                          | `lancensus` for both        |
+| `DB_PASSWORD` †                                               | That user's password                                                                             | Required                    |
+| `DB_SSL_MODE`                                                 | `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full`, as in PostgreSQL          | `disable`                   |
 | `HOST`, `PORT`                                                | Where to listen. `HOST` is an IP address                                                         | `0.0.0.0`, `8282`           |
 | `TZ`                                                          | Time zone, such as `Europe/London`                                                               | `UTC`                       |
 | `LOG_LEVEL`                                                   | `debug`, `info`, `warn` or `error`                                                               | `info`                      |
@@ -121,7 +124,7 @@ are in `docker-compose.yml`, switched off. A login lasts 7 days, unless `SESSION
 
 ### With a password
 
-This gives one administrator. Set `PASSWORD_AUTH_ENABLED: true` and `ADMIN_USERNAME` in `docker-compose.yml`, and the password in `.env`, with at
+This gives one administrator. Set `PASSWORD_AUTH_ENABLED: "true"` and `ADMIN_USERNAME` in `docker-compose.yml`, and the password in `.env`, with at
 least 12 characters. The single quotes keep a `$` as it is:
 
 ```sh
@@ -134,7 +137,7 @@ address, such as `http://192.168.1.5:8282`. With `HOST: 127.0.0.1` that works on
 ### With OpenID Connect
 
 Any provider works that sends the groups somebody is in, such as Authelia, Authentik or Keycloak. Register LANCensus there as a confidential client,
-with `https://YOUR_ADDRESS/auth/callback` as its redirect address. Then set `OIDC_ENABLED: true`, `APP_URL` and the other `OIDC_` settings in
+with `https://YOUR_ADDRESS/auth/callback` as its redirect address. Then set `OIDC_ENABLED: "true"`, `APP_URL` and the other `OIDC_` settings in
 `docker-compose.yml`, and the client's secret in `.env`:
 
 ```sh
@@ -182,14 +185,14 @@ rooms. Restore it on the same page, also on a new system that has scanned alread
 back up the database:
 
 ```sh
-docker compose exec -T postgres pg_dump -U lancensus -Fc lancensus > lancensus.dump
+docker compose exec -T lancensus-db pg_dump -U lancensus -Fc lancensus > lancensus.dump
 ```
 
 This puts such a copy back, and **replaces everything** that is in the database:
 
 ```sh
 docker compose stop lancensus
-docker compose exec -T postgres pg_restore -U lancensus -d lancensus --clean --if-exists --single-transaction < lancensus.dump
+docker compose exec -T lancensus-db pg_restore -U lancensus -d lancensus --clean --if-exists --single-transaction < lancensus.dump
 docker compose start lancensus
 ```
 

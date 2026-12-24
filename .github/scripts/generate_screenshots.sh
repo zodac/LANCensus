@@ -42,7 +42,7 @@ docker run -d --name "${name}-db" --network "${name}" --ip "${subnet}.20" --tmpf
 # It scans once, at the start, and then leaves the invented devices alone
 docker run -d --name "${name}" --network "${name}" --ip "${subnet}.10" --read-only --cap-drop ALL --cap-add NET_RAW \
     -e IFACES=eth0 -e SCAN_INTERVAL=24h -e OWNERS=Alice,Ben -e "ROOMS=Hallway,Landing,Living room,Office" \
-    -e "PG_CONNECT=postgres://postgres:demo@${subnet}.20:5432/postgres" "${image}" >/dev/null
+    -e "DB_HOST=${subnet}.20" -e DB_NAME=postgres -e DB_USER=postgres -e DB_PASSWORD=demo "${image}" >/dev/null
 
 mkdir -p "${CACHE_DIR}/npm"
 cp -R frontend/package.json frontend/package-lock.json frontend/tsconfig.json frontend/playwright.screenshots.config.ts \

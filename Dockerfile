@@ -26,7 +26,7 @@ COPY VERSION ./
 ARG TARGETOS TARGETARCH
 # Empty: the version in the VERSION file
 ARG VERSION=""
-# The file capability gives a non-root user raw sockets. It has no effect with `no-new-privileges`, so leave that off
+# The file capability gives a non-root user raw sockets. It works with `no-new-privileges` too
 RUN CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
         go build -trimpath -ldflags="-s -w -X main.version=${VERSION:-$(cat VERSION)}" -o /lancensus ./cmd/lancensus \
     && setcap cap_net_raw+ep /lancensus

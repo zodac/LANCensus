@@ -37,7 +37,7 @@ func open(ifi *net.Interface, protocol uint16) (int, *syscall.SockaddrLinklayer,
 	fd, err := syscall.Socket(syscall.AF_PACKET, syscall.SOCK_RAW|syscall.SOCK_CLOEXEC, 0)
 	if err != nil {
 		if errors.Is(err, syscall.EPERM) {
-			return 0, nil, errors.New("no permission for raw sockets: the container needs the NET_RAW capability, and can't have no-new-privileges")
+			return 0, nil, errors.New("no permission for raw sockets: the container needs the NET_RAW capability, and may have to run without no-new-privileges")
 		}
 		return 0, nil, fmt.Errorf("open a raw socket: %w", err)
 	}

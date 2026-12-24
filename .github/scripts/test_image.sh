@@ -3,7 +3,7 @@
 # Script Name:  test_image.sh
 #
 # Description:  Checks a built image: that it keeps to the size limits of docs/SPEC.md, and that it starts the way
-#               docker-compose.yml runs it (non-root, read-only, no capability but NET_RAW), becomes healthy on the
+#               docker-compose.yml runs it (non-root, read-only, no new privileges, no capability but NET_RAW), becomes healthy on the
 #               port it is given, finds another container by scanning, serves the interface, and notices when that one leaves.
 #
 # Usage:        .github/scripts/test_image.sh <image>      (from the repository root)
@@ -55,20 +55,20 @@ check_limit "Program, bytes" "${program_bytes}" "${MAX_PROGRAM_BYTES}"
 check_limit "Image, bytes unpacked" "${image_bytes}" "${MAX_IMAGE_BYTES}"
 check_limit "Third-party Go modules" "${module_count}" "${MAX_GO_MODULES}"
 
-run_app() { docker run --name "${name}" --read-only --cap-drop ALL --cap-add NET_RAW "${@}"; }
+run_app() { docker run --name "${name}" --read-only --cap-drop ALL --cap-add NET_RAW --security-opt no-new-privileges=true "${@}"; }
 
 # With no settings it must stop, and say why
 run_app -d "${image}" >/dev/null
-exit_code="$(timeout 20 docker wait "${name}")" || fail "It started without PG_CONNECT"
+exit_code="$(timeout 20 docker wait "${name}")" || fail "It started without DB_PASSWORD"
 output="$(docker logs "${name}" 2>&1)"
-[[ "${exit_code}" == "1" ]] || fail "Exit code ${exit_code} without PG_CONNECT"
-[[ "${output}" == *"PG_CONNECT is required"* ]] || fail "Unclear error without PG_CONNECT: ${output}"
+[[ "${exit_code}" == "1" ]] || fail "Exit code ${exit_code} without DB_PASSWORD"
+[[ "${output}" == *"DB_PASSWORD is required"* ]] || fail "Unclear error without DB_PASSWORD: ${output}"
 docker rm "${name}" >/dev/null
 
 # The app starts before the database, so its waiting is tested too
 docker network create --subnet "${subnet}.0/24" "${name}" >/dev/null
 docker run -d --init --name "${name}-neighbour" --network "${name}" --ip "${subnet}.20" "${postgres_image}" sleep 300 >/dev/null
-run_app -d --network "${name}" --ip "${subnet}.10" -e "PORT=${port}" -e SCAN_INTERVAL=1s -e "APP_TITLE=Tom & Jerry" -e OFFLINE_AFTER_MISSED_SCANS=2 -e "PG_CONNECT=postgres://postgres:gate@${name}-db:5432/postgres" "${image}" >/dev/null
+run_app -d --network "${name}" --ip "${subnet}.10" -e "PORT=${port}" -e SCAN_INTERVAL=1s -e "APP_TITLE=Tom & Jerry" -e OFFLINE_AFTER_MISSED_SCANS=2 -e "DB_HOST=${name}-db" -e DB_NAME=postgres -e DB_USER=postgres -e DB_PASSWORD=gate "${image}" >/dev/null
 docker run -d --name "${name}-db" --network "${name}" --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=gate "${postgres_image}" >/dev/null
 health=""
 for _ in {1..60}; do

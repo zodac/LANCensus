@@ -93,6 +93,11 @@ type OIDC struct {
 	LogoutURL    string
 }
 
+// databaseConnections is fixed, as pgx's own limit grows with the processors, past what the database in docker-compose.yml accepts.
+const databaseConnections = 10
+
+var sslModes = []string{"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
+
 const (
 	largestSubnetBits = 16 // a /16 is 65,536 addresses, about a minute of requests
 	shortestPassword  = 12
@@ -317,19 +322,36 @@ func (r *reader) image(name string) *Image {
 
 func (r *reader) database() *pgxpool.Config {
 	before := len(r.problems)
-	value := r.secret("PG_CONNECT")
-	if value == "" {
-		if len(r.problems) == before {
-			r.problem("PG_CONNECT", "is required, such as postgres://user:password@127.0.0.1:5432/lancensus?sslmode=disable")
-		}
+	host := r.text("DB_HOST", "127.0.0.1")
+	if _, err := netip.ParseAddr(host); err != nil && strings.ContainsAny(host, "/:@,?#%[] \t\n") {
+		r.problem("DB_HOST", "must be a host name or an IP address alone, without a port, not %q", host)
+	}
+	port := r.number("DB_PORT", 5432, 65_535)
+	name, user := r.text("DB_NAME", "lancensus"), r.text("DB_USER", "lancensus")
+	mode := r.text("DB_SSL_MODE", "disable")
+	if !slices.Contains(sslModes, mode) {
+		r.problem("DB_SSL_MODE", "must be one of %s, not %q", strings.Join(sslModes, ", "), mode)
+	}
+	beforePassword := len(r.problems)
+	password := r.secret("DB_PASSWORD")
+	if password == "" && len(r.problems) == beforePassword {
+		r.problem("DB_PASSWORD", "is required")
+	}
+	if len(r.problems) > before {
 		return nil
 	}
-	parsed, err := pgxpool.ParseConfig(value)
+	// As a URL, so that every special character is escaped
+	address := url.URL{
+		Scheme: "postgres", User: url.UserPassword(user, password), Host: net.JoinHostPort(host, strconv.Itoa(port)), Path: "/" + name,
+		RawQuery: url.Values{"sslmode": {mode}}.Encode(),
+	}
+	parsed, err := pgxpool.ParseConfig(address.String())
 	if err != nil {
 		// Not the error itself, which repeats parts of the address
-		r.problem("PG_CONNECT", "isn't a valid PostgreSQL address. Special characters in its password must be percent-encoded")
+		r.problem("DB_HOST", "and the other DB_ settings don't make a valid PostgreSQL address")
 		return nil
 	}
+	parsed.MaxConns = databaseConnections
 	return parsed
 }
 

@@ -306,7 +306,9 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 9. Send a content security policy that allows only the app's own files. Names, DNS names and vendors are untrusted text.
 10. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
 11. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
-    dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` must therefore stay off.
+    dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` is on: scanning was tested with it on Docker 29.
+12. In `docker-compose.yml` the database is hardened the same way, runs as its own user, with no capabilities, and keeps its data in a named volume.
+    The file's format and hardening follow diurnal's.
 
 ## Settings
 
@@ -315,7 +317,9 @@ file, and setting both is an error. Unquoted numbers and booleans in a Compose f
 
 | Variable | Purpose | Default |
 | -------- | ------- | ------- |
-| `PG_CONNECT` † | PostgreSQL address. Retried for a minute at startup, then the app exits with an error | Required |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` | Where PostgreSQL is, with the names diurnal uses. Retried for a minute at startup, then the app exits with an error | `127.0.0.1`, `5432`, `lancensus`, `lancensus` |
+| `DB_PASSWORD` † | Its password, which may hold any character | Required |
+| `DB_SSL_MODE` | PostgreSQL's `sslmode`. Off by default, as the database is on the same machine | `disable` |
 | `HOST`, `PORT` | Listening address. `HOST` is an IP address | `0.0.0.0`, `8282`, for the interface and the API. The app is on the host's network, so a common port like 8080 would often be taken |
 | `TZ`, `LOG_LEVEL` | Time zone; `debug`, `info`, `warn` or `error` | `UTC`, `info` |
 | `IFACES` | Interfaces to scan, separated by spaces | The default route's |
@@ -357,7 +361,7 @@ Each was found in the old app, and each needs a test here.
 | `port: 8840` without quotes crashed the app | Settings |
 | MACs that differed only in case made two devices | Data model |
 | A `/` in a name cut it short | Devices, Edit |
-| With PostgreSQL unreachable, it silently used an empty SQLite database | Settings, `PG_CONNECT` |
+| With PostgreSQL unreachable, it silently used an empty SQLite database | Settings, `DB_HOST` |
 
 ## Build, test and release
 
