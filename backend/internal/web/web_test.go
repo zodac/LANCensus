@@ -165,3 +165,25 @@ func TestForeignHost(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryAnswerHasTheSecurityHeaders(t *testing.T) {
+	handler := Handler(fakeDatabase{}, &API{AppURL: testAppURL}, fstest.MapFS{"index.html": {}})
+	for name, change := range map[string]func(*http.Request){
+		"a page":            func(*http.Request) {},
+		"another site's":    func(r *http.Request) { r.Method = http.MethodPost; r.Header.Set("Origin", "https://evil.example") },
+		"an unknown host's": func(r *http.Request) { r.Host = "evil.example" },
+	} {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
+		change(request)
+		handler.ServeHTTP(recorder, request)
+		for header, want := range map[string]string{
+			"Content-Security-Policy": contentPolicy, "Cross-Origin-Resource-Policy": "same-origin", "Referrer-Policy": "same-origin",
+			"X-Content-Type-Options": "nosniff",
+		} {
+			if got := recorder.Header().Get(header); got != want {
+				t.Errorf("%s: %s is %q", name, header, got)
+			}
+		}
+	}
+}

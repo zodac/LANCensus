@@ -312,7 +312,9 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 8. State-changing requests are refused from other origins (`http.CrossOriginProtection`). Without a sign-in, a request whose `Host` is neither an IP
    address, a name that only a local network can have (`nas`, `nas.lan`), nor `APP_URL`'s is refused too, except for `/healthz`. A website could
    otherwise point its own name at the app (DNS rebinding).
-9. Send a content security policy that allows only the app's own files. Names, DNS names and vendors are untrusted text.
+9. Every answer, refusals included, has a content security policy that allows only the app's own files, and `Cross-Origin-Resource-Policy`,
+   `Referrer-Policy` and `X-Content-Type-Options`. Names, DNS names and vendors are untrusted text. `X-Forwarded-` headers are never read, as anybody
+   can send them, and a request's headers have at most about 64 KB. HSTS is left to the reverse proxy, which has the certificate.
 10. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
 11. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
     dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` is on: scanning was tested with it on Docker 29.

@@ -21,6 +21,7 @@ const (
 	healthTimeout   = 3 * time.Second
 	shutdownTimeout = 5 * time.Second
 	bodyTimeout     = time.Minute // for a whole request, of which a backup is the largest
+	largestHeader   = 64 << 10    // Go's own limit is 1 MB, which anybody could make it hold for each connection
 )
 
 // Pinger is the part of the database that the health check needs.
@@ -53,10 +54,7 @@ func newHandler(database Pinger, api *API, ui fs.FS) (http.Handler, *routes) {
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, problem{http.StatusForbidden, "requests from other sites are refused"})
 	}))
-	return limitBody(bodyTimeout, protection.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", contentPolicy)
-		w.Header().Set("Referrer-Policy", "same-origin")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
+	protected := protection.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if api.Auth == nil && r.URL.Path != "/healthz" && !localHost(r.Host, api.AppURL) {
 			writeError(w, r, problem{http.StatusForbidden, "this address isn't known: set APP_URL to it, or turn on a way to sign in"})
 			return
@@ -64,7 +62,15 @@ func newHandler(database Pinger, api *API, ui fs.FS) (http.Handler, *routes) {
 		if api.Auth == nil || allowed(w, r, api.Auth, mux) {
 			mux.ServeHTTP(w, r)
 		}
-	}))), mux
+	}))
+	// Outside the protection, so that its refusals have them too
+	return limitBody(bodyTimeout, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", contentPolicy)
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		protected.ServeHTTP(w, r)
+	})), mux
 }
 
 // localHost tells whether a request's Host is an IP address, a name that only a local network can have, or APP_URL's. Any
@@ -130,6 +136,7 @@ func Serve(ctx context.Context, address string, handler http.Handler) error {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    largestHeader,
 		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
 	}
 	slog.Info("Listening", "address", listener.Addr().String())
