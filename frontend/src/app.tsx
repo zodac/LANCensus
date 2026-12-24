@@ -47,7 +47,7 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
 function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
     const showNew = (): void => {
         setQuery("")
-        changeView({ filters: { ...anyFilters, onlyNew: true } })
+        changeView({ filters: { ...anyFilters, tab: "new" } })
         navigate("/")
     }
     return (

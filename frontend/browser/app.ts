@@ -1,5 +1,5 @@
 // What the browser tests share.
-import { expect, test, type APIRequestContext } from "@playwright/test"
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
 
 export interface FoundDevice {
     id: number
@@ -13,6 +13,11 @@ export const problems: string[] = []
 
 export async function devices(request: APIRequestContext): Promise<FoundDevice[]> {
     return await (await request.get("/api/devices")).json() as FoundDevice[]
+}
+
+// How far the page itself scrolls sideways.
+export async function sidewaysScroll(page: Page): Promise<number> {
+    return await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 }
 
 // Fails a test whose page reports an error, or asks for something outside the app.

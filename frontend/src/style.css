@@ -648,12 +648,6 @@ main {
     color: var(--text);
 }
 
-.toggle[aria-pressed="true"] {
-    border-color: var(--new);
-    background: color-mix(in srgb, var(--new) 10%, var(--panel));
-    color: var(--new);
-}
-
 .search {
     position: relative;
     flex: 1 1 200px;
@@ -675,6 +669,24 @@ main {
 
 .controls select {
     max-width: 180px;
+}
+
+/* Only a phone hides the search and menus, behind this button */
+.filter-button {
+    display: none;
+}
+
+.add-button .icon {
+    display: none;
+}
+
+.filter-button.active {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.filters {
+    display: contents;
 }
 
 .selection {
@@ -717,7 +729,6 @@ th[aria-sort] button {
 
 .column {
     position: relative;
-    touch-action: pan-y;
     user-select: none;
 }
 
@@ -743,8 +754,12 @@ th[aria-sort] button {
     left: auto;
 }
 
+/* Always at the table's right edge, however far that is scrolled */
 .columns-cell {
+    position: sticky;
+    right: 0;
     width: 44px;
+    background: var(--panel);
 }
 
 .columns-button {
@@ -863,19 +878,12 @@ td.device {
     text-align: center;
 }
 
-/* A phone has no room for this */
-@media (width > 800px) {
-    td.vendor {
-        overflow-wrap: break-word;
-    }
+td.vendor {
+    overflow-wrap: break-word;
+}
 
-    td .mono {
-        white-space: nowrap;
-    }
-
-    td.uptime {
-        min-width: 110px;
-    }
+td .mono {
+    white-space: nowrap;
 }
 
 /* Device page */
@@ -1001,6 +1009,7 @@ dt {
 }
 
 td.uptime {
+    min-width: 110px;
     width: 160px;
 }
 
@@ -1338,6 +1347,53 @@ input[type="range"] {
         position: static;
     }
 
+    /* Narrow enough for one line */
+    .tabs {
+        gap: 0;
+    }
+
+    .tabs button {
+        padding-inline: 7px;
+    }
+
+    .filter-button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        min-width: 36px;
+        padding-inline: 8px;
+    }
+
+    .filter-button .icon {
+        width: 16px;
+        height: 16px;
+    }
+
+    .add-button {
+        display: grid;
+        place-items: center;
+        width: 36px;
+        margin-left: auto;
+        padding: 0;
+    }
+
+    .add-button .icon {
+        display: block;
+    }
+
+    .filters {
+        display: none;
+        flex: 1 1 100%;
+        flex-wrap: wrap;
+        gap: 8px;
+        order: 1; /* below every button */
+    }
+
+    .filters.open {
+        display: flex;
+    }
+
     .search {
         flex-basis: 100%;
     }
@@ -1357,7 +1413,7 @@ input[type="range"] {
         display: none;
     }
 
-    /* So that a MAC address stays on one line */
+    /* So that more columns fit */
     td .mono {
         font-size: 12px;
     }
@@ -1369,6 +1425,21 @@ input[type="range"] {
     td:last-of-type,
     th:last-of-type {
         padding-right: 12px;
+    }
+}
+
+/* A narrow phone has room only for the button's icon, and how many are in use */
+@media (width <= 380px) {
+    .controls {
+        gap: 6px;
+    }
+
+    .filter-button {
+        padding-inline: 6px;
+    }
+
+    .filter-word {
+        display: none;
     }
 }
 

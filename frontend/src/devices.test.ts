@@ -8,7 +8,7 @@ const labels = {
     owners: [{ id: 5, name: "Zoë", colour: "pink" }],
     rooms: [{ id: 7, name: "Kitchen", colour: "#1e90ff" }],
 }
-const anything: Filters = { tab: "all", onlyNew: false, category: "", owner: "", room: "", target: "" }
+const anything: Filters = { tab: "all", category: "", owner: "", room: "", target: "" }
 
 function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Partial<Mac> = {}): Mac {
     return {
@@ -58,8 +58,8 @@ test("filters combine", () => {
     expect(find({ owner: "5", tab: "offline" })).toEqual([])
     expect(find({ room: "7" })).toEqual([1])
     expect(find({ room: "none" })).toEqual([2, 3])
-    expect(find({ onlyNew: true })).toEqual([3])
-    expect(find({ onlyNew: true, tab: "online" })).toEqual([])
+    expect(find({ tab: "new" })).toEqual([3])
+    expect(find({ tab: "new", category: "1" })).toEqual([])
     expect(find({ target: "eth0:10.0.0.0/8" })).toEqual([1, 2])
 })
 

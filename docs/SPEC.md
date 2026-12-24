@@ -197,21 +197,22 @@ of its code or images are ever copied into the app, its MIT notice must go with 
 
 The home page, from top to bottom:
 
-1. Tiles for total (with how many are unknown, if any), online, offline and new. They follow the search and menus, but not the tabs or the **New**
-   toggle.
-2. A row of controls, which wraps in a narrow window: tabs for all, online and offline; a **New** toggle that combines with any tab; search; and
-   menus for category, owner, room and scan target. Then **Add device**.
+1. Tiles for total (with how many are unknown, if any), online, offline and new. They follow the search and menus, but not the tabs.
+2. A row of controls, which wraps in a narrow window: tabs for all, online, offline and new, of which one is chosen at a time; search; and menus for
+   category, owner, room and scan target. Then **Add device**. On a phone the search and menus are hidden until a **Filter** button beside the tabs
+   is pressed, which also shows how many of them are in use, and **Add device** is a plus sign on the same line. On a narrow phone **Filter** is
+   only its icon.
 3. The table. The **device** column holds the category's icon, the name, a "New" badge, the MAC in small monospaced text ("+1" if there are more)
    and the category as a coloured pill. Then owner, room, IP, vendor, status as a pill with a dot, uptime as a bar for each of
    the last 24 hours, and last seen as relative time, with the exact time
    on hover. Clicking a row opens the device, and clicking an IP opens it in the browser.
 
-Dragging a column's header moves the column. A menu at the end of the header shows, hides and moves columns, also from the keyboard, and resets them.
-The device column can't be hidden. Hidden columns are still searched.
+Dragging a column's header with a mouse moves the column. A menu at the right end of the header, which stays there while the table scrolls, shows,
+hides and moves columns, also from the keyboard, and resets them. The device column can't be hidden. Hidden columns are still searched.
 
 "New" means not yet known. Clicking the badge marks the device as known. Ticking rows shows a bar with **Merge** and **Delete**, which
-only ever act on ticked rows that the filters show. On a phone, vendor, owner, room, uptime and last seen are hidden, and the page never
-scrolls sideways. The table takes the whole width of the window, and scrolls inside its panel where the columns need more.
+only ever act on ticked rows that the filters show. The table takes the whole width of the window, and scrolls inside its panel where the columns need
+more. A phone has the same columns and menu, and the page itself never scrolls sideways.
 
 ### Device page
 

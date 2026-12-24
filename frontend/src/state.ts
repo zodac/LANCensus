@@ -145,7 +145,7 @@ interface View {
     columns: ColumnChoice[]
 }
 
-export const anyFilters: Filters = { tab: "all", onlyNew: false, category: "", owner: "", room: "", target: "" }
+export const anyFilters: Filters = { tab: "all", category: "", owner: "", room: "", target: "" }
 
 function rememberedView(): View {
     const view: View = { filters: anyFilters, sort: { column: "ip", descending: false }, columns: usualColumns }

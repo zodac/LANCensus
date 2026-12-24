@@ -1,13 +1,12 @@
 // Searching, filtering, sorting and counting the list of devices. Nothing here touches the page.
 import type { Category, Device, Label, Mac, Status } from "./api"
 
-export type Tab = "all" | "online" | "offline"
+export type Tab = "all" | "online" | "offline" | "new"
 export type Column = "device" | "owner" | "room" | "ip" | "vendor" | "status" | "uptime" | "lastSeen"
 
 // The category, owner and room are IDs as text: "" is any, and "none" those without one.
 export interface Filters {
     tab: Tab
-    onlyNew: boolean
     category: string
     owner: string
     room: string
@@ -92,9 +91,9 @@ export function search(devices: Device[], query: string, filters: Filters, label
         && matchesSearch(device, words, labels))
 }
 
-// What the tabs and the New toggle leave of those.
+// What the chosen tab leaves of those.
 export function narrow(devices: Device[], filters: Filters): Device[] {
-    return devices.filter(device => (filters.tab === "all" || device.status === filters.tab) && !(filters.onlyNew && device.known))
+    return devices.filter(device => filters.tab === "all" || (filters.tab === "new" ? !device.known : device.status === filters.tab))
 }
 
 export function countDevices(devices: Device[]): Counts {

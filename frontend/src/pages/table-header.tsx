@@ -9,11 +9,6 @@ export const columnLabels: Record<Column, string> = {
     device: "Device", owner: "Owner", room: "Room", ip: "IP address", vendor: "Vendor", status: "Status", uptime: "Uptime (24h)", lastSeen: "Last seen",
 }
 
-// Hidden on a phone
-export function columnClass(column: Column): string {
-    return ["device", "ip", "status"].includes(column) ? "" : "wide"
-}
-
 const DRAG_FROM = 5 // pixels. Less is a click
 
 export function ColumnHeaders(): JSX.Element {
@@ -30,7 +25,8 @@ export function ColumnHeaders(): JSX.Element {
     }
     const grab = (event: PointerEvent, column: Column): void => {
         const row = (event.currentTarget as Element).parentElement
-        if (event.button !== 0 || !row) {
+        // A finger scrolls the table instead
+        if (event.pointerType !== "mouse" || event.button !== 0 || !row) {
             return
         }
         listening?.abort()
@@ -68,7 +64,7 @@ export function ColumnHeaders(): JSX.Element {
                 const dropping = (place: number): boolean => dragged() !== undefined && drop() === place
                 return (
                     <th
-                        class={`column ${columnClass(column)}`} aria-sort={active() ? direction() : undefined}
+                        class="column" aria-sort={active() ? direction() : undefined}
                         classList={{
                             "dragged": dragged() === column,
                             "drop-before": dropping(index()),

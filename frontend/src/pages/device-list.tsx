@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show, type JSX } from "solid-js"
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show, type JSX } from "solid-js"
 import { change, post, type Device } from "../api"
 import { categoryOf, countDevices, displayName, mainMac, narrow, ownerOf, roomOf, search, sortDevices, targetsOf, type Column, type Labels, type Tab } from "../devices"
 import { count, exact, macText } from "../format"
@@ -8,12 +8,13 @@ import { Link, navigate } from "../router"
 import { act, changeView, filters, mayEdit, query, refresh, setQuery, shownColumns, sort, state } from "../state"
 import { DeleteDialog, describe } from "./delete-dialog"
 import { Hours } from "./uptime"
-import { columnClass, ColumnHeaders, ColumnMenu } from "./table-header"
+import { ColumnHeaders, ColumnMenu } from "./table-header"
 
 const tabs: Array<{ tab: Tab, label: string }> = [
     { tab: "all", label: "All" },
     { tab: "online", label: "Online" },
     { tab: "offline", label: "Offline" },
+    { tab: "new", label: "New" },
 ]
 
 function Tile(props: { label: string, value: number, class?: string, hint?: string }): JSX.Element {
@@ -38,39 +39,53 @@ function Tiles(props: { devices: Device[] }): JSX.Element {
     )
 }
 
-function Controls(props: { onAdd(): void }): JSX.Element {
+// active: how many of the search and menus narrow the list. A phone hides those behind a button, which shows it
+function Controls(props: { active: number, onAdd(): void }): JSX.Element {
+    const id = createUniqueId()
+    const [open, setOpen] = createSignal(false)
     const targets = createMemo(() => targetsOf(state.devices))
     return (
         <div class="controls">
-            <div class="tabs" role="group" aria-label="Status">
+            <div class="tabs" role="group" aria-label="Show">
                 <For each={tabs}>
                     {({ tab, label }) => (
                         <button type="button" aria-pressed={filters().tab === tab} onClick={() => { changeView({ filters: { tab } }) }}>{label}</button>
                     )}
                 </For>
             </div>
-            <button type="button" class="toggle" aria-pressed={filters().onlyNew} onClick={() => { changeView({ filters: { onlyNew: !filters().onlyNew } }) }}>New</button>
-            <label class="search">
-                <Icon name="search" />
-                <input type="search" placeholder="Search devices…" aria-label="Search devices" value={query()} onInput={event => setQuery(event.currentTarget.value)} />
-            </label>
-            <Choice
-                label="Category" value={filters().category} onChange={category => { changeView({ filters: { category } }) }}
-                options={[{ value: "", label: "All categories" }, ...labelOptions(state.categories), { value: "none", label: "No category" }]}
-            />
-            <Choice
-                label="Owner" value={filters().owner} onChange={owner => { changeView({ filters: { owner } }) }}
-                options={[{ value: "", label: "All owners" }, ...labelOptions(state.owners), { value: "none", label: "No owner" }]}
-            />
-            <Choice
-                label="Room" value={filters().room} onChange={room => { changeView({ filters: { room } }) }}
-                options={[{ value: "", label: "All rooms" }, ...labelOptions(state.rooms), { value: "none", label: "No room" }]}
-            />
-            <Choice
-                label="Scan target" value={filters().target} onChange={target => { changeView({ filters: { target } }) }}
-                options={[{ value: "", label: "All networks" }, ...targets().map(target => ({ value: target, label: target }))]}
-            />
-            <Show when={mayEdit()}><button type="button" onClick={() => { props.onAdd() }}>Add device</button></Show>
+            <button
+                type="button" class="filter-button" aria-expanded={open()} aria-controls={id} classList={{ active: props.active > 0 }}
+                aria-label={props.active > 0 ? `Filter, ${String(props.active)} in use` : "Filter"} title="Filter" onClick={() => setOpen(!open())}
+            >
+                <Icon name="list-filter" /><span class="filter-word">Filter</span><Show when={props.active > 0}><span>{props.active}</span></Show>
+            </button>
+            <div id={id} class="filters" classList={{ open: open() }}>
+                <label class="search">
+                    <Icon name="search" />
+                    <input type="search" placeholder="Search devices…" aria-label="Search devices" value={query()} onInput={event => setQuery(event.currentTarget.value)} />
+                </label>
+                <Choice
+                    label="Category" value={filters().category} onChange={category => { changeView({ filters: { category } }) }}
+                    options={[{ value: "", label: "All categories" }, ...labelOptions(state.categories), { value: "none", label: "No category" }]}
+                />
+                <Choice
+                    label="Owner" value={filters().owner} onChange={owner => { changeView({ filters: { owner } }) }}
+                    options={[{ value: "", label: "All owners" }, ...labelOptions(state.owners), { value: "none", label: "No owner" }]}
+                />
+                <Choice
+                    label="Room" value={filters().room} onChange={room => { changeView({ filters: { room } }) }}
+                    options={[{ value: "", label: "All rooms" }, ...labelOptions(state.rooms), { value: "none", label: "No room" }]}
+                />
+                <Choice
+                    label="Scan target" value={filters().target} onChange={target => { changeView({ filters: { target } }) }}
+                    options={[{ value: "", label: "All networks" }, ...targets().map(target => ({ value: target, label: target }))]}
+                />
+            </div>
+            <Show when={mayEdit()}>
+                <button type="button" class="add-button" aria-label="Add device" title="Add device" onClick={() => { props.onAdd() }}>
+                    <Icon name="plus" /><span class="wide">Add device</span>
+                </button>
+            </Show>
         </div>
     )
 }
@@ -126,8 +141,8 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
                     <label><input type="checkbox" checked={props.ticked} aria-label={`Select ${displayName(props.device)}`} onChange={event => { props.onTick(event.currentTarget.checked) }} /></label>
                 </Show>
             </td>
-            <For each={shownColumns()}>{column => <td class={`${column} ${columnClass(column)}`}>{cells[column]()}</td>}</For>
-            <td class="wide" />
+            <For each={shownColumns()}>{column => <td class={column}>{cells[column]()}</td>}</For>
+            <td />
         </tr>
     )
 }
@@ -196,6 +211,7 @@ export function DeviceList(): JSX.Element {
             target: targetsOf(state.devices).includes(target) ? target : "",
         }
     })
+    const active = (): number => [query().trim(), usable().category, usable().owner, usable().room, usable().target].filter(one => one !== "").length
     const found = createMemo(() => search(state.devices, query(), usable(), labels()))
     const shown = createMemo(() => sortDevices(narrow(found(), usable()), sort(), labels()))
     // Only those on the screen, so that nothing hidden is ever deleted
@@ -227,7 +243,7 @@ export function DeviceList(): JSX.Element {
         <>
             <h1 class="hidden">Devices</h1>
             <Tiles devices={found()} />
-            <Controls onAdd={() => setDialog("add")} />
+            <Controls active={active()} onAdd={() => setDialog("add")} />
             <Show when={selected().length > 0}>
                 <div class="panel selection" role="group" aria-label="Selected devices">
                     <span>{selected().length} selected</span>
@@ -251,7 +267,7 @@ export function DeviceList(): JSX.Element {
                                 </Show>
                             </th>
                             <ColumnHeaders />
-                            <th class="wide columns-cell"><ColumnMenu /></th>
+                            <th class="columns-cell"><ColumnMenu /></th>
                         </tr>
                     </thead>
                     <tbody>

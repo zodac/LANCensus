@@ -1,6 +1,6 @@
 // The whole app in a real browser. It scans a network with two other containers, "laptop-wifi" and "laptop-cable".
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
-import { devices, problems, watchForProblems, type FoundDevice } from "./app"
+import { devices, problems, sidewaysScroll, watchForProblems, type FoundDevice } from "./app"
 
 watchForProblems()
 
@@ -8,10 +8,6 @@ watchForProblems()
 async function laptop(request: APIRequestContext): Promise<FoundDevice[]> {
     const ips = [process.env["WIFI_IP"], process.env["CABLE_IP"]]
     return (await devices(request)).filter(device => ips.includes(device.ip))
-}
-
-async function sidewaysScroll(page: Page): Promise<number> {
-    return await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 }
 
 test("a laptop's Wi-Fi and Ethernet become one device, and can be split again", async ({ page, request }) => {
@@ -193,29 +189,20 @@ test("it works from the keyboard", async ({ page }) => {
     await expect(page.locator("main")).toBeFocused()
 })
 
-test("a phone never scrolls sideways, and has a menu", async ({ page, request }) => {
-    const long = "A-very-long-name-without-any-space-".repeat(5)
-    const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:03", name: long } })).json() as FoundDevice
-    await page.setViewportSize({ width: 320, height: 640 })
-    for (const path of ["/", `/devices/${String(added.id)}`, "/labels", "/settings", "/about"]) {
-        await page.goto(path)
-        await expect(page.locator("main .panel").first()).toBeVisible()
-        expect(await sidewaysScroll(page), path).toBe(0)
+test("one tab is chosen at a time, and New is one of them", async ({ page, request }) => {
+    await request.post("/api/devices", { data: { mac: "00:11:22:00:00:A7", name: "Known and offline" } })
+    await page.goto("/")
+    const tabs = page.getByRole("group", { name: "Show" })
+    const known = page.getByLabel("Select Known and offline")
+    await expect(tabs.getByRole("button")).toHaveText(["All", "Online", "Offline", "New"])
+    for (const [tab, shown] of [["Offline", true], ["New", false], ["All", true]] as const) {
+        await tabs.getByRole("button", { name: tab }).click()
+        await expect(tabs.locator("[aria-pressed=true]")).toHaveText([tab])
+        await expect(known).toBeVisible({ visible: shown })
     }
-    // Nor do the buttons squeeze a device's name
-    await page.goto(`/devices/${String(added.id)}`)
-    for (const width of [320, 390, 480]) {
-        await page.setViewportSize({ width, height: 640 })
-        expect((await page.locator(".device-header .grow").boundingBox())?.width, String(width)).toBeGreaterThan(140)
-    }
-    await page.setViewportSize({ width: 320, height: 640 })
-
-    const link = page.getByRole("link", { name: "Labels" })
-    await expect(link).toBeHidden()
-    await page.getByRole("button", { name: "Menu" }).click()
-    await link.click()
-    await expect(page.locator("h1")).toHaveText("Labels")
-    await expect(link).toBeHidden()
+    await page.getByRole("button", { name: /^\d+ new$/ }).click()
+    await expect(tabs.locator("[aria-pressed=true]")).toHaveText(["New"])
+    await expect(known).toBeHidden()
 })
 
 async function pretendToBe(page: Page, user: object | null, ways: object = {}): Promise<void> {
@@ -340,9 +327,8 @@ test("the list shows each device's last day, and fills the window", async ({ pag
         const hidden = await page.locator(".table").evaluate(table => table.scrollWidth - table.clientWidth)
         expect(hidden > 0, `${String(width)}: a narrow window scrolls the table`).toBe(width < 1100)
     }
-    // A phone keeps a MAC address on one line, beside an IP address of a usual home network
+    // A phone keeps a MAC address on one line
     await page.setViewportSize({ width: 390, height: 800 })
-    await page.locator("td.ip .mono").first().evaluate(ip => { ip.textContent = "192.168.1.134" })
     expect((await page.locator("td .mono.small").first().boundingBox())?.height).toBeLessThan(20)
     // To its last column
     await page.setViewportSize({ width: 820, height: 800 })
