@@ -184,14 +184,12 @@ input[type="number"] {
 }
 
 .icon {
+    display: inline-block;
     width: 20px;
     height: 20px;
     flex: none;
-    fill: none;
-    stroke: currentcolor;
-    stroke-width: 1.7;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    background: currentcolor;
+    mask: center / contain no-repeat;
 }
 
 /* Text */
@@ -971,7 +969,15 @@ legend {
     padding: 0 0 6px;
 }
 
+.picker.icons {
+    max-height: 200px;
+    margin: 0 -3px;
+    padding: 3px;
+    overflow-y: auto;
+}
+
 .picker label {
+    position: relative;
     display: grid;
     place-items: center;
     width: 40px;
@@ -979,6 +985,11 @@ legend {
     border: 1px solid var(--border);
     border-radius: 8px;
     cursor: pointer;
+}
+
+/* Its mask puts it above the input, which should get the click */
+.picker .icon {
+    pointer-events: none;
 }
 
 .picker input {
@@ -1090,6 +1101,14 @@ legend {
     td:last-of-type,
     th:last-of-type {
         padding-right: 12px;
+    }
+}
+
+/* High contrast replaces every background, and would hide the icons */
+@media (forced-colors: active) {
+    .icon {
+        background: canvastext;
+        forced-color-adjust: none;
     }
 }
 

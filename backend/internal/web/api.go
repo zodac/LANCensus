@@ -37,6 +37,7 @@ type Scans interface {
 type API struct {
 	Version string
 	Brand   Brand
+	Icons   Icons
 	Store   *store.Store
 	Scans   Scans
 	Ports   *portscan.Scanner

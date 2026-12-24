@@ -194,20 +194,11 @@ docker compose start lancensus
 
 ## Categories
 
-`CATEGORIES` sets the categories at startup, each a name and an icon: `Phone:phone,Laptop:laptop`. More can be added in the app. An icon
-is one of these names, and any other name is drawn as `device`:
+`CATEGORIES` sets the categories at startup, each a name and an icon: `Phone:smartphone,Laptop:laptop`. More can be added in the app, where the icons
+can be searched.
 
-<!-- markdownlint-disable MD013 MD033 -->
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="https://github.com/zodac/LANCensus/releases/download/readme-assets/icons-light.png">
-    <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/icons-dark.png" alt="Every icon with its name: device, phone, tablet, laptop, desktop, server, storage, network, router, tv, printer, home, camera, speaker, game, watch, light, plug and car" width="800">
-  </picture>
-</p>
-<!-- markdownlint-enable MD013 MD033 -->
-
-To copy: `camera`, `car`, `desktop`, `device`, `game`, `home`, `laptop`, `light`, `network`, `phone`, `plug`, `printer`, `router`, `server`,
-`speaker`, `storage`, `tablet`, `tv` and `watch`.
+**[All the icons are listed at lucide.dev](https://lucide.dev/icons).** Use the name that is shown there, such as `washing-machine`. They are built into
+LANCensus, so it needs no internet access to draw them. An icon newer than your version of LANCensus is drawn as a plain one, and the log says so.
 
 ## Development
 
@@ -247,6 +238,6 @@ A push to `main` that changes the app is released as a GitHub pre-release. From 
 
 ## Credits and licence
 
-Inspired by [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg.
+Inspired by [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg. The icons are [Lucide](https://lucide.dev)'s.
 
 [BSD Zero Clause](LICENSE). The software compiled into the program is listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

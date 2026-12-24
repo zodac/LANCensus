@@ -12,10 +12,11 @@ import (
 
 func TestInterface(t *testing.T) {
 	files := fstest.MapFS{
-		"index.html":          {Data: []byte("<!doctype html>the page")},
-		"logo.svg":            {Data: []byte("<svg/>")},
-		"assets/index-abc.js": {Data: []byte("script")},
-		".gitkeep":            {},
+		"index.html":            {Data: []byte("<!doctype html>the page")},
+		"logo.svg":              {Data: []byte("<svg/>")},
+		"assets/index-abc.js":   {Data: []byte("script")},
+		"assets/tags-abc.js.gz": {Data: compressed(t, "words")},
+		".gitkeep":              {},
 	}
 	handler := Handler(fakeDatabase{}, &API{}, files)
 	for _, test := range []struct {
@@ -29,6 +30,7 @@ func TestInterface(t *testing.T) {
 		{"/logo", "<svg/>", "image/svg+xml", "no-cache", 200},
 		{"/favicon", "<svg/>", "image/svg+xml", "no-cache", 200},
 		{"/assets/index-abc.js", "script", "text/javascript", "public, max-age=31536000, immutable", 200},
+		{"/assets/tags-abc.js", string(compressed(t, "words")), "text/javascript", "public, max-age=31536000, immutable", 200},
 		{"/assets/old.js", "not found", "application/json", "no-store", 404},
 		{"/assets/..%2Findex.html", "not found", "application/json", "no-store", 404},
 		{"/assets/", "", "", "", 404},
@@ -43,6 +45,9 @@ func TestInterface(t *testing.T) {
 		}
 		if !strings.HasPrefix(header.Get("Content-Type"), test.kind) || (test.cache != "" && header.Get("Cache-Control") != test.cache) {
 			t.Errorf("%s: got type %q and caching %q", test.path, header.Get("Content-Type"), header.Get("Cache-Control"))
+		}
+		if encoding := header.Get("Content-Encoding"); (encoding == "gzip") != (test.path == "/assets/tags-abc.js") {
+			t.Errorf("%s: got encoding %q", test.path, encoding)
 		}
 		if policy := header.Get("Content-Security-Policy"); !strings.Contains(policy, "default-src 'none'") || strings.Contains(policy, "unsafe") {
 			t.Errorf("%s: the content security policy is %q", test.path, policy)

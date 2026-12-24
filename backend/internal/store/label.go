@@ -29,7 +29,7 @@ type Owner struct {
 }
 
 const (
-	defaultIcon = "device"
+	defaultIcon = "cpu"
 
 	fromEnvironment = ConflictError("this one comes from the app's settings: change it there")
 )

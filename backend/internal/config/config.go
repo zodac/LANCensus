@@ -98,7 +98,7 @@ const (
 	shortestSession   = 5 * time.Minute
 	longestSession    = 365 * 24 * time.Hour // browsers keep a cookie for 400 days at most
 	maxInterfaceName  = 15                   // IFNAMSIZ, without its closing zero
-	defaultCategories = "Phone:phone,Laptop:laptop,Desktop:desktop,Server:server,Network:network,TV:tv,Printer:printer,Smart home:home"
+	defaultCategories = "Phone:smartphone,Laptop:laptop,Desktop:monitor,Server:server,Network:network,TV:tv,Printer:printer,Smart home:house"
 )
 
 var imageTypes = map[string]string{
@@ -378,7 +378,7 @@ func (r *reader) categories() []Category {
 		name, icon, found := strings.Cut(item, ":")
 		name, icon = strings.TrimSpace(name), strings.TrimSpace(icon)
 		if name == "" || !found || !iconName.MatchString(icon) {
-			r.problem("CATEGORIES", "holds %q, which must be a name and an icon, such as Phone:phone", item)
+			r.problem("CATEGORIES", "holds %q, which must be a name and an icon, such as Phone:smartphone", item)
 			continue
 		}
 		categories, names = append(categories, Category{Name: name, Icon: icon}), append(names, name)

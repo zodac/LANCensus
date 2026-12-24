@@ -21,7 +21,7 @@ function Header(props: { device: Device, uptime: Uptime | undefined, onEdit(): v
     return (
         <section class="panel">
             <div class="device-header">
-                <Link to="/" class="back" label="Back to the devices"><Icon name="back" /></Link>
+                <Link to="/" class="back" label="Back to the devices"><Icon name="chevron-left" /></Link>
                 <CategoryIcon category={category()} />
                 <div class="grow">
                     <div class="name-line">

@@ -35,6 +35,7 @@ var open = map[string]bool{
 	"GET /logo":           true,
 	"GET /favicon":        true,
 	"GET /assets/{name}":  true,
+	"GET /icons/{name}":   true,
 }
 
 // allowed tells whether a request may go on, and otherwise answers it. Viewers may only read.

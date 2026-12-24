@@ -43,6 +43,7 @@ export function About(): JSX.Element {
                 <h2>LANCensus {state.status?.version}</h2>
                 <p>A small self-hosted device inventory for a home network.</p>
                 <p>Inspired by <a href="https://github.com/aceberg/WatchYourLAN" target="_blank" rel="noreferrer">WatchYourLAN</a> by aceberg.</p>
+                <p>Icons by <a href="https://lucide.dev" target="_blank" rel="noreferrer">Lucide</a>.</p>
             </section>
             <section class="panel">
                 <h2>Scanning</h2>

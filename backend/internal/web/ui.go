@@ -5,7 +5,9 @@ import (
 	"embed"
 	"errors"
 	"io/fs"
+	"mime"
 	"net/http"
+	"path"
 	"strings"
 )
 
@@ -24,7 +26,7 @@ const contentPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; 
 	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // registerUI serves the interface's files, and its one page at each address that it has a view for (frontend/src/app.tsx).
-func registerUI(mux *routes, files fs.FS, brand Brand) {
+func registerUI(mux *routes, files fs.FS, brand Brand, icons Icons) {
 	content := brand.page(files)
 	page := func(w http.ResponseWriter, r *http.Request) {
 		if content == nil {
@@ -38,9 +40,20 @@ func registerUI(mux *routes, files fs.FS, brand Brand) {
 	}
 	mux.HandleFunc("GET /logo", serveImage(files, brand.Logo))
 	mux.HandleFunc("GET /favicon", serveImage(files, cmp.Or(brand.Favicon, brand.Logo)))
+	mux.HandleFunc("GET /icons/{name}", icons.serve)
 	mux.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {
-		serveFile(w, r, files, "assets/"+r.PathValue("name"))
+		serveAsset(w, r, files, "assets/"+r.PathValue("name"))
 	})
+}
+
+// serveAsset sends a script or style as the build compressed it. There is no other copy, as every browser takes gzip.
+func serveAsset(w http.ResponseWriter, r *http.Request, files fs.FS, name string) {
+	if info, err := fs.Stat(files, name+".gz"); err == nil && info.Mode().IsRegular() {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Type", mime.TypeByExtension(path.Ext(name)))
+		name += ".gz"
+	}
+	serveFile(w, r, files, name)
 }
 
 func serveFile(w http.ResponseWriter, r *http.Request, files fs.FS, name string) {

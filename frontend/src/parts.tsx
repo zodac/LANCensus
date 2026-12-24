@@ -2,7 +2,7 @@
 import { createSignal, createUniqueId, For, onMount, Show, type JSX, type ParentProps } from "solid-js"
 import type { Category, Status } from "./api"
 import { ago, exact, messageOf } from "./format"
-import { DeviceIcon, Icon } from "./icons"
+import { Icon } from "./icons"
 import { mayEdit, state } from "./state"
 
 export const statusNames: Record<Status, string> = { online: "Online", offline: "Offline", unknown: "Unknown" }
@@ -24,7 +24,7 @@ export function NewBadge(props: { label: string, onClick(): void }): JSX.Element
 }
 
 export function CategoryIcon(props: { category: Category | undefined }): JSX.Element {
-    return <span class="device-icon"><DeviceIcon name={props.category?.icon} /></span>
+    return <span class="device-icon"><Icon name={props.category?.icon ?? "cpu"} /></span>
 }
 
 export function Ago(props: { time: string | null, title?: string }): JSX.Element {
@@ -120,5 +120,5 @@ export function Field(props: { label: string, children(id: string): JSX.Element 
 }
 
 export function CloseButton(props: { label: string, onClick(): void }): JSX.Element {
-    return <button type="button" class="plain" aria-label={props.label} onClick={() => { props.onClick() }}><Icon name="close" /></button>
+    return <button type="button" class="plain" aria-label={props.label} onClick={() => { props.onClick() }}><Icon name="x" /></button>
 }

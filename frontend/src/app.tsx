@@ -32,9 +32,9 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
                 <div class="split"><span class="text-online">{counts().online} online</span><span>{counts().offline} offline</span></div>
             </div>
             <div class="links">
-                <Link to="/" current={path() === "/" || deviceId(path()) !== undefined}><Icon name="devices" />Devices</Link>
-                <Link to="/labels" current={path() === "/labels"}><Icon name="labels" />Categories and owners</Link>
-                <Link to="/about" current={path() === "/about"}><Icon name="about" />About</Link>
+                <Link to="/" current={path() === "/" || deviceId(path()) !== undefined}><Icon name="list" />Devices</Link>
+                <Link to="/labels" current={path() === "/labels"}><Icon name="tag" />Categories and owners</Link>
+                <Link to="/about" current={path() === "/about"}><Icon name="info" />About</Link>
             </div>
             <div class="version">LANCensus {state.status?.version}</div>
         </nav>

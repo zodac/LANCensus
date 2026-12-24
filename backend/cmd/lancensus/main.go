@@ -88,6 +88,15 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("open the interface: %w", err)
 	}
+	icons, err := web.LoadIcons(ui)
+	if err != nil {
+		return err
+	}
+	for _, category := range settings.Categories {
+		if _, ok := icons[category.Icon]; !ok && len(icons) > 0 {
+			slog.Warn("CATEGORIES names an icon that doesn't exist, so a plain one is drawn", "category", category.Name, "icon", category.Icon)
+		}
+	}
 
 	options := monitor.Options{
 		Interfaces: settings.Interfaces, Scans: settings.Scans, Interval: settings.ScanInterval, Missed: settings.OfflineAfterMissedScans,
@@ -95,7 +104,7 @@ func run(ctx context.Context) error {
 		AppURL:    settings.AppURL, Vendor: makers.Name, Lookup: monitor.LookupName,
 	}
 	api := &web.API{
-		Version: version, Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon},
+		Version: version, Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon}, Icons: icons,
 		Store: devices, Ports: portscan.New(), Vendor: makers.Name, Wake: arp.Wake,
 	}
 	if settings.AppriseURL != "" {

@@ -1,7 +1,7 @@
-import { createSignal, For, Show, type JSX } from "solid-js"
+import { createResource, createSignal, For, Show, type JSX } from "solid-js"
 import { change, type Category, type Owner } from "../api"
 import { count } from "../format"
-import { DeviceIcon, deviceIconNames } from "../icons"
+import { findIcons, Icon, type IconTags } from "../icons"
 import { CategoryIcon, CategoryPill, Field, FormDialog } from "../parts"
 import { mayEdit, refresh, state } from "../state"
 
@@ -28,9 +28,40 @@ function NameField(props: { value: string, onInput(name: string): void }): JSX.E
     )
 }
 
+// Offers a few icons, and the rest by searching. The heading shows the chosen one, as a search can hide it.
+function IconPicker(props: { value: string, onChange(icon: string): void }): JSX.Element {
+    const [search, setSearch] = createSignal("")
+    const [tags] = createResource<IconTags>(async () => (await import("lucide-static/tags.json")).default)
+    const found = (): string[] => findIcons(tags() ?? {}, search())
+    return (
+        <>
+            <Field label="Find an icon">
+                {id => (
+                    <input
+                        id={id} type="search" autocomplete="off" placeholder="Such as fridge or doorbell" value={search()}
+                        onInput={event => setSearch(event.currentTarget.value)}
+                        onKeyDown={event => { if (event.key === "Enter") { event.preventDefault() } }}
+                    />
+                )}
+            </Field>
+            <fieldset class="picker icons">
+                <legend class="name-line">Icon: <Icon name={props.value} />{props.value}</legend>
+                <For each={found()}>
+                    {one => (
+                        <label title={one}>
+                            <input type="radio" name="icon" aria-label={one} checked={props.value === one} onChange={() => { props.onChange(one) }} /><Icon name={one} />
+                        </label>
+                    )}
+                </For>
+            </fieldset>
+            <Show when={tags.state === "ready" && found().length === 0}><p class="quiet">No icon matches.</p></Show>
+        </>
+    )
+}
+
 function CategoryDialog(props: { initial?: Category, onClose(): void }): JSX.Element {
     const [name, setName] = createSignal(props.initial?.name ?? "")
-    const [icon, setIcon] = createSignal(props.initial?.icon ?? "device")
+    const [icon, setIcon] = createSignal(props.initial?.icon ?? "cpu")
     const [colour, setColour] = createSignal(props.initial?.colour ?? colours[state.categories.length % colours.length] ?? "sky")
     return (
         <FormDialog
@@ -38,16 +69,7 @@ function CategoryDialog(props: { initial?: Category, onClose(): void }): JSX.Ele
             onSubmit={() => save("categories", props.initial?.id, { name: name(), icon: icon(), colour: colour() })}
         >
             <NameField value={name()} onInput={setName} />
-            <fieldset class="picker">
-                <legend>Icon</legend>
-                <For each={deviceIconNames}>
-                    {one => (
-                        <label title={one}>
-                            <input type="radio" name="icon" aria-label={one} checked={icon() === one} onChange={() => setIcon(one)} /><DeviceIcon name={one} />
-                        </label>
-                    )}
-                </For>
-            </fieldset>
+            <IconPicker value={icon()} onChange={setIcon} />
             <fieldset class="picker">
                 <legend>Colour</legend>
                 <For each={colours}>

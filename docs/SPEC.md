@@ -26,7 +26,8 @@ Decided.
 | Image, unpacked | 25 MB | 20 MB |
 | Third-party Go modules | 15 | 9 |
 
-The gate enforces these. The prototype had a web server, PostgreSQL, OIDC and its own ARP scan, and found the same devices as `arp-scan`.
+The gate enforces these. They are guidelines: raise one when a feature is worth it. The prototype had a web server, PostgreSQL, OIDC and its own ARP
+scan, and found the same devices as `arp-scan`.
 
 **Left out:** agents on other networks, VLAN tags, `nmap`, IPv6 discovery, Home Assistant packaging, merge suggestions, bulk edit, importing from
 WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, Swagger UI, selectable themes, translations.
@@ -41,8 +42,9 @@ WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, 
 | Cron schedules | `robfig/cron/v3`, only to read them and find the next time. It has no dependencies |
 | Logging | `log/slog` |
 | Scanner | ARP over a raw `AF_PACKET` socket. Written from the protocol, not from `arp-scan`'s code, which is GPL |
-| Frontend | SolidJS 1.9 (the stable Vite plugin doesn't support 2 yet), TypeScript 6 (nor does its linter 7) and Vite, built in the Dockerfile and embedded in the program. The build output is never committed |
-| Styling | One small stylesheet of our own, and icons drawn for this app as inline SVG (see [Interface](#interface)) |
+| Frontend | SolidJS 1.9 (the stable Vite plugin doesn't support 2 yet), TypeScript 6 (nor does its linter 7) and Vite, built in the Dockerfile and embedded in the program, with scripts and styles compressed. The build output is never committed |
+| Styling | One small stylesheet of our own (see [Interface](#interface)) |
+| Icons | [Lucide](https://lucide.dev/icons), from its `lucide-static` package: all of them, about 1 MB with their search words, or 0.2 MB as they are kept, compressed. Built in, as the app works with no internet access. The server hands out one at a time from `/icons/`, so a browser fetches only those it draws. The search words load with the category form |
 
 Go lives in `backend/` (module `github.com/zodac/LANCensus`, program `lancensus`), the UI in `frontend/`.
 
@@ -293,7 +295,7 @@ file, and setting both is an error. Unquoted numbers and booleans in a Compose f
 | `SCAN_INTERVAL` | When to scan: a wait after each scan from `1s` to `24h`, or a cron schedule such as `@hourly`, in the time zone of `TZ` | `5m` |
 | `OFFLINE_AFTER_MISSED_SCANS` | Grace period | `3` |
 | `PRESENCE_RETENTION_DAYS` | How long to keep uptime data | `365` |
-| `CATEGORIES` | Seeded categories with icons, such as `Phone:phone,Laptop:laptop`. The README lists the icons, and any other name is drawn as a plain device. Each gets the next colour of the set | A short built-in list |
+| `CATEGORIES` | Seeded categories with icons, such as `Phone:smartphone,Laptop:laptop`. The icons are Lucide's, and any other name is drawn as a plain device, with a warning in the log. Each gets the next colour of the set | A short built-in list |
 | `OWNERS` | Seeded owners, separated by commas | None |
 | `APPRISE_URL` † | Full notify address, such as `http://127.0.0.1:8000/notify/lancensus` | None (off) |
 | `APPRISE_TAG` | Which of Apprise's services to use | None (untagged ones) |
@@ -355,23 +357,10 @@ Adapt the workflows and scripts in `reference/.github`, which follow the owner's
   "Immutable releases" setting must stay off for that.
 - Commit messages are `[Category] message`. Work on `main`, without feature branches.
 
-## Possible later
-
-Not decided, and not part of the build order.
-
-- **More category icons, from [Lucide](https://lucide.dev/icons).** Its site is a searchable inventory of them, which the 19 icons drawn for this app
-    lack. Measured with version 1.96.0:
-    - All 2,537 icons are 544 KB as names and paths, or 128 KB compressed. The program would grow from about 13.8 MB to 14.3 MB, of the 15 MB limit.
-    - They must be bundled, as the app works with no internet access. The browser should fetch them apart from the main script, and only the
-      ones it draws. The server doesn't compress its answers, so all of them together would be 544 KB for each new browser.
-    - No Go module is needed. The licence is ISC, with MIT for the icons that came from Feather, and both texts must go in the image.
-    - The icon picker needs a search, and today's names must keep working: Lucide's `phone`, for one, is a handset.
-    - A chosen few dozen would cost next to nothing, but then the site's inventory doesn't match what is there.
-
 ## Licence
 
 BSD Zero Clause. LANCensus takes ideas and behaviour from WatchYourLAN (MIT) but none of its code, so its notice isn't needed. The README and the
-About page credit it. The image carries the licence texts of everything compiled into the program.
+About page credit it, and Lucide (ISC and MIT) too. The image carries the licence texts of everything compiled into the program.
 
 ## Build order
 

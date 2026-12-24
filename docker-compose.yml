@@ -26,7 +26,7 @@ services:
       OFFLINE_AFTER_MISSED_SCANS: 3 # how many scans in a row a device may miss before it is offline
       PRESENCE_RETENTION_DAYS: 365 # how long to keep uptime data
 
-      CATEGORIES: Phone:phone,Laptop:laptop,Desktop:desktop,Server:server,Network:network,TV:tv,Printer:printer,Smart home:home # name:icon. The README shows every icon
+      CATEGORIES: Phone:smartphone,Laptop:laptop,Desktop:monitor,Server:server,Network:network,TV:tv,Printer:printer,Smart home:house # name:icon. Every icon: https://lucide.dev/icons
       OWNERS: "" # people to choose from, separated by commas, such as Alice,Ben
 
       # Notifications, through your own Apprise API server. Empty turns them off
