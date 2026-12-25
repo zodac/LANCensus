@@ -25,6 +25,7 @@ services:
           pids: "128"
     memswap_limit: "256M"
     environment:
+      GOMEMLIMIT: "200MiB"  # frees memory sooner when near the limit above. Keep it at about 80% of that
       # Database configuration
       DB_HOST: "127.0.0.1"
       DB_NAME: "lancensus"
@@ -95,7 +96,7 @@ services:
     # Sized for a small database that is written to at every scan, perhaps on a Raspberry Pi
     command:
       - -ccheckpoint_timeout=15min
-      - -ceffective_cache_size=256MB
+      - -ceffective_cache_size=192MB  # of the memory limit below, what is left for caching
       - -cjit=off
       - -cmaintenance_work_mem=32MB
       - -cmax_connections=25  # LANCensus uses at most 10
@@ -103,6 +104,13 @@ services:
       - -crandom_page_cost=1.1  # 1.1 assumes SSD/NVMe, set it to 4 if the database lives on a spinning disk
       - -cshared_buffers=64MB
       - -cwal_compression=lz4
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: "256M"
+          pids: "128"
+    memswap_limit: "256M"
     environment:
       POSTGRES_DB: "lancensus"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"  # Set it in a .env file beside this one

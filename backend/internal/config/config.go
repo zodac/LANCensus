@@ -355,6 +355,9 @@ func (r *reader) database() *pgxpool.Config {
 		return nil
 	}
 	parsed.MaxConns = databaseConnections
+	// PostgreSQL otherwise keeps one plan for a query about one device and about all of them, and the list of devices then reads the
+	// whole history. Planning each time costs far less
+	parsed.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_custom_plan"
 	return parsed
 }
 

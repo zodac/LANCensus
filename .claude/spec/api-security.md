@@ -53,7 +53,8 @@ There is no list of the routes here. Read the one you need, such as with
 11. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
     dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` is on: scanning was tested with it on Docker 29.
 12. In `doc/docker-compose-example.yml` the database is hardened the same way, runs as its own user, with no capabilities, and keeps its data
-    in a named volume. The file's format and hardening follow diurnal's.
+    in a named volume. Both have limits on processors, memory and processes. With 250 devices the app takes about 40 MB. The rest of its 256 MB is
+    for the largest backup (32 MB), which takes about 180 MB to restore. The file's format and hardening follow diurnal's.
 13. Strangers can't use up the memory or the log: at most 512 connections are open at once and further ones wait, a connection that takes nothing
     of an answer for a minute is closed, 4 codes at once are exchanged with the OIDC provider, and texts from outside are cut short in the log of a
     sign-in. Limits for each address are left to the reverse proxy, as the app sees only the proxy's own.

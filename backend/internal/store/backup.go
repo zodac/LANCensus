@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -289,13 +290,13 @@ func (s *Store) Restore(ctx context.Context, b Backup, now time.Time) (Restored,
 		if err != nil {
 			return err
 		}
-		used := []int64{} // devices that already stand for one in the backup
+		used := map[int64]bool{} // devices that already stand for one in the backup
 		for _, d := range b.Devices {
 			id, found, err := restoreDevice(ctx, tx, d, labels, used, now)
 			if err != nil {
 				return fmt.Errorf("restore device %q: %w", d.Name, err)
 			}
-			used = append(used, id)
+			used[id] = true
 			if found {
 				done.Updated++
 			} else {
@@ -356,17 +357,24 @@ func restoreNames(ctx context.Context, tx pgx.Tx, kind LabelKind, labels []Backu
 }
 
 func restoreDevice(
-	ctx context.Context, tx pgx.Tx, d BackupDevice, labels labelIDs, used []int64, now time.Time,
+	ctx context.Context, tx pgx.Tx, d BackupDevice, labels labelIDs, used map[int64]bool, now time.Time,
 ) (id int64, found bool, err error) {
 	macs := make([]string, len(d.MACs))
 	for i, m := range d.MACs {
 		macs[i] = m.MAC
 	}
-	err = tx.QueryRow(ctx, `
-		SELECT device_id FROM device_mac WHERE mac = ANY ($1::text[]::macaddr[]) AND device_id <> ALL ($2) ORDER BY device_id LIMIT 1`,
-		macs, used).Scan(&id)
-	found = err == nil
-	if errors.Is(err, pgx.ErrNoRows) {
+	rows, err := tx.Query(ctx, "SELECT DISTINCT device_id FROM device_mac WHERE mac = ANY ($1::text[]::macaddr[]) ORDER BY device_id", macs)
+	if err != nil {
+		return 0, false, err
+	}
+	owners, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return 0, false, err
+	}
+	// Chosen here, as sending the used ones with every device would take ever longer
+	if i := slices.IndexFunc(owners, func(owner int64) bool { return !used[owner] }); i >= 0 {
+		id, found = owners[i], true
+	} else {
 		err = tx.QueryRow(ctx, "INSERT INTO device (offline_alert) VALUES ('skipped') RETURNING id").Scan(&id)
 	}
 	if err != nil {

@@ -193,6 +193,9 @@ func TestDatabase(t *testing.T) {
 	if got.Host != "127.0.0.1" || got.Port != 5432 || got.Database != "lancensus" || got.User != "lancensus" || got.TLSConfig != nil || c.Database.MaxConns != databaseConnections {
 		t.Errorf("unexpected defaults: %s:%d, %s, %s", got.Host, got.Port, got.Database, got.User)
 	}
+	if mode := got.RuntimeParams["plan_cache_mode"]; mode != "force_custom_plan" {
+		t.Errorf("plan_cache_mode is %q, so the list of devices would read the whole history", mode)
+	}
 	// Nothing needs escaping
 	const special = `p@ss:w/o?r#d%zz &=+'"\$ö`
 	for _, host := range []string{"db.example.com", "lancensus-db", "fd00::1"} {

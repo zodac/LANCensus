@@ -72,5 +72,7 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 - PostgreSQL multiranges (`range_agg`, `*`) work out the online and offline periods in the query, and the percentages are sums of them.
 - The device page has the same bars, by the same rules, for the chosen period (Decided). A bar is an hour for 24 hours, 2 hours for 7 days, 6 hours
   for 30 days and a day for 90 days. They follow the browser's clock, and the last one is the current one, up to now.
+- The database plans each query with its real values (`plan_cache_mode`, set by the app). One plan for both one device and all of them would read
+  the whole history for the list: 250 ms instead of 5 ms, with 250 devices and a year of history.
 - Presence and coverage older than `PRESENCE_RETENTION_DAYS` are deleted daily. A presence that is still open is kept, and
   coverage that goes on is cut there, as without presence it would count as offline.
