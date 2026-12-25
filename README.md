@@ -48,14 +48,12 @@ A small self-hosted device inventory for a home network. It scans your network, 
 
 ## Quick start
 
-> **LANCensus is a pre-release.** There is no image on Docker Hub before 1.0.0, so build it first:
-> `docker build -t zodac/lancensus https://github.com/zodac/LANCensus.git#main`
-
-You need a Linux machine on the network, with Docker. Docker Desktop on Windows or macOS can't scan, as its containers aren't on your network.
+You need a Linux machine on the network, `amd64` or `arm64`, with Docker. Docker Desktop on Windows or macOS can't scan, as its containers aren't on
+your network. LANCensus finds devices by IPv4 only, and only on networks that this machine is connected to.
 
 ```sh
 mkdir lancensus && cd lancensus
-curl -O https://raw.githubusercontent.com/zodac/LANCensus/main/docker-compose.yml
+curl -o docker-compose.yml https://raw.githubusercontent.com/zodac/LANCensus/main/doc/docker-compose-example.yml
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" > .env
 docker compose up -d
 ```
@@ -63,17 +61,18 @@ docker compose up -d
 Then open port 8282 of that machine, such as <http://192.168.1.5:8282>. The first scan takes a few seconds.
 
 **Anybody who can reach that port can change everything** until you set up [sign-in](#sign-in). Behind a reverse proxy on the same machine, set `HOST`
-to `127.0.0.1`. Without sign-in, LANCensus answers only at an IP address, a local name such as `nas` or `nas.lan`, and `APP_URL`, so set
-that if you use a domain of your own.
+to `127.0.0.1`.
 
-To update, build the image again and run `docker compose up -d`. From 1.0.0, `docker compose pull` replaces the build.
+To update, run `docker compose pull` and then `docker compose up -d`.
 
 ## Settings
 
-Settings are environment variables in `docker-compose.yml`. The scan interval, the notifications and the labels can be changed in the app too:
-their variables only fill a new instance, and what you save in the app is kept when you update or redeploy. LANCensus checks them when it starts,
-and its log lists everything that is wrong. Each one marked † can come from a file instead, such as a Docker secret: add `_FILE` to its name, and
-give the path.
+Settings are environment variables in `docker-compose.yml`, which starts as a copy of
+[doc/docker-compose-example.yml](doc/docker-compose-example.yml). The defaults below count where that file sets nothing.
+
+The scan interval, the notifications and the labels can be changed in the app too: their variables only fill a new instance, and what you save in the
+app is kept when you update or redeploy. LANCensus checks the settings when it starts, and its log lists everything that is wrong. Each one marked †
+can come from a file instead, such as a Docker secret: add `_FILE` to its name, and give the path.
 
 | Variable                                                      | Purpose                                                                                          | Default                     |
 |---------------------------------------------------------------|--------------------------------------------------------------------------------------------------|-----------------------------|
@@ -108,8 +107,8 @@ LANCensus is on the host's network, so it reaches other containers at `127.0.0.1
 
 ### Scan interval
 
-Change it under **Settings > Scanning**, which needs no restart. `SCAN_INTERVAL` sets it for a new instance. **It only counts at the first start**, or
-the first start after an update from 0.8.1 or earlier. It takes one of these:
+Change it under **Settings > Scanning**, which needs no restart. `SCAN_INTERVAL` sets it for a new instance. **It only counts at the first
+start.** It takes one of these:
 
 - **A length of time** from `1s` to `24h`, such as `30s`, `2m` or `1h`. LANCensus waits this long after each scan before the next.
 - **A cron schedule**, such as `@hourly`, `@daily` or `*/15 * * * *`, in the time zone of `TZ`. In a Compose file it needs quotes:
@@ -138,8 +137,11 @@ is used for both. The container runs as user 10001, which must be able to read t
 
 ## Sign-in
 
-There are two ways to log in, and you can enable either or both. With neither, everybody who can reach LANCensus is an administrator. Their settings
-are in `docker-compose.yml`, switched off. A login lasts 7 days, unless `SESSION_LENGTH` says otherwise.
+There are two ways to log in, and you can enable either or both. Both are off in the example Compose file. A login lasts 7 days,
+unless `SESSION_LENGTH` says otherwise.
+
+**With neither, everybody who can reach LANCensus can change everything.** It then answers only at an IP address, a local name such as `nas` or
+`nas.lan`, and `APP_URL`, so set that if you use a domain of your own.
 
 ### With a password
 
@@ -163,6 +165,17 @@ machine. LANCensus itself serves only `http`, so put a reverse proxy that has a 
 ```sh
 OIDC_CLIENT_SECRET='a-long-secret'
 ```
+
+| Variable                               | Purpose                                                                                  | Default                |
+|----------------------------------------|------------------------------------------------------------------------------------------|------------------------|
+| `OIDC_ISSUER_URL`                      | The provider's address, exactly as it writes it, with or without a slash at the end      | Required               |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The client that you registered there                                                     | Required               |
+| `OIDC_ADMIN_GROUP`                     | Who may do everything                                                                    | Required               |
+| `OIDC_USER_GROUP`                      | Who may only look                                                                        | Nobody                 |
+| `OIDC_PROVIDER_NAME`                   | The name on the login button                                                             | `OpenID Connect`       |
+| `OIDC_LOGOUT_URL`                      | Where logging out leads, to log out of the provider too                                  | The login page         |
+| `OIDC_SCOPES`                          | What to ask the provider for. `openid` is always added                                   | `email,groups,profile` |
+| `OIDC_GROUPS_CLAIM`                    | What the provider calls the groups                                                       | `groups`               |
 
 Members of `OIDC_ADMIN_GROUP` may do everything, and those of `OIDC_USER_GROUP` may only look at the devices. Somebody in neither can't get in. A
 change of groups counts from the next login. If this is the only way to log in, LANCensus goes straight to the provider.
@@ -199,8 +212,8 @@ nor offline. `PRESENCE_RETENTION_DAYS` sets how long this is kept: 365 days, unl
 
 LANCensus sends them through your own [Apprise API](https://github.com/caronc/apprise-api) server. Choose what to hear about under
 **Settings > Notifications**, where you can also send a test before you save. `APPRISE_URL`, `APPRISE_TAG`, `NOTIFY_EVENTS` and
-`NOTIFY_OFFLINE_HOURS` set the same things for a new instance. **They only count at the first start**, or the first start after an update
-from 0.8 or earlier. After that, only the Settings page changes them.
+`NOTIFY_OFFLINE_HOURS` set the same things for a new instance. **They only count at the first start.** After that, only the Settings
+page changes them.
 
 `NOTIFY_EVENTS` is `none`, or some of these, separated by commas:
 
@@ -247,6 +260,18 @@ In `CATEGORIES`, each one is a name and an icon: `Phone:smartphone,Laptop:laptop
 **[All the icons are listed at lucide.dev](https://lucide.dev/icons).** Use the name that is shown there, such as `washing-machine`. They are built into
 LANCensus, so it needs no internet access to draw them. An icon newer than your version of LANCensus is drawn as a plain one, and the log says so.
 
+## Troubleshooting
+
+- **A phone shows up as a new device again and again.** It uses a private Wi-Fi address, which is a MAC address that changes. Turn that off on the phone
+  for your home network, or make it a fixed one. You can merge the devices that it already made.
+- **No devices, or the wrong network.** **Settings > Scanning** shows each network that is scanned, and why one fails. Name the right interface in
+  `IFACES`, as `ip address` lists them. The log has the details: `docker compose logs lancensus`.
+- **A port is already in use.** For 8282, change `PORT`. For PostgreSQL's 5432, change both `DB_PORT` and the first 5432 under `ports`, such as
+  `127.0.0.1:5433:5432`.
+- **A forgotten password.** Set another `ADMIN_PASSWORD` in `.env` and run `docker compose up -d`.
+- **PostgreSQL refuses the password.** `POSTGRES_PASSWORD` only counts when the database is made. Changing it later in `.env` doesn't change the
+  database's own, so put the old one back.
+
 ## Development
 
 Docker and Git are all you need. From the repository root:
@@ -258,10 +283,13 @@ git submodule update --init
 .github/scripts/lint_and_tests.sh --quiet  # only the results, and the end of the log of what fails
 ```
 
-To try your changes, build the image under the name that `docker-compose.yml` uses, and start it as in the [quick start](#quick-start):
+To try your changes, build the image under the name that the example Compose file uses, and copy that file to the root, where git ignores it. Set the
+password in `.env` as in the [quick start](#quick-start):
 
 ```sh
 docker build -t zodac/lancensus .
+cp --no-clobber doc/docker-compose-example.yml docker-compose.yml
+docker compose up -d
 ```
 
 To work on the interface with that running, and see each change at once (Node.js 26):
@@ -282,7 +310,10 @@ The screenshots above aren't in this repository, but in its `readme-assets` rele
 
 ## Releases
 
-A push to `main` that changes the app is released as a GitHub pre-release. From 1.0.0 it is a full release, and `zodac/lancensus` on Docker Hub.
+A push to `main` that changes the app is released on [GitHub](https://github.com/zodac/LANCensus/releases), and as
+[`zodac/lancensus`](https://hub.docker.com/r/zodac/lancensus) on Docker Hub.
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Credits and licence
 

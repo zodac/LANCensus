@@ -5,7 +5,7 @@
 # Description:  Updates every pinned version in the project:
 #                 - Go, as one group kept in lockstep: Dockerfile, lint_and_tests.sh, ai-sandbox-configuration/Dockerfile
 #                 - golangci-lint, likewise: lint_and_tests.sh and ai-sandbox-configuration/Dockerfile
-#                 - PostgreSQL, in lint_and_tests.sh and docker-compose.yml
+#                 - PostgreSQL, in lint_and_tests.sh and doc/docker-compose-example.yml
 #                 - The linters' and scanners' versions in .github/scripts
 #                 - The tools that make the fonts, in generate_fonts.sh: Python, fonttools and brotli
 #                 - The Dockerfile syntax, in ai-sandbox-configuration/Dockerfile
@@ -152,7 +152,7 @@ update_images() {
     update_image golangci/golangci-lint v "" "${GATE_SCRIPT}" "${SANDBOX_DOCKERFILE}" || warn "golangci-lint was not updated"
     update_image anchore/grype v "" "${GATE_SCRIPT}" || warn "grype was not updated"
     # Its new majors can't read the old data, so staying within the major matters most here
-    update_image postgres "" -alpine "${GATE_SCRIPT}" docker-compose.yml || warn "PostgreSQL was not updated"
+    update_image postgres "" -alpine "${GATE_SCRIPT}" doc/docker-compose-example.yml || warn "PostgreSQL was not updated"
     update_image rhysd/actionlint "" "" "${SCRIPTS_DIR}/lint_workflows.sh" || warn "actionlint was not updated"
     update_image koalaman/shellcheck v "" "${SCRIPTS_DIR}/lint_shell_scripts.sh" || warn "ShellCheck was not updated"
     update_image hadolint/hadolint v "" "${SCRIPTS_DIR}/lint_dockerfiles.sh" || warn "hadolint was not updated"

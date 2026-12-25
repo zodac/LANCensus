@@ -52,13 +52,13 @@ There is no list of the routes here. Read the one you need, such as with
 10. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
 11. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
     dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` is on: scanning was tested with it on Docker 29.
-12. In `docker-compose.yml` the database is hardened the same way, runs as its own user, with no capabilities, and keeps its data in a named volume.
-    The file's format and hardening follow diurnal's.
+12. In `doc/docker-compose-example.yml` the database is hardened the same way, runs as its own user, with no capabilities, and keeps its data
+    in a named volume. The file's format and hardening follow diurnal's.
 13. Without a sign-in, firewall the port or keep the app behind the sign-in of a reverse proxy.
 
 Accepted risks (Decided), after a review in December 2026:
 
-- `docker-compose.yml` turns on the password sign-in, with a known password until `ADMIN_PASSWORD` is set in `.env`.
+- `doc/docker-compose-example.yml` has no sign-in turned on, and no default password. The README and each startup warn of it.
 - The release pipeline pins GitHub Actions by tag, and the monthly update takes new versions at once.
 - Wrong passwords from one machine make everybody wait.
 - A session can't be ended by an administrator, and lasts after a change of `OIDC_ADMIN_GROUP` or `OIDC_USER_GROUP`.

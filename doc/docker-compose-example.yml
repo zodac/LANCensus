@@ -32,12 +32,12 @@ services:
       DB_PORT: "5432"
       DB_USER: "lancensus"
       # Application configuration
-      APP_UPDATE_CHECK_ENABLED: "true"  # ask GitHub once at each start whether there is a newer version, and show it to administrators
+      APP_UPDATE_CHECK_ENABLED: "false"  # ask GitHub once at each start whether there is a newer version, and show it to administrators
       APP_URL: ""      # how your browser reaches LANCensus, such as https://lancensus.example.com. OIDC needs it, with https
       HOST: "0.0.0.0"  # 127.0.0.1 if a reverse proxy on this machine is the only way in
       LOG_LEVEL: "info"  # debug, info, warn or error
       PORT: "8282"
-      TZ: "Pacific/Auckland"
+      TZ: "UTC"  # such as Europe/London
       # What to scan. Empty scans the network of this machine's default route
       IFACES: ""  # network interfaces, separated by spaces, such as eth0 wlan0
       OFFLINE_AFTER_MISSED_SCANS: "3"  # how many scans in a row a device may miss before it is offline
@@ -46,9 +46,9 @@ services:
       # Only for the first start of a new instance. After that, change it on the Settings page
       SCAN_INTERVAL: "5m"  # the wait between scans, such as 30s or 1h, or a cron schedule, such as @hourly or */15 * * * *
       # Only for the first start of a new instance. After that, change these on the Labels page
-      CATEGORIES: "Phone:smartphone,Laptop:laptop,Desktop:monitor-pc,Router:router,TV:tv-minimal,Smart hub:house,Webcam:webcam,Mini-PC:computer,Washing Machine:washing-machine,Dryer:washing-machine"  # name:icon. Every icon: https://lucide.dev/icons
+      CATEGORIES: "Phone:smartphone,Laptop:laptop,Desktop:monitor,Server:server,Network:network,TV:tv,Printer:printer,Smart home:house"  # name:icon. Every icon: https://lucide.dev/icons
       OWNERS: "${OWNERS:-}"  # people, separated by commas, such as Alice,Ben
-      ROOMS: "Kitchen,Living Room,Office,Master Bedroom"  # separated by commas
+      ROOMS: ""  # separated by commas, such as Kitchen,Office
       # Notifications, through your own Apprise API server. Also only for the first start: after that, change these on the Settings page
       APPRISE_TAG: ""  # which of Apprise's services to use. Empty uses those without a tag
       APPRISE_URL: ""  # such as http://127.0.0.1:8000/notify/lancensus. Empty turns them off
@@ -59,9 +59,9 @@ services:
       APP_LOGO: ""
       APP_TITLE: "LANCensus"
       # Authentication config. Enable either or both. With neither, everybody who can reach LANCensus is an administrator
-      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-admin123456789}"  # <--- TODO: Change this, by setting it in .env, with at least 12 characters
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"  # set it in .env, with at least 12 characters
       ADMIN_USERNAME: "admin"
-      PASSWORD_AUTH_ENABLED: "true"
+      PASSWORD_AUTH_ENABLED: "false"
       SESSION_LENGTH: "7d"  # how long a login lasts, such as 30m, 12h or 7d
       # OIDC config
       OIDC_ADMIN_GROUP: "lancensus-admins"  # may do everything

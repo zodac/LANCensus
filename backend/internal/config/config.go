@@ -94,7 +94,7 @@ type OIDC struct {
 	LogoutURL    string
 }
 
-// databaseConnections is fixed, as pgx's own limit grows with the processors, past what the database in docker-compose.yml accepts.
+// databaseConnections is fixed, as pgx's own limit grows with the processors, past what the database in doc/docker-compose-example.yml accepts.
 const databaseConnections = 10
 
 var sslModes = []string{"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}

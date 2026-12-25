@@ -3,8 +3,9 @@
 Startup checks all of them and stops with one clear message that lists everything wrong. Secrets, marked †, also accept a `_FILE` variant naming a
 file, and setting both is an error. Unquoted numbers and booleans in a Compose file must work.
 
-The [README](../../README.md#settings) lists the variables with their purpose and default: add a new one there and in `docker-compose.yml`.
-This has only what the README leaves out, such as the single `OIDC_` variables.
+The [README](../../README.md#settings) lists the variables with their purpose and default: add a new one there and in
+`doc/docker-compose-example.yml`. The root `docker-compose.yml` is somebody's own copy, and isn't in git.
+This has only what the README leaves out.
 
 | Variable | Rule or reason |
 | -------- | -------------- |

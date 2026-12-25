@@ -3,7 +3,7 @@
 # Script Name:  test_image.sh
 #
 # Description:  Checks a built image: that it keeps to the size limits of .claude/spec/core.md, and that it starts the way
-#               docker-compose.yml runs it (non-root, read-only, no new privileges, no capability but NET_RAW), becomes healthy on the
+#               doc/docker-compose-example.yml runs it (non-root, read-only, no new privileges, no capability but NET_RAW), becomes healthy on the
 #               port it is given, finds another container by scanning, serves the interface, and notices when that one leaves.
 #
 # Usage:        .github/scripts/test_image.sh <image>      (from the repository root)

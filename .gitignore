@@ -5,7 +5,8 @@
 # OS
 .DS_Store
 
-# Local data, and the database password
+# Your own deployment, made from doc/docker-compose-example.yml, with its data and passwords
+/docker-compose.yml
 .env
 /data/
 
