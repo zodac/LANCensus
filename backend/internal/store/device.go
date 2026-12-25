@@ -35,7 +35,7 @@ type Device struct {
 	RoomID      *int64     `json:"roomId"`
 	Notes       string     `json:"notes"`
 	Known       bool       `json:"known"`
-	Alerts      bool       `json:"alerts"` // send a notification when it goes offline or returns
+	Muted       bool       `json:"muted"` // send no notifications about it
 	CreatedAt   time.Time  `json:"createdAt"`
 	Status      Status     `json:"status"`
 	IP          string     `json:"ip"` // the lowest of those most recently seen, or empty
@@ -94,13 +94,13 @@ func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int
 	err := pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
 		index := map[int64]int{}
 		rows, err := tx.Query(ctx, `
-			SELECT id, name, category_id, owner_id, room_id, notes, known, alerts, created_at FROM device
+			SELECT id, name, category_id, owner_id, room_id, notes, known, muted, created_at FROM device
 			WHERE $1::bigint IS NULL OR id = $1 ORDER BY id`, id)
 		if err != nil {
 			return err
 		}
 		var d Device
-		if _, err = pgx.ForEachRow(rows, []any{&d.ID, &d.Name, &d.CategoryID, &d.OwnerID, &d.RoomID, &d.Notes, &d.Known, &d.Alerts, &d.CreatedAt}, func() error {
+		if _, err = pgx.ForEachRow(rows, []any{&d.ID, &d.Name, &d.CategoryID, &d.OwnerID, &d.RoomID, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt}, func() error {
 			index[d.ID] = len(devices)
 			devices = append(devices, d)
 			return nil
@@ -278,7 +278,7 @@ type Changes struct {
 	Name       *string
 	Notes      *string
 	Known      *bool
-	Alerts     *bool
+	Muted      *bool
 	CategoryID Optional[*int64] // set to nil: no category
 	OwnerID    Optional[*int64]
 	RoomID     Optional[*int64]
@@ -301,13 +301,9 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, c Changes) error {
 			category_id = CASE WHEN @set_category THEN @category ELSE category_id END,
 			owner_id = CASE WHEN @set_owner THEN @owner ELSE owner_id END,
 			room_id = CASE WHEN @set_room THEN @room ELSE room_id END,
-			alerts = coalesce(@alerts, alerts),
-			-- Switched on while it is offline: the first alert is that it returns
-			alerted_offline = CASE WHEN @alerts AND NOT alerts THEN NOT EXISTS (
-				SELECT FROM device_mac m JOIN presence p ON p.mac = m.mac WHERE m.device_id = device.id AND p.online_until IS NULL)
-				ELSE alerted_offline END
+			muted = coalesce(@muted, muted)
 		WHERE id = @id`, pgx.StrictNamedArgs{
-		"id": id, "name": c.Name, "notes": c.Notes, "known": c.Known, "alerts": c.Alerts,
+		"id": id, "name": c.Name, "notes": c.Notes, "known": c.Known, "muted": c.Muted,
 		"set_category": c.CategoryID.Set, "category": c.CategoryID.Value,
 		"set_owner": c.OwnerID.Set, "owner": c.OwnerID.Value,
 		"set_room": c.RoomID.Set, "room": c.RoomID.Value,
@@ -381,8 +377,9 @@ func (s *Store) Split(ctx context.Context, id int64, mac string) (int64, error) 
 			return ConflictError("a device's only MAC address can't be split off")
 		}
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO device (name, known)
-			SELECT m.dns_name, d.known FROM device d JOIN device_mac m ON m.device_id = d.id WHERE m.mac = $1::text::macaddr
+			INSERT INTO device (name, known, muted, offline_alert)
+			SELECT m.dns_name, d.known, d.muted, 'skipped' -- if it is offline, that isn't news
+			FROM device d JOIN device_mac m ON m.device_id = d.id WHERE m.mac = $1::text::macaddr
 			RETURNING id`, mac).Scan(&created); err != nil {
 			return fmt.Errorf("create a device: %w", err)
 		}

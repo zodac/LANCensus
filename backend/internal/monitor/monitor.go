@@ -2,6 +2,7 @@
 package monitor
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -14,15 +15,15 @@ import (
 
 	"github.com/zodac/LANCensus/internal/arp"
 	"github.com/zodac/LANCensus/internal/config"
+	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/store"
 )
 
 const (
-	dnsTimeout     = 3 * time.Second
-	dnsAtOnce      = 8
-	longestMessage = 50 // devices named in one notification
-	pruneEvery     = 24 * time.Hour
+	dnsTimeout = 3 * time.Second
+	dnsAtOnce  = 8
+	pruneEvery = 24 * time.Hour
 )
 
 // Why a scan runs, for the log.
@@ -39,9 +40,9 @@ type Network interface {
 	Scan(ctx context.Context, target arp.Target) ([]arp.Reply, error)
 }
 
-// Notifier sends a message, and deals with failures itself.
+// Notifier sends a message if the settings want its event, and deals with failures itself.
 type Notifier interface {
-	SendWithRetries(ctx context.Context, title, body string)
+	Notify(ctx context.Context, event config.Event, m notify.Message)
 }
 
 // Options are the monitor's settings and helpers.
@@ -51,11 +52,10 @@ type Options struct {
 	Interval   schedule.Schedule
 	Missed     int
 	Retention  time.Duration // of presence and coverage. 0: for ever
-	AppURL     string
 
 	Vendor   func(mac net.HardwareAddr) string
 	Lookup   func(ctx context.Context, ip netip.Addr) string // a name from DNS, or nothing
-	Notifier Notifier                                        // nil: no notifications
+	Notifier Notifier
 }
 
 // TargetState is how scanning a target is going.
@@ -162,6 +162,7 @@ func (m *Monitor) begin(kind string) {
 
 func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	m.begin(kind)
+	before := m.State().Targets
 	targets, states := m.resolve()
 	m.logTargets(states)
 	m.lock.Lock()
@@ -176,6 +177,7 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	from := map[string]string{} // the interface that each new MAC was seen on
 	for i, result := range results {
 		recorded.New, recorded.Moved = append(recorded.New, result.New...), append(recorded.Moved, result.Moved...)
+		recorded.Readdressed = append(recorded.Readdressed, result.Readdressed...)
 		for _, one := range result.New {
 			from[one.MAC] = targets[i].Interface
 		}
@@ -185,10 +187,7 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 			slog.Error("Couldn't update the devices of a failed scan", "error", err)
 		}
 	}
-	alerts, err := m.store.Alerts(ctx, time.Now(), m.Rules())
-	if err != nil {
-		slog.Error("Couldn't check which devices went offline or returned", "error", err)
-	}
+	alerts, offlineHours := m.alerts(ctx)
 	m.prune(ctx)
 
 	now := time.Now()
@@ -198,9 +197,28 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	if len(recorded.Moved) > 0 {
 		m.group.Go(func() { m.followUp(ctx, recorded, from) })
 	}
-	if len(alerts) > 0 {
-		m.group.Go(func() { m.sendAlerts(ctx, alerts) })
+	messages := alertMessages(alerts, offlineHours)
+	messages = append(messages, readdressedMessages(recorded.Readdressed)...)
+	messages = append(messages, scanningMessages(before, states)...)
+	for _, one := range messages {
+		m.group.Go(func() { m.options.Notifier.Notify(ctx, one.event, one.message) })
 	}
+}
+
+// alerts returns the devices to tell about as they are offline or returned, and after how many hours offline that is.
+func (m *Monitor) alerts(ctx context.Context) ([]store.Alert, int) {
+	settings, err := m.store.Notifications(ctx)
+	if err != nil {
+		slog.Error("Couldn't check which devices are offline or returned", "error", err)
+		return nil, 0
+	}
+	alerts, err := m.store.Alerts(ctx, time.Now(), store.OfflineRules{
+		Rules: m.Rules(), After: time.Duration(settings.OfflineHours) * time.Hour, Tell: settings.Wants(config.EventOffline),
+	})
+	if err != nil {
+		slog.Error("Couldn't check which devices are offline or returned", "error", err)
+	}
+	return alerts, settings.OfflineHours
 }
 
 // logTargets logs what is scanned at first, and when it changes.
@@ -275,33 +293,6 @@ func (m *Monitor) prune(ctx context.Context) {
 	}
 	m.pruned = now
 	slog.Debug("Deleted old uptime data", "before", now.Add(-m.options.Retention))
-}
-
-// sendAlerts tells which of the devices with alerts on went offline or returned, all in one message.
-func (m *Monitor) sendAlerts(ctx context.Context, alerts []store.Alert) {
-	lines := make([]string, len(alerts))
-	var title string
-	for i, one := range alerts {
-		name, state := one.Name, "is offline"
-		if name == "" {
-			name = strings.ToUpper(one.MAC)
-		}
-		if one.Online {
-			state = "is back online"
-		}
-		slog.Info("A device with alerts "+state, "name", one.Name, "ip", one.IP, "mac", strings.ToUpper(one.MAC), "lastSeen", one.LastSeen)
-		title = name + " " + state
-		lines[i] = fmt.Sprintf("%s (%s) %s", name, one.IP, state)
-		if !one.Online {
-			lines[i] += one.LastSeen.Local().Format(", last seen on 2 January at 15:04")
-		}
-	}
-	if len(alerts) > 1 {
-		title = fmt.Sprintf("%d devices went offline or returned", len(alerts))
-	}
-	if m.options.Notifier != nil {
-		m.options.Notifier.SendWithRetries(ctx, title, messageBody(lines, m.options.AppURL))
-	}
 }
 
 // scan scans one target and stores the result.
@@ -460,50 +451,23 @@ func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, from ma
 		return
 	}
 
-	lines := []string{}
+	items := []notify.Item{}
 	for _, one := range recorded.New {
 		name := ""
 		if i := slices.IndexFunc(recorded.Moved, func(s store.Sighting) bool { return s.MAC == one.MAC }); i >= 0 {
 			name = names[i]
 		}
 		slog.Info("Found a new device", "ip", one.IP, "mac", strings.ToUpper(one.MAC), "vendor", one.Vendor, "name", name, "interface", from[one.MAC])
-		lines = append(lines, describe(one, name, from[one.MAC]))
+		items = append(items, notify.Item{Name: called(name, one.MAC), Details: []notify.Detail{
+			{Label: "IP", Value: one.IP.String()}, {Label: "MAC", Value: strings.ToUpper(one.MAC)},
+			{Label: "Vendor", Value: cmp.Or(one.Vendor, "unknown")}, {Label: "Interface", Value: from[one.MAC]},
+		}})
 	}
-	if m.options.Notifier != nil {
-		title, body := message(lines, m.options.AppURL)
-		m.options.Notifier.SendWithRetries(ctx, title, body)
+	message := notify.Message{Kind: notify.Info, Title: "New device: " + items[0].Name, Items: items, Path: devicePath(recorded.New[0].Device)}
+	if len(items) > 1 {
+		message.Title, message.Path = fmt.Sprintf("%d new devices", len(items)), ""
 	}
-}
-
-func describe(one store.Sighting, name, interfaceName string) string {
-	vendor := one.Vendor
-	if vendor == "" {
-		vendor = "unknown vendor"
-	}
-	text := fmt.Sprintf("%s, %s, %s, on %s", one.IP, strings.ToUpper(one.MAC), vendor, interfaceName)
-	if name != "" {
-		text = name + ": " + text
-	}
-	return text
-}
-
-func message(lines []string, appURL string) (title, body string) {
-	title = "New device on the network"
-	if len(lines) > 1 {
-		title = fmt.Sprintf("%d new devices on the network", len(lines))
-	}
-	return title, messageBody(lines, appURL)
-}
-
-func messageBody(lines []string, appURL string) string {
-	if extra := len(lines) - longestMessage; extra > 0 {
-		lines = append(slices.Clone(lines[:longestMessage]), fmt.Sprintf("and %d more", extra))
-	}
-	body := strings.Join(lines, "\n")
-	if appURL != "" {
-		body += "\n\n" + appURL
-	}
-	return body
+	m.options.Notifier.Notify(ctx, config.EventNew, message)
 }
 
 // LookupName asks DNS for the name of an address.

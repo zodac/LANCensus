@@ -1,47 +1,10 @@
-// Shows the settings. They are environment variables, so nothing here changes them.
-import { createSignal, For, Show, type JSX } from "solid-js"
-import { change } from "../api"
-import { count, exact, interval, messageOf } from "../format"
-import { Ago, Problem } from "../parts"
-import { mayEdit, state } from "../state"
+// The settings. Only those of the notifications can be changed here: the others are environment variables.
+import { For, Show, type JSX } from "solid-js"
+import { count, exact, interval } from "../format"
+import { Ago } from "../parts"
+import { state } from "../state"
 import { Backup } from "./backup"
-
-function Notifications(): JSX.Element {
-    const [busy, setBusy] = createSignal(false)
-    const [sent, setSent] = createSignal(false)
-    const [problem, setProblem] = createSignal("")
-    const test = async (): Promise<void> => {
-        setBusy(true)
-        setSent(false)
-        setProblem("")
-        try {
-            await change("POST", "/api/notifications/test")
-            setSent(true)
-        } catch (error) {
-            setProblem(messageOf(error))
-        }
-        setBusy(false)
-    }
-    return (
-        <section class="panel">
-            <h2>Notifications</h2>
-            <Show when={state.status?.notifications} fallback={<p>Off. Set <code>APPRISE_URL</code> to hear about new devices.</p>}>
-                <p>On, through your <a href="https://github.com/caronc/apprise-api" target="_blank" rel="noreferrer">Apprise</a> server.</p>
-                <dl class="details">
-                    <div><dt>Sent to</dt><dd><Show when={state.status?.notificationTag} fallback="Services without a tag">Services tagged <b>{state.status?.notificationTag}</b></Show></dd></div>
-                    <div><dt>Environment variables</dt><dd><code>APPRISE_URL</code>, <code>APPRISE_TAG</code></dd></div>
-                </dl>
-                <Show when={mayEdit()}>
-                    <div class="tool">
-                        <button type="button" disabled={busy()} onClick={() => void test()}>Send a test</button>
-                        <span class="quiet" role="status">{sent() ? "Apprise accepted it." : ""}</span>
-                        <Problem text={problem()} />
-                    </div>
-                </Show>
-            </Show>
-        </section>
-    )
-}
+import { Notifications } from "./notifications"
 
 function Scanning(): JSX.Element {
     return (
@@ -72,7 +35,7 @@ export function Settings(): JSX.Element {
     return (
         <>
             <h1>Settings</h1>
-            <p class="quiet">Settings are environment variables, such as in <code>docker-compose.yml</code>. A change needs a restart.</p>
+            <p class="quiet">Notifications are set here. The other settings are environment variables, such as in <code>docker-compose.yml</code>, and a change of those needs a restart.</p>
             <Notifications />
             <Scanning />
             <Backup />

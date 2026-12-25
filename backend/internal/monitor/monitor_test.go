@@ -3,9 +3,11 @@ package monitor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,6 +17,7 @@ import (
 	"github.com/zodac/LANCensus/internal/arp"
 	"github.com/zodac/LANCensus/internal/config"
 	"github.com/zodac/LANCensus/internal/database"
+	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/store"
 	"github.com/zodac/LANCensus/internal/testdb"
@@ -71,12 +74,36 @@ func (f *fakeNetwork) Scan(_ context.Context, target arp.Target) ([]arp.Reply, e
 	return replies, f.scanError
 }
 
-type sentMessage struct{ title, body string }
+type fakeNotifier chan eventMessage
 
-type fakeNotifier chan sentMessage
+func (f fakeNotifier) Notify(_ context.Context, event config.Event, m notify.Message) {
+	f <- eventMessage{event, m}
+}
 
-func (f fakeNotifier) SendWithRetries(_ context.Context, title, body string) {
-	f <- sentMessage{title, body}
+// summary is a message as "event: title [item, item]".
+func summary(m eventMessage) string {
+	names := []string{}
+	for _, item := range m.message.Items {
+		names = append(names, item.Name)
+	}
+	return fmt.Sprintf("%s: %s [%s]", m.event, m.message.Title, strings.Join(names, ", "))
+}
+
+// round scans once, and checks what was sent, in the order of the text.
+func round(t *testing.T, m *Monitor, notifier fakeNotifier, want ...string) []eventMessage {
+	t.Helper()
+	m.scanAll(t.Context(), scheduledScan)
+	m.group.Wait()
+	sent, got := []eventMessage{}, []string{}
+	for len(notifier) > 0 {
+		one := <-notifier
+		sent, got = append(sent, one), append(got, summary(one))
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("sent %q, want %q", got, want)
+	}
+	return sent
 }
 
 func answers(mac byte, ips ...string) []arp.Reply {
@@ -97,7 +124,10 @@ func newMonitor(t *testing.T, network Network, change func(*Options)) (*Monitor,
 	options := Options{
 		Interval: schedule.Every(time.Hour), Missed: 3,
 		Vendor: func(net.HardwareAddr) string { return "Maker" },
-		Lookup: func(context.Context, netip.Addr) string { return "" },
+		Lookup: func(context.Context, netip.Addr) string { return "" }, Notifier: make(fakeNotifier, 100),
+	}
+	if _, err := s.SeedNotifications(t.Context(), config.Notifications{URL: "http://apprise", Events: config.Events, OfflineHours: 24}); err != nil {
+		t.Fatal(err)
 	}
 	if change != nil {
 		change(&options)
@@ -287,7 +317,7 @@ func TestOneMessageForOneScan(t *testing.T) {
 	notifier := make(fakeNotifier, 10)
 	network := &fakeNetwork{replies: append(answers(1, "192.168.1.2"), answers(2, "192.168.1.3")...)}
 	m, s := newMonitor(t, network, func(o *Options) {
-		o.Notifier, o.AppURL = notifier, "https://lan.example.com"
+		o.Notifier = notifier
 		o.Lookup = func(_ context.Context, ip netip.Addr) string {
 			if ip.String() == "192.168.1.2" {
 				return "phone.lan"
@@ -295,16 +325,14 @@ func TestOneMessageForOneScan(t *testing.T) {
 			return ""
 		}
 	})
-	m.scanAll(t.Context(), scheduledScan)
-	m.scanAll(t.Context(), scheduledScan)
-	m.group.Wait()
-	if len(notifier) != 1 {
-		t.Fatalf("%d messages, want 1", len(notifier))
+	sent := round(t, m, notifier, "new: 2 new devices [phone.lan, 02:00:00:00:00:02]")
+	want := []notify.Detail{{Label: "IP", Value: "192.168.1.2"}, {Label: "MAC", Value: "02:00:00:00:00:01"}, {Label: "Vendor", Value: "Maker"}, {Label: "Interface", Value: "eth0"}}
+	if got := sent[0].message; !slices.Equal(got.Items[0].Details, want) || got.Path != "" {
+		t.Errorf("sent %+v", got)
 	}
-	sent := <-notifier
-	want := "phone.lan: 192.168.1.2, 02:00:00:00:00:01, Maker, on eth0\n192.168.1.3, 02:00:00:00:00:02, Maker, on eth0\n\nhttps://lan.example.com"
-	if sent.title != "2 new devices on the network" || sent.body != want {
-		t.Errorf("sent %q\n%s", sent.title, sent.body)
+	network.set(func() { network.replies = append(network.replies, answers(3, "192.168.1.4")...) })
+	if sent = round(t, m, notifier, "new: New device: 02:00:00:00:00:03 [02:00:00:00:00:03]"); sent[0].message.Path != "/devices/3" {
+		t.Errorf("sent %+v", sent[0])
 	}
 	devices, err := s.Devices(t.Context(), time.Now(), m.Rules())
 	if err != nil || devices[0].Name != "phone.lan" {
@@ -312,42 +340,52 @@ func TestOneMessageForOneScan(t *testing.T) {
 	}
 }
 
-func TestAlertsAreSent(t *testing.T) {
+func TestAddressChangesAreSent(t *testing.T) {
 	notifier := make(fakeNotifier, 10)
-	replies := append(answers(1, "192.168.1.2"), answers(2, "192.168.1.3")...)
-	network := &fakeNetwork{replies: replies}
-	m, s := newMonitor(t, network, func(o *Options) { o.Notifier, o.Retention = notifier, 24*time.Hour })
-	round := func(wantTitle, wantBody string) {
-		t.Helper()
-		m.scanAll(t.Context(), scheduledScan)
-		m.group.Wait()
-		title, body := "", ""
-		if len(notifier) > 0 {
-			sent := <-notifier
-			title, body = sent.title, sent.body
-		}
-		if title != wantTitle || !strings.HasPrefix(body, wantBody) {
-			t.Errorf("sent %q\n%s", title, body)
-		}
-	}
-	round("2 new devices on the network", "")
+	network := &fakeNetwork{replies: append(answers(1, "192.168.1.2"), answers(2, "192.168.1.3")...)}
+	m, s := newMonitor(t, network, func(o *Options) { o.Notifier = notifier })
+	round(t, m, notifier, "new: 2 new devices [02:00:00:00:00:01, 02:00:00:00:00:02]")
 	name, on := "NAS", true
-	for id, changes := range map[int64]store.Changes{1: {Name: &name, Alerts: &on}, 2: {Alerts: &on}} {
+	for id, changes := range map[int64]store.Changes{1: {Name: &name}, 2: {Muted: &on}} {
 		if err := s.UpdateDevice(t.Context(), id, changes); err != nil {
 			t.Fatal(err)
 		}
 	}
-	network.set(func() { network.replies = replies[1:] })
-	round("", "")
-	round("", "")
-	round("NAS is offline", "NAS (192.168.1.2) is offline, last seen on ")
-	round("", "")
-	network.set(func() { network.replies = replies })
-	round("NAS is back online", "NAS (192.168.1.2) is back online")
-	network.set(func() { network.replies = nil })
-	round("", "")
-	round("", "")
-	round("2 devices went offline or returned", "NAS (192.168.1.2) is offline")
+	network.set(func() { network.replies = append(answers(1, "192.168.1.20"), answers(2, "192.168.1.30")...) })
+	sent := round(t, m, notifier, "ip-changed: NAS has a new IP address [NAS]") // and it isn't a new device
+	if got := sent[0].message; got.Items[0].Details[0].Value != "192.168.1.20" || got.Items[0].Details[1].Value != "192.168.1.2" || got.Path != "/devices/1" {
+		t.Errorf("sent %+v", got)
+	}
+	round(t, m, notifier)
+}
+
+func TestFailuresAreSentOnce(t *testing.T) {
+	notifier := make(fakeNotifier, 10)
+	network := &fakeNetwork{subnetError: errors.New("unplugged")}
+	m, _ := newMonitor(t, network, func(o *Options) { o.Notifier = notifier })
+	round(t, m, notifier, "scanning: Scanning fails [eth0]")
+	round(t, m, notifier)
+	network.set(func() { network.subnetError = nil })
+	round(t, m, notifier, "scanning: Scanning works again [eth0]") // now under the name of its subnet
+	round(t, m, notifier)
+	network.set(func() { network.scanError = errors.New("broken") })
+	round(t, m, notifier, "scanning: Scanning fails [eth0:192.168.1.0/24]")
+	network.set(func() { network.scanError = errors.New("broken otherwise") })
+	round(t, m, notifier)
+	network.set(func() { network.scanError = nil })
+	round(t, m, notifier, "scanning: Scanning works again [eth0:192.168.1.0/24]")
+}
+
+func TestAlertMessages(t *testing.T) {
+	alerts := []store.Alert{{Device: 1, Name: "NAS", MAC: "02:00:00:00:00:0a"}, {Device: 2, MAC: "02:00:00:00:00:0b", Online: true}, {Device: 3, Name: "TV", Online: true}}
+	got := []string{}
+	for _, m := range alertMessages(alerts, 24) {
+		got = append(got, summary(m)+m.message.Path)
+	}
+	want := []string{"offline: NAS is offline [NAS]/devices/1", "returned: 2 devices are back online [02:00:00:00:00:0B, TV]"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
+	}
 }
 
 func TestSlowNotificationsDontDelayScans(t *testing.T) {
@@ -366,19 +404,4 @@ func TestSlowNotificationsDontDelayScans(t *testing.T) {
 	}
 	go func() { <-m.options.Notifier.(fakeNotifier) }()
 	m.group.Wait()
-}
-
-func TestLongMessage(t *testing.T) {
-	lines := make([]string, longestMessage+5)
-	title, body := message(lines, "")
-	if title != "55 new devices on the network" || !strings.HasSuffix(body, "and 5 more") || strings.Count(body, "\n") != longestMessage {
-		t.Errorf("got %q\n%q", title, body)
-	}
-}
-
-func TestDescribe(t *testing.T) {
-	got := describe(store.Sighting{MAC: "9c:05:d6:10:20:0a", IP: netip.MustParseAddr("192.168.1.2")}, "", "eth0")
-	if want := "192.168.1.2, 9C:05:D6:10:20:0A, unknown vendor, on eth0"; got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
 }

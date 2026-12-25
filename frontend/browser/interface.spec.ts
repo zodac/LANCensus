@@ -120,7 +120,7 @@ test("a backup brings a deleted device back", async ({ page, request }) => {
     expect(file).toContain(`"ip": "${process.env["WIFI_IP"] ?? "?"}"`)
 })
 
-test("a device's page shows its uptime, and alerts can be switched on", async ({ page, request }) => {
+test("a device's page shows its uptime, and it can be muted", async ({ page, request }) => {
     const wifi = (await devices(request)).find(device => device.ip === process.env["WIFI_IP"])
     await page.goto(`/devices/${String(wifi?.id)}`)
     await expect(page.locator(".facts")).toContainText(/Uptime, 30 days\s*100%/)
@@ -132,12 +132,11 @@ test("a device's page shows its uptime, and alerts can be switched on", async ({
     await expect(page.locator(".times li").last()).toContainText("Unknown:") // before it was first seen
 
     await page.getByRole("button", { name: "Edit" }).click()
-    await page.getByLabel("Notify when it goes offline or returns").check()
-    await expect(page.getByText("APPRISE_URL isn't set")).toBeVisible()
+    await page.getByLabel("Notifications off").check()
     await page.getByRole("button", { name: "Save" }).click()
     await expect(page.getByRole("dialog")).toHaveCount(0)
     await page.getByRole("button", { name: "Edit" }).click()
-    await expect(page.getByLabel("Notify when it goes offline or returns")).toBeChecked()
+    await expect(page.getByLabel("Notifications off")).toBeChecked()
 
     const never = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:06" } })).json() as FoundDevice
     await page.goto(`/devices/${String(never.id)}`)
@@ -437,18 +436,48 @@ test("a click on a row opens the device with a short animation, unless the brows
     }
 })
 
-test("the settings page shows Apprise's tag, and tests it", async ({ page }) => {
-    await page.route("**/api/status", async route => {
-        const response = await route.fetch()
-        await route.fulfill({ json: { ...await response.json() as object, notifications: true, notificationTag: "network" } })
+test("the notification settings can be changed, and tested", async ({ page }) => {
+    const tested: unknown[] = []
+    await page.route("**/api/notifications/test", async route => {
+        tested.push(route.request().postDataJSON())
+        await route.fulfill({ status: 204 })
     })
-    await page.route("**/api/notifications/test", route => route.fulfill({ status: 204 }))
     await page.goto("/")
     await page.getByRole("link", { name: "Settings" }).click()
     await expect(page.locator("h1")).toHaveText("Settings")
-    await expect(page.getByText("Services tagged network")).toBeVisible()
+    const deleted = page.getByLabel("A device is deleted")
+    const moved = page.getByLabel("has a new IP address")
+    await expect(deleted).toBeChecked()
+    await expect(moved).not.toBeChecked()
+    await expect(page.getByText("Off, as there is no address")).toBeVisible()
+    await expect(page.getByRole("button", { name: "Send a test" })).toHaveCount(0)
+
+    await deleted.uncheck()
+    await moved.check()
+    await page.getByLabel("Hours offline").fill("48")
+    await page.getByLabel("Apprise tag").fill("network")
+    await page.getByLabel("Apprise address").fill("apprise:8000")
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByRole("alert")).toHaveText("The address must be a full one starting with http:// or https://")
+    expect(problems.splice(0)).toHaveLength(1) // the browser logs the refused request
+    await page.getByLabel("Apprise address").fill("http://127.0.0.1:1/notify/secret")
+    await page.getByRole("button", { name: "Send a test" }).click() // before it is saved
+    await expect(page.getByText("Apprise accepted it.")).toBeVisible()
+    await expect(page.getByText("Off, as there is no address")).toBeVisible()
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
     await page.getByRole("button", { name: "Send a test" }).click()
     await expect(page.getByText("Apprise accepted it.")).toBeVisible()
+    expect(tested).toEqual([{ tag: "network", url: "http://127.0.0.1:1/notify/secret" }, { tag: "network" }])
+
+    await page.reload()
+    await expect(moved).toBeChecked()
+    await expect(deleted).not.toBeChecked()
+    await expect(page.getByLabel("Hours offline")).toHaveValue("48")
+    await expect(page.getByLabel("Apprise tag")).toHaveValue("network")
+    await expect(page.getByLabel("Apprise address")).toHaveValue("")
+    await page.getByRole("button", { name: "Remove the address" }).click()
+    await expect(page.getByText("Off, as there is no address")).toBeVisible()
 })
 
 test("its own fonts are used, with a slash through every zero", async ({ page }) => {

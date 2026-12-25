@@ -46,10 +46,16 @@ type sessionKey struct{}
 
 // logAction logs what somebody did, and who if they are signed in.
 func logAction(r *http.Request, message string, details ...any) {
-	if session, ok := r.Context().Value(sessionKey{}).(auth.Session); ok {
-		details = append(details, "by", session.Name)
+	if name := actor(r); name != "" {
+		details = append(details, "by", name)
 	}
 	slog.Info(message, details...)
+}
+
+// actor returns the name of who sent a request, or nothing if there is no sign-in.
+func actor(r *http.Request) string {
+	session, _ := r.Context().Value(sessionKey{}).(auth.Session)
+	return session.Name
 }
 
 // allowed tells whether a request may go on, and otherwise answers it. Viewers may only read. The request that it returns knows

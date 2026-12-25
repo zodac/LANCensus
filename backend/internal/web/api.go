@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -19,7 +20,9 @@ import (
 	"time"
 
 	"github.com/zodac/LANCensus/internal/auth"
+	"github.com/zodac/LANCensus/internal/config"
 	"github.com/zodac/LANCensus/internal/monitor"
+	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/portscan"
 	"github.com/zodac/LANCensus/internal/store"
 )
@@ -38,11 +41,16 @@ type Scans interface {
 	Rules() store.Rules
 }
 
+// Notifier is the part of the notifications that the API needs.
+type Notifier interface {
+	Test(ctx context.Context, settings config.Notifications) error
+	Deleted(item notify.Item)
+}
+
 // API answers the requests under /api.
 type API struct {
 	Version      string
 	ScanInterval string // SCAN_INTERVAL
-	NotifyTag    string // APPRISE_TAG
 	AppURL       string // APP_URL
 	Brand        Brand
 	Icons        Icons
@@ -51,8 +59,8 @@ type API struct {
 	Ports        *portscan.Scanner
 	Vendor       func(mac net.HardwareAddr) string
 	Wake         func(interfaceName string, mac net.HardwareAddr) error
-	Auth         *auth.Auth                                          // nil: there is no sign-in, and everybody is an administrator
-	Notify       func(ctx context.Context, title, body string) error // nil: notifications are off
+	Auth         *auth.Auth // nil: there is no sign-in, and everybody is an administrator
+	Notifier     Notifier
 }
 
 // problem is an error with its own status, whose text is for the user.
@@ -97,8 +105,11 @@ func (a *API) register(mux *routes) {
 
 		"POST /api/restore": a.restore,
 
-		"GET /api/status":              a.status,
-		"POST /api/scan":               a.scanNow,
+		"GET /api/status": a.status,
+		"POST /api/scan":  a.scanNow,
+
+		"GET /api/notifications":       a.getNotifications,
+		"PATCH /api/notifications":     a.editNotifications,
 		"POST /api/notifications/test": a.testNotification,
 	} {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -237,7 +248,7 @@ func macsOf(devices ...store.Device) string {
 }
 
 func (a *API) deleteDevice(r *http.Request, id int64) (int, any, error) {
-	device, err := a.device(r, id) // for the log
+	device, err := a.device(r, id) // for the log and the notification
 	if err != nil {
 		return 0, nil, err
 	}
@@ -245,6 +256,12 @@ func (a *API) deleteDevice(r *http.Request, id int64) (int, any, error) {
 		return 0, nil, err
 	}
 	logAction(r, "Deleted a device", "id", id, "name", device.Name, "macs", macsOf(device))
+	if !device.Muted {
+		macs := macsOf(device)
+		a.Notifier.Deleted(notify.Item{Name: cmp.Or(device.Name, macs), Details: []notify.Detail{
+			{Label: "IP", Value: device.IP}, {Label: "MAC", Value: macs}, {Label: "Deleted by", Value: actor(r)},
+		}})
+	}
 	return http.StatusNoContent, nil, nil
 }
 
@@ -299,7 +316,7 @@ func (a *API) editDevice(r *http.Request, id int64) (int, any, error) {
 		Name       *string                `json:"name"`
 		Notes      *string                `json:"notes"`
 		Known      *bool                  `json:"known"`
-		Alerts     *bool                  `json:"alerts"`
+		Muted      *bool                  `json:"muted"`
 		CategoryID store.Optional[*int64] `json:"categoryId"`
 		OwnerID    store.Optional[*int64] `json:"ownerId"`
 		RoomID     store.Optional[*int64] `json:"roomId"`
@@ -308,7 +325,7 @@ func (a *API) editDevice(r *http.Request, id int64) (int, any, error) {
 		return 0, nil, err
 	}
 	if err := a.Store.UpdateDevice(r.Context(), id, store.Changes{
-		Name: body.Name, Notes: body.Notes, Known: body.Known, Alerts: body.Alerts,
+		Name: body.Name, Notes: body.Notes, Known: body.Known, Muted: body.Muted,
 		CategoryID: body.CategoryID, OwnerID: body.OwnerID, RoomID: body.RoomID,
 	}); err != nil {
 		return 0, nil, err
@@ -604,25 +621,79 @@ func (a *API) restore(r *http.Request) (int, any, error) {
 
 func (a *API) status(*http.Request) (int, any, error) {
 	return http.StatusOK, struct {
-		Version         string `json:"version"`
-		ScanInterval    string `json:"scanInterval"`
-		Notifications   bool   `json:"notifications"`
-		NotificationTag string `json:"notificationTag"`
+		Version      string `json:"version"`
+		ScanInterval string `json:"scanInterval"`
 		monitor.State
-	}{a.Version, a.ScanInterval, a.Notify != nil, a.NotifyTag, a.Scans.State()}, nil
+	}{a.Version, a.ScanInterval, a.Scans.State()}, nil
 }
 
 func (a *API) scanNow(*http.Request) (int, any, error) {
 	return http.StatusAccepted, map[string]bool{"started": a.Scans.Rescan()}, nil
 }
 
+// notifications is what the interface may know of the settings. The address can hold a password, so it only learns whether there is one.
+type notifications struct {
+	On           bool           `json:"on"`
+	Tag          string         `json:"tag"`
+	Events       []config.Event `json:"events"`
+	OfflineHours int            `json:"offlineHours"`
+}
+
+func shown(n config.Notifications) notifications {
+	return notifications{On: n.URL != "", Tag: n.Tag, Events: n.Events, OfflineHours: n.OfflineHours}
+}
+
+func (a *API) getNotifications(r *http.Request) (int, any, error) {
+	settings, err := a.Store.Notifications(r.Context())
+	return http.StatusOK, shown(settings), err
+}
+
+func (a *API) editNotifications(r *http.Request) (int, any, error) {
+	var body struct {
+		URL          *string         `json:"url"`
+		Tag          *string         `json:"tag"`
+		Events       *[]config.Event `json:"events"`
+		OfflineHours *int            `json:"offlineHours"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		return 0, nil, err
+	}
+	settings, err := a.Store.UpdateNotifications(r.Context(), store.NotificationChanges(body))
+	if err != nil {
+		return 0, nil, err
+	}
+	logAction(r, "Changed the notification settings", "on", settings.URL != "", "addressChanged", body.URL != nil,
+		"tag", settings.Tag, "events", settings.Events, "offlineHours", settings.OfflineHours)
+	return http.StatusOK, shown(settings), nil
+}
+
+// testNotification sends a test with the address and tag of the request, which needn't be saved. What it leaves out is as saved.
 func (a *API) testNotification(r *http.Request) (int, any, error) {
-	if a.Notify == nil {
-		return 0, nil, problem{http.StatusConflict, "notifications are off: set APPRISE_URL"}
+	var body struct {
+		URL *string `json:"url"`
+		Tag *string `json:"tag"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		return 0, nil, err
+	}
+	settings, err := a.Store.Notifications(r.Context())
+	if err != nil {
+		return 0, nil, err
+	}
+	if body.URL != nil {
+		settings.URL = strings.TrimSpace(*body.URL)
+	}
+	if body.Tag != nil {
+		settings.Tag = strings.TrimSpace(*body.Tag)
+	}
+	if err = store.CheckNotifications(settings); err != nil {
+		return 0, nil, err
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), testTimeout)
 	defer cancel()
-	if err := a.Notify(ctx, "LANCensus test", "Notifications from LANCensus work."); err != nil {
+	if err := a.Notifier.Test(ctx, settings); errors.Is(err, notify.ErrOff) {
+		return 0, nil, problem{http.StatusConflict, err.Error()}
+	} else if err != nil {
 		return 0, nil, problem{http.StatusBadGateway, err.Error()}
 	}
 	return http.StatusNoContent, nil, nil

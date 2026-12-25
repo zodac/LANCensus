@@ -15,8 +15,8 @@ it.
 Decided.
 
 - **Minimal.** Anything that doesn't serve the purpose above needs a reason to be there, and so does every dependency.
-- **Settings come from environment variables only.** There is no config file and no settings form. Categories, owners and rooms are data, not settings:
-  their variables only fill a new instance.
+- **Settings come from environment variables**, and there is no config file. The exception is notifications (Decided): their variables only fill a new
+  instance, and the Settings page changes them from then on. Categories, owners and rooms are data, not settings, and work the same way.
 - **Go and PostgreSQL.** No other database, no cache, no metrics export.
 - **One container**, on the host's network, beside a PostgreSQL container.
 - **Works with no internet access.** No CDN, remote fonts or remote icons.
@@ -56,7 +56,7 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 
 | Table | Columns |
 | ----- | ------- |
-| `device` | `id`, `name`, `category_id`, `owner_id`, `room_id`, `notes`, `known`, `alerts`, `alerted_offline` (the last alert sent was that it is offline), `created_at` |
+| `device` | `id`, `name`, `category_id`, `owner_id`, `room_id`, `notes`, `known`, `muted`, `offline_alert` (`sent` or `skipped` while it is offline for long, otherwise `none`), `created_at` |
 | `device_mac` | `mac` (primary key), `device_id`, `vendor`, `dns_name`, `first_seen`, `last_seen`, `tracked_from` (when the scans here first saw it) |
 | `mac_address` | `mac` and `target` (primary key together), `ip`, `last_seen`, `missed` (successful scans in a row without an answer) |
 | `presence` | `mac`, `online_from`, `online_until` (null while online) |
@@ -64,6 +64,7 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 | `category` | `id`, `name` (unique), `icon`, `colour` |
 | `owner`, `room` | `id`, `name` (unique), `colour` |
 | `seeded` | One row, once the settings have filled the database with its first categories, owners and rooms |
+| `notification` | One row: `url`, `tag`, `events`, `offline_hours` |
 | `session` | `id` (hash of the cookie), `issuer`, `subject`, `display_name`, `role`, `expires_at` |
 
 - **Presence belongs to the MAC**, not the device. A device is online if any of its MACs is, and merging or splitting never rewrites history.
@@ -112,7 +113,7 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
   any combination. **Sort** by any column, with IPs in numeric order. Empty cells sort last. The browser remembers filters,
   sort and columns.
 - **Counts** of total, online, offline and new devices, as the tiles in [Device list](#device-list) describe.
-- **Edit** name, category, owner, room, notes, known and alerts. Names may hold any character, `/` included.
+- **Edit** name, category, owner, room, notes, known and muted. Names may hold any character, `/` included.
 - **Add** a device by hand from its MAC, with an optional name. It starts as known. A MAC that already exists returns the existing device and changes
   nothing.
 - **Delete** one or several, after a confirmation. A deleted device that is seen again returns as new and unknown.
@@ -148,13 +149,30 @@ the settings, gets the next preset.
 ### Notifications
 
 - One HTTP request to the owner's own [Apprise API](https://github.com/caronc/apprise-api) server. The program holds no service credentials.
-- Events: a new device, and a chosen device going offline or returning, through a switch on each device that is off by default (its alerts).
-- An alert that a device is offline needs `OFFLINE_AFTER_MISSED_SCANS` missed scans, even just after an outage of the scanner. "Unknown" sends none.
-  What was last sent is stored, so a restart neither repeats an alert nor loses the change. Switching it on for a device that is offline sends
-  nothing until it returns.
-- All the devices found by one scan go in one message, naming each device's IP, MAC, vendor and interface. Every new device is also logged.
+- Each event has a switch, for all devices together (Decided). The only choice for one device is to mute it, which stops everything about it.
+
+  | Event | Sent when | Default |
+  | ----- | --------- | ------- |
+  | `new` | A scan finds a MAC that isn't in the list | On |
+  | `deleted` | Somebody deletes a device, with who did | On |
+  | `offline` | A known device was last seen `NOTIFY_OFFLINE_HOURS` ago or longer | On |
+  | `returned` | A device is online again after an `offline` notification was sent. Otherwise its return isn't news | On |
+  | `scanning` | A target begins to fail, or works again. Not when only the reason changes. A restart forgets it, so one that still fails is sent again | On |
+  | `ip-changed` | A MAC that is in the list already answers from another IP on the same target. It is never a new device | Off |
+
+- `offline` also needs `OFFLINE_AFTER_MISSED_SCANS` missed scans, even just after an outage of the scanner. "Unknown" sends none. What was sent is
+  stored, so a restart neither repeats a notification nor loses the change. A device that goes offline while there is a reason not to tell (unknown,
+  muted, or the event or all notifications off) is remembered as skipped, so that a changed setting doesn't bring up old news. So is one that was
+  just split off or restored.
+- What one scan finds goes in one message for each event, and so do devices that are deleted within a few seconds. A message names at most 10 devices,
+  with their IP, MAC and other details. New devices, changed addresses and what is sent as offline or returned are also logged.
+- **Format:** Markdown, with Apprise's type `info`, `success`, `warning` or `failure`. With `?format=markdown` on Apprise's Discord address this gives
+  an embed (Decided): the type is its colour, and each device a field. Apprise shows a field as code, so nothing in one is escaped, and the link to
+  the app is above them. Names, DNS names and vendors are untrusted, so characters that could make a link or mention somebody are replaced.
 - Sent outside the scan loop, with a timeout and a few retries. A stopped Apprise never delays a scan.
-- A test button on the Settings page reports whether Apprise accepted the message.
+- A test button on the Settings page reports whether Apprise accepted the message. It tries the address and tag in the form, without saving them.
+- **The address can be changed in the app** (Decided), and is stored in the database, as it is. An administrator can so make the server send a
+  message to any address. It can hold a password, so no answer, log line or backup ever has it.
 
 ### Network tools
 
@@ -166,31 +184,32 @@ the settings, gets the next preset.
 ### Backup and restore
 
 - **Backup** is one JSON file, downloaded from the Settings page: categories, owners, rooms, and devices with every detail that a person entered (name,
-  category, owner, room, notes, known, alerts) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target. A detail that
+  category, owner, room, notes, known, muted) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target. A detail that
   becomes editable later, such as the vendor, goes in it too.
 - The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
-- It leaves out presence and coverage. PostgreSQL's own `pg_dump` keeps everything.
+- It leaves out presence, coverage and the notification settings. PostgreSQL's own `pg_dump` keeps everything.
 - **Restore** works on a system that has scanned already. Devices are matched by MAC, and the backup wins: its details, and which MACs are one
   device. Devices that it doesn't hold stay, and so does whatever a scan saw more recently.
 - A backup is checked completely first, and then stored completely or not at all. Restoring it twice changes nothing.
 - The file has a format version. A newer one than the program knows is refused. One from before there were rooms leaves them alone, and
-  one from before owners and rooms had colours leaves those alone.
+  one from before owners and rooms had colours leaves those alone. The alerts that devices had before they could be muted are ignored.
 
 ### Log
 
 - **Error and warning:** something that failed or that the owner should fix. What stays wrong is logged once, not at every scan: a failing target when
   it begins, when its reason changes and when it works again, and too many wrong passwords once.
 - **Info:** the start with its main settings, and the stop; each round of scans, as `startup`, `scheduled` or `manual`; the scan targets, at first and
-  when they change; new devices and alerts; signing in and out; and everything that a person does in the app: adding, editing and
-  deleting devices and labels, merging, splitting, port scans, Wake-on-LAN, backup and restore. With a sign-in it names who did it.
+  when they change; new devices, changed addresses and alerts; signing in and out; and everything that a person does in the app: adding, editing and
+  deleting devices and labels, merging, splitting, port scans, Wake-on-LAN, backup and restore, and the notification settings. With a sign-in it
+  names who did it.
 - **Debug:** each target's scan and how long it took, migrations, notifications sent, deleting old uptime data, and refused requests, which anybody can
   cause. Ordinary requests aren't logged.
 - No password, secret or notification address is ever logged.
 
 ### Settings and About pages
 
-- **Settings** shows whether notifications are on, with Apprise's tag and the test; the scan interval, and the scan targets with the state of the last
-  scan; and backup and restore. It changes no setting, as those are environment variables, and names the variables instead.
+- **Settings** has a form for the notifications, with the test; and shows the scan interval, and the scan targets with the state of the last
+  scan; and backup and restore. The other settings are environment variables, so it names those instead. A viewer sees the values without a form.
 - **About** has the version, and credits with links to WatchYourLAN, Lucide and Chivo.
 - Neither ever shows an address or secret of PostgreSQL, Apprise or OIDC.
 
@@ -240,8 +259,8 @@ It opens with a short animation, except where the browser asks for reduced motio
 2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the timeline below them, and the same
    times as a list), **Addresses** (each MAC with its IP on each target, vendor, DNS name, first and last seen, and **Split**), **Notes**, and
    **Network tools** (Wake-on-LAN and port scan).
-3. **Edit** opens a panel from the right with name, category, owner, room, notes, known and alerts, and **Save** and **Cancel**. **Delete**, next to
-   it, asks first and then returns to the list.
+3. **Edit** opens a panel from the right with name, category, owner, room, notes, known and notifications off, and **Save** and **Cancel**. **Delete**,
+   next to it, asks first and then returns to the list.
 
 ### Colours and type
 
@@ -273,8 +292,8 @@ The logo's slate and sky replace LanLens's indigo. The theme follows the browser
 
 ### Left out of LanLens's interface
 
-Dashboards, topology map, services directory, DHCP monitor, deep scan, notification list, forms for settings, archived devices, connect buttons, and
-language and theme switches.
+Dashboards, topology map, services directory, DHCP monitor, deep scan, notification list, forms for other settings, archived devices, connect buttons,
+and language and theme switches.
 
 ## API
 
@@ -294,9 +313,10 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 | `POST /api/devices/{id}/split` | Detach the MAC in the body |
 | `POST /api/devices/{id}/wake`, `POST /api/devices/{id}/port-scan` | Network tools |
 | `GET`, `POST /api/categories`; `PATCH`, `DELETE /api/categories/{id}` | The same four exist for `/api/owners` and `/api/rooms` |
-| `GET /api/status`, `POST /api/scan` | Version, scan interval, targets, last scan, and whether notifications are on with their tag; scan now |
+| `GET /api/status`, `POST /api/scan` | Version, scan interval, targets and last scan; scan now |
+| `GET`, `PATCH /api/notifications` | The notification settings, with whether there is an address and never the address itself; change some of them |
 | `GET /api/backup`, `POST /api/restore` | Download a backup; restore the one in the body, and count the devices added and updated |
-| `POST /api/notifications/test` | Send a test |
+| `POST /api/notifications/test` | Send a test, with the address and tag in the body, or the saved ones |
 | `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout`, `POST /auth/password`, `GET /api/me` | Sign-in; which ways of signing in are on, who is signed in, and their role |
 
 ## Security
@@ -360,8 +380,10 @@ file, and setting both is an error. Unquoted numbers and booleans in a Compose f
 | `PRESENCE_RETENTION_DAYS` | How long to keep uptime data | `365` |
 | `CATEGORIES` | Categories of a new instance, with icons, such as `Phone:smartphone,Laptop:laptop`. The icons are Lucide's, and any other name is drawn as a plain device, with a warning in the log. Each gets the next colour of the set | A short built-in list |
 | `OWNERS`, `ROOMS` | Owners and rooms of a new instance, separated by commas | None |
-| `APPRISE_URL` † | Full notify address, such as `http://127.0.0.1:8000/notify/lancensus` | None (off) |
+| `APPRISE_URL` † | Full notify address, such as `http://127.0.0.1:8000/notify/lancensus` | None (off). This and the next three only count for a new instance, or at the first start after an update from 0.8 or earlier |
 | `APPRISE_TAG` | Which of Apprise's services to use | None (untagged ones) |
+| `NOTIFY_EVENTS` | The events of [Notifications](#notifications), separated by commas, or `none` | `new,deleted,offline,returned,scanning` |
+| `NOTIFY_OFFLINE_HOURS` | How long a known device is offline before a notification, up to 8760 | `24` |
 | `OIDC_ENABLED` | Let people log in with an OpenID Connect provider | `false` |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` † | The provider's exact issuer, and the client registered there | Required with OIDC |
 | `OIDC_USER_GROUP`, `OIDC_ADMIN_GROUP` | Who may view, and who may edit | Admin group required with OIDC |

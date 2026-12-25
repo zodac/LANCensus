@@ -17,7 +17,7 @@ A small self-hosted device inventory for a home network. It scans your network, 
 - **Names, categories, owners, rooms and notes** for each device, with search and filters
 - **One laptop is one device:** merge its Wi-Fi and Ethernet, and split them again
 - **Uptime** over 24 hours and 7, 30 and 90 days, that doesn't count a stopped scanner against a device
-- **Alerts** when a device that you choose goes offline or returns
+- **Notifications** about new, deleted, offline and returning devices, and failing scans, also as Discord embeds
 - **Wake-on-LAN and a port scan** from a device's page
 - **Sign-in** with a password or your own OpenID Connect provider, with viewers and administrators
 - **Small and private:** one container of about 20 MB beside PostgreSQL. It needs no internet access and works on a phone
@@ -64,7 +64,7 @@ To update, build the image again and run `docker compose up -d`. From 1.0.0, `do
 
 ## Settings
 
-All settings are environment variables in `docker-compose.yml`. LANCensus checks them when it starts, and its log lists everything that is wrong. Each
+Settings are environment variables in `docker-compose.yml`. LANCensus checks them when it starts, and its log lists everything that is wrong. Each
 one marked † can come from a file instead, such as a Docker secret: add `_FILE` to its name, and give the path.
 
 | Variable                                                      | Purpose                                                                                          | Default                     |
@@ -86,6 +86,8 @@ one marked † can come from a file instead, such as a Docker secret: add `_FILE
 | `ROOMS`                                                       | Rooms that a new instance starts with, separated by commas. See [Labels](#labels)                | None                        |
 | `APPRISE_URL` †                                               | Where to send notifications, such as `http://127.0.0.1:8000/notify/lancensus`                    | None: off                   |
 | `APPRISE_TAG`                                                 | Which of Apprise's services to use                                                               | Those without a tag         |
+| `NOTIFY_EVENTS`                                               | What to notify about. See [Notifications](#notifications)                                        | All but `ip-changed`        |
+| `NOTIFY_OFFLINE_HOURS`                                        | How many hours a known device is offline before a notification                                   | `24`                        |
 | `APP_URL`                                                     | How your browser reaches LANCensus, such as `https://lancensus.example.com`                      | Required for OpenID Connect |
 | `APP_TITLE`                                                   | A name of your own for the app                                                                   | `LANCensus`                 |
 | `APP_LOGO`, `APP_FAVICON`                                     | See [Your own logo](#your-own-logo)                                                              | Built in                    |
@@ -172,19 +174,39 @@ identity_providers:
         token_endpoint_auth_method: client_secret_basic
 ```
 
-## Uptime and notifications
+## Uptime
 
 A device's page shows how much of the last 24 hours and 7, 30 and 90 days it was online. Time when LANCensus wasn't scanning counts as neither online
 nor offline. `PRESENCE_RETENTION_DAYS` sets how long this is kept: 365 days, unless you change it.
 
-With `APPRISE_URL` set to the notify address of your [Apprise API](https://github.com/caronc/apprise-api) server, LANCensus tells you about each new
-device. To hear when a device goes offline or returns as well, open it, choose **Edit** and tick **Notify when it goes offline or returns**.
+## Notifications
+
+LANCensus sends them through your own [Apprise API](https://github.com/caronc/apprise-api) server. Choose what to hear about under
+**Settings > Notifications**, where you can also send a test before you save. `APPRISE_URL`, `APPRISE_TAG`, `NOTIFY_EVENTS` and
+`NOTIFY_OFFLINE_HOURS` set the same things for a new instance. **They only count at the first start**, or the first start after an update
+from 0.8 or earlier. After that, only the Settings page changes them.
+
+`NOTIFY_EVENTS` is `none`, or some of these, separated by commas:
+
+| Event        | Tells you that                                                                                |
+|--------------|-----------------------------------------------------------------------------------------------|
+| `new`        | a new device was found                                                                        |
+| `deleted`    | somebody deleted a device                                                                     |
+| `offline`    | a known device hasn't been seen for `NOTIFY_OFFLINE_HOURS`                                    |
+| `returned`   | such a device is back online                                                                  |
+| `scanning`   | a network can't be scanned, or can be again                                                   |
+| `ip-changed` | a listed device has a new IP address. Off by default, as it can happen often                  |
+
+To hear nothing about one device, open it, choose **Edit** and tick **Notifications off**.
+
+For coloured embeds in **Discord**, add `?format=markdown` to its address in Apprise's own configuration, such as
+`discord://WEBHOOK_ID/WEBHOOK_TOKEN?format=markdown`. Set `APP_URL` too, and each message links to LANCensus.
 
 ## Backups
 
 **Settings > Backup** downloads a file with your devices, their names, notes, last IP addresses and other details, and the categories, owners and
-rooms. Restore it on the same page, also on a new system that has scanned already. It doesn't hold when each device was online. To keep that too,
-back up the database:
+rooms. Restore it on the same page, also on a new system that has scanned already. It holds neither the notification settings nor when each device was
+online. To keep those too, back up the database:
 
 ```sh
 docker compose exec -T lancensus-db pg_dump -U lancensus -Fc lancensus > lancensus.dump

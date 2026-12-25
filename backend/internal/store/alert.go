@@ -1,0 +1,69 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Alert is a device to send a notification about, as it has been offline for long, or returned after such a notification.
+type Alert struct {
+	Device   int64
+	Name     string // may be empty
+	MAC      string
+	IP       string // may be empty
+	Online   bool
+	LastSeen time.Time
+}
+
+// OfflineRules decide which offline devices are told about.
+type OfflineRules struct {
+	Rules
+
+	After time.Duration // since the device was last seen
+	Tell  bool          // false: none are, now or later
+}
+
+// Alerts returns the devices to send a notification about, and remembers that it did. What was sent is stored, so a restart neither repeats
+// a notification nor loses one. A device is offline only after enough missed scans, even just after a gap in scanning. Only known devices
+// that aren't muted are told about. The others are remembered as skipped, so that a changed setting doesn't bring up old news.
+func (s *Store) Alerts(ctx context.Context, now time.Time, rules OfflineRules) ([]Alert, error) {
+	var alerts []Alert
+	err := s.membership(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			WITH address AS (
+				SELECT m.device_id, a.missed FROM device_mac m JOIN mac_address a ON a.mac = m.mac
+				WHERE EXISTS (SELECT FROM coverage c WHERE c.target = a.target AND c.covered_until >= $2)
+			), state AS (
+				SELECT d.id, d.offline_alert AS before,
+					EXISTS (SELECT FROM device_mac m JOIN presence p ON p.mac = m.mac WHERE m.device_id = d.id AND p.online_until IS NULL) AS online,
+					(SELECT min(missed) >= $1 FROM address WHERE device_id = d.id)
+						AND (SELECT max(last_seen) <= $3 FROM device_mac WHERE device_id = d.id) AS silent
+				FROM device d
+			), changed AS (
+				UPDATE device d SET offline_alert =
+					CASE WHEN s.online THEN 'none' WHEN $4 AND d.known AND NOT d.muted THEN 'sent' ELSE 'skipped' END
+				FROM state s
+				WHERE s.id = d.id AND CASE WHEN s.before = 'none' THEN s.silent AND NOT s.online ELSE s.online END
+				RETURNING d.id, d.name, s.online,
+					CASE WHEN s.online THEN s.before = 'sent' AND NOT d.muted ELSE d.offline_alert = 'sent' END AS tell
+			)
+			SELECT c.id, c.name, m.mac::text, coalesce(m.ip, ''), c.online, m.last_seen
+			FROM changed c CROSS JOIN LATERAL (
+				SELECT m.mac, host(a.ip) AS ip, m.last_seen
+				FROM device_mac m LEFT JOIN mac_address a ON a.mac = m.mac
+				WHERE m.device_id = c.id AND m.last_seen IS NOT NULL ORDER BY a.last_seen DESC NULLS LAST, a.ip LIMIT 1) m
+			WHERE c.tell ORDER BY c.id`, rules.Missed, now.Add(-rules.Grace), now.Add(-rules.After), rules.Tell)
+		if err != nil {
+			return err
+		}
+		alerts, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Alert])
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("find the devices that are offline or returned: %w", err)
+	}
+	return alerts, nil
+}

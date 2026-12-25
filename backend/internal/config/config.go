@@ -41,8 +41,7 @@ type Config struct {
 	Owners     []string
 	Rooms      []string
 
-	AppriseURL string // empty: no notifications
-	AppriseTag string
+	Notifications Notifications // of a new instance
 
 	OIDC          OIDC
 	Password      Password
@@ -148,8 +147,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		Categories:              r.categories(),
 		Owners:                  r.labels("OWNERS", r.list("OWNERS", "")),
 		Rooms:                   r.labels("ROOMS", r.list("ROOMS", "")),
-		AppriseURL:              r.address("APPRISE_URL", r.secret("APPRISE_URL")),
-		AppriseTag:              r.text("APPRISE_TAG", ""),
+		Notifications:           r.notifications(),
 		OIDC:                    r.oidc(),
 		Password:                r.password(),
 		SessionLength:           r.length("SESSION_LENGTH", "7d"),
@@ -288,8 +286,7 @@ func (r *reader) address(name, value string) string {
 	if value == "" {
 		return ""
 	}
-	parsed, err := url.Parse(value)
-	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+	if !ValidAddress(value) {
 		r.problem(name, "must be a full address starting with http:// or https://")
 		return ""
 	}

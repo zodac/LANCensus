@@ -250,70 +250,6 @@ func TestPrune(t *testing.T) {
 	f.wantCoverage(lan, period{20, 65})
 }
 
-func (f fixture) wantAlerts(minute int, want ...string) {
-	f.t.Helper()
-	alerts, err := f.Alerts(f.t.Context(), at(minute), rules)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	got := []string{}
-	for _, a := range alerts {
-		got = append(got, fmt.Sprintf("%s %s %t %.0f", a.MAC, a.IP, a.Online, a.LastSeen.Sub(start).Minutes()))
-	}
-	if !slices.Equal(got, want) {
-		f.t.Errorf("minute %d: alerts %q, want %q", minute, got, want)
-	}
-}
-
-func (f fixture) alertsOn(mac string) {
-	f.t.Helper()
-	on := true
-	if err := f.UpdateDevice(f.t.Context(), f.deviceOf(0, mac).ID, Changes{Alerts: &on}); err != nil {
-		f.t.Fatal(err)
-	}
-}
-
-func TestAlerts(t *testing.T) {
-	f := newFixture(t)
-	a, b := see(macA, "192.168.1.10"), see(macB, "192.168.1.11")
-	f.scan(0, lan, a, b)
-	f.alertsOn(macA)
-	f.wantAlerts(0)
-	f.scan(2, lan)
-	f.scan(4, lan)
-	f.wantAlerts(4)
-	f.scan(6, lan)
-	f.wantAlerts(6, macA+" 192.168.1.10 false 0") // and not B
-	f.alertsOn(macA)                              // saved again, without a change
-	f.scan(8, lan)
-	f.wantAlerts(8) // once
-	f.scan(10, lan, a)
-	f.wantAlerts(10, macA+" 192.168.1.10 true 10")
-	f.wantAlerts(10)
-
-	f.alertsOn(macB) // offline already, which its owner can see
-	f.wantAlerts(10)
-	f.scan(12, lan, a, b)
-	f.wantAlerts(12, macB+" 192.168.1.11 true 12")
-}
-
-// After an outage, one scan without a reply is no more reason for an alert than at any other time.
-func TestAlertsAfterAnOutage(t *testing.T) {
-	f := newFixture(t)
-	f.scan(0, lan, see(macA, "192.168.1.10"), see(macB, "192.168.1.11"))
-	f.alertsOn(macA)
-	f.alertsOn(macB)
-	if err := f.Settle(t.Context(), at(60), rules); err != nil {
-		t.Fatal(err)
-	}
-	f.wantAlerts(60) // unknown isn't offline
-	f.scan(60, lan, see(macB, "192.168.1.11"))
-	f.wantAlerts(60)
-	f.scan(62, lan, see(macB, "192.168.1.11"))
-	f.scan(64, lan, see(macB, "192.168.1.11"))
-	f.wantAlerts(64, macA+" 192.168.1.10 false 0")
-}
-
 // A target that is no longer scanned neither hides that a device is offline nor makes it unknown.
 func TestStatusWithAnUnscannedTarget(t *testing.T) {
 	f := newFixture(t)
@@ -322,12 +258,12 @@ func TestStatusWithAnUnscannedTarget(t *testing.T) {
 	if err := f.Merge(t.Context(), f.deviceOf(0, macA).ID, []int64{f.deviceOf(0, macB).ID}); err != nil {
 		t.Fatal(err)
 	}
-	f.alertsOn(macA)
+	f.known(macA)
 	for minute := 2; minute <= 30; minute += 2 {
 		f.scan(minute, lan)
 	}
 	f.want(30, macA, Offline)
-	f.wantAlerts(30, macA+" 192.168.1.10 false 0")
+	f.wantAlerts(30, 0, macA+" 192.168.1.10 false 0")
 	f.want(30+int(2*day/time.Minute), macA, Unknown)
 }
 

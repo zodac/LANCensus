@@ -13,7 +13,7 @@ import (
 
 const (
 	backupFormat  = "lancensus-backup"
-	backupVersion = 4 // 2 added the alerts, 3 the rooms, and 4 the colours of owners and rooms
+	backupVersion = 5 // 2 added alerts, 3 the rooms, 4 the colours of owners and rooms, and 5 replaced the alerts by muted
 )
 
 // Backup is everything about the devices except when each was online. It has their last addresses too, as after a loss not every
@@ -52,7 +52,8 @@ type BackupDevice struct {
 	Room     *string     `json:"room"`     // empty: none. Null before version 3, which had none
 	Notes    string      `json:"notes"`
 	Known    bool        `json:"known"`
-	Alerts   *bool       `json:"alerts"` // null in version 1, which had none
+	Muted    *bool       `json:"muted"`            // null before version 5, which had none
+	Alerts   *bool       `json:"alerts,omitempty"` // only in versions 2 to 4, and ignored
 	MACs     []BackupMAC `json:"macs"`
 }
 
@@ -125,7 +126,7 @@ func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 		}
 
 		if rows, err = tx.Query(ctx, `
-			SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), coalesce(r.name, ''), d.notes, d.known, d.alerts, m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
+			SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), coalesce(r.name, ''), d.notes, d.known, d.muted, m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
 			FROM device d JOIN device_mac m ON m.device_id = d.id
 			LEFT JOIN category c ON c.id = d.category_id LEFT JOIN owner o ON o.id = d.owner_id
 			LEFT JOIN room r ON r.id = d.room_id
@@ -137,7 +138,7 @@ func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 			d          BackupDevice
 			m          BackupMAC
 		)
-		into := []any{&id, &d.Name, &d.Category, &d.Owner, &d.Room, &d.Notes, &d.Known, &d.Alerts, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen}
+		into := []any{&id, &d.Name, &d.Category, &d.Owner, &d.Room, &d.Notes, &d.Known, &d.Muted, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen}
 		_, err = pgx.ForEachRow(rows, into, func() error {
 			if id != before {
 				before = id
@@ -359,7 +360,7 @@ func restoreDevice(
 		macs, used).Scan(&id)
 	found = err == nil
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = tx.QueryRow(ctx, "INSERT INTO device DEFAULT VALUES RETURNING id").Scan(&id)
+		err = tx.QueryRow(ctx, "INSERT INTO device (offline_alert) VALUES ('skipped') RETURNING id").Scan(&id)
 	}
 	if err != nil {
 		return 0, false, err
@@ -369,10 +370,10 @@ func restoreDevice(
 		room = labels.rooms[*d.Room]
 	}
 	if _, err = tx.Exec(ctx, `
-		UPDATE device SET name = $2, category_id = $3, owner_id = $4, notes = $5, known = $6, alerts = coalesce($7, alerts),
+		UPDATE device SET name = $2, category_id = $3, owner_id = $4, notes = $5, known = $6, muted = coalesce($7, muted),
 			room_id = CASE WHEN $8 THEN $9 ELSE room_id END
 		WHERE id = $1`,
-		id, d.Name, labels.categories[d.Category], labels.owners[d.Owner], d.Notes, d.Known, d.Alerts, d.Room != nil, room); err != nil {
+		id, d.Name, labels.categories[d.Category], labels.owners[d.Owner], d.Notes, d.Known, d.Muted, d.Room != nil, room); err != nil {
 		return 0, false, err
 	}
 	for _, m := range d.MACs {

@@ -169,7 +169,7 @@ function EditDialog(props: { initial: Device, onClose(): void }): JSX.Element {
     const [room, setRoom] = createSignal(String(props.initial.roomId ?? ""))
     const [notes, setNotes] = createSignal(props.initial.notes)
     const [known, setKnown] = createSignal(props.initial.known)
-    const [alerts, setAlerts] = createSignal(props.initial.alerts)
+    const [muted, setMuted] = createSignal(props.initial.muted)
     const save = async (): Promise<void> => {
         await change("PATCH", `/api/devices/${String(props.initial.id)}`, {
             name: name(),
@@ -178,7 +178,7 @@ function EditDialog(props: { initial: Device, onClose(): void }): JSX.Element {
             roomId: room() === "" ? null : Number(room()),
             notes: notes(),
             known: known(),
-            alerts: alerts(),
+            muted: muted(),
         })
         await refresh()
     }
@@ -200,10 +200,7 @@ function EditDialog(props: { initial: Device, onClose(): void }): JSX.Element {
                 {id => <textarea id={id} rows="6" maxlength="10000" value={notes()} onInput={event => setNotes(event.currentTarget.value)} />}
             </Field>
             <label class="option"><input type="checkbox" checked={known()} onChange={event => setKnown(event.currentTarget.checked)} />Known</label>
-            <label class="option"><input type="checkbox" checked={alerts()} onChange={event => setAlerts(event.currentTarget.checked)} />Notify when it goes offline or returns</label>
-            <Show when={alerts() && state.status?.notifications === false}>
-                <p class="quiet">Notifications are off, as APPRISE_URL isn't set.</p>
-            </Show>
+            <label class="option"><input type="checkbox" checked={muted()} onChange={event => setMuted(event.currentTarget.checked)} />Notifications off</label>
         </FormDialog>
     )
 }

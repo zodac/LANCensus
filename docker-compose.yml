@@ -47,9 +47,11 @@ services:
       CATEGORIES: "Phone:smartphone,Laptop:laptop,Desktop:monitor-pc,Router:router,TV:tv-minimal,Smart hub:house,Webcam:webcam,Mini-PC:computer,Washing Machine:washing-machine,Dryer:washing-machine"  # name:icon. Every icon: https://lucide.dev/icons
       OWNERS: "${OWNERS:-}"  # people, separated by commas, such as Alice,Ben
       ROOMS: "Kitchen,Living Room,Office,Master Bedroom"  # separated by commas
-      # Notifications, through your own Apprise API server. Empty turns them off
+      # Notifications, through your own Apprise API server. Also only for the first start: after that, change these on the Settings page
       APPRISE_TAG: ""  # which of Apprise's services to use. Empty uses those without a tag
-      APPRISE_URL: ""  # such as http://127.0.0.1:8000/notify/lancensus
+      APPRISE_URL: ""  # such as http://127.0.0.1:8000/notify/lancensus. Empty turns them off
+      NOTIFY_EVENTS: "new,deleted,offline,returned,scanning"  # or none. There is also ip-changed
+      NOTIFY_OFFLINE_HOURS: "24"  # how long a known device is offline before a notification
       # Your own name and images. An image must be mounted into the container, and this is its path there
       APP_FAVICON: ""  # empty uses the logo
       APP_LOGO: ""

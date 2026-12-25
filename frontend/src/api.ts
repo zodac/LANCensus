@@ -29,7 +29,7 @@ export interface Device {
     roomId: number | null
     notes: string
     known: boolean
-    alerts: boolean // a notification when it goes offline or returns
+    muted: boolean // no notifications about it
     createdAt: string
     status: Status
     ip: string
@@ -86,11 +86,18 @@ export interface Me {
 export interface AppStatus {
     version: string
     scanInterval: string // a time such as 5m, or a cron schedule
-    notifications: boolean
-    notificationTag: string // empty: Apprise's services without a tag
     scanning: boolean
     lastScan: string | null
     targets: Target[]
+}
+
+export type NotificationEvent = "new" | "deleted" | "offline" | "returned" | "scanning" | "ip-changed"
+
+export interface NotificationSettings {
+    on: boolean // there is an address, which the server never tells
+    tag: string // empty: Apprise's services without a tag
+    events: NotificationEvent[]
+    offlineHours: number
 }
 
 // The login ended while the app was open. Any refused request notices it, and the next refresh that works clears it, such as
@@ -149,6 +156,10 @@ export async function get<T>(path: string): Promise<T> {
 
 export async function post<T>(path: string, body: object): Promise<T> {
     return await (await send("POST", path, body)).json() as T
+}
+
+export async function patch<T>(path: string, body: object): Promise<T> {
+    return await (await send("PATCH", path, body)).json() as T
 }
 
 // For requests whose answer is empty, or isn't needed.

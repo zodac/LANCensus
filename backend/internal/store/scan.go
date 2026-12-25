@@ -20,12 +20,25 @@ type Sighting struct {
 	MAC    string
 	IP     netip.Addr
 	Vendor string
+	Device int64 // its device's ID, only for a new one
+}
+
+// Readdressed is a MAC address that was already in the list, and has another IP address than before on the same target.
+type Readdressed struct {
+	MAC    string
+	IP     netip.Addr
+	Before string
+	Device int64
+	Name   string // of its device, and may be empty
+	Muted  bool
 }
 
 // Recorded is what a scan changed.
 type Recorded struct {
 	New   []Sighting // each created a device
 	Moved []Sighting // new, or at another address than before
+
+	Readdressed []Readdressed // those of Moved that had an address on this target
 }
 
 // closeEnded ends the presence of each MAC that no target can still vouch for: each one that has seen it has either missed it
@@ -76,10 +89,11 @@ func record(ctx context.Context, tx pgx.Tx, target string, at time.Time, seen []
 	if err := findChanges(ctx, tx, target, seen, macs, recorded); err != nil {
 		return err
 	}
-	for _, one := range recorded.New {
-		if _, err := tx.Exec(ctx, `
+	for i := range recorded.New {
+		if err := tx.QueryRow(ctx, `
 			WITH d AS (INSERT INTO device DEFAULT VALUES RETURNING id)
-			INSERT INTO device_mac (mac, device_id) SELECT $1::text::macaddr, id FROM d`, one.MAC); err != nil {
+			INSERT INTO device_mac (mac, device_id) SELECT $1::text::macaddr, id FROM d RETURNING device_id`,
+			recorded.New[i].MAC).Scan(&recorded.New[i].Device); err != nil {
 			return fmt.Errorf("create a device: %w", err)
 		}
 	}
@@ -131,16 +145,16 @@ func cover(ctx context.Context, tx pgx.Tx, target string, at, limit time.Time) e
 // findChanges compares a scan with what is stored.
 func findChanges(ctx context.Context, tx pgx.Tx, target string, seen []Sighting, macs []string, recorded *Recorded) error {
 	rows, err := tx.Query(ctx, `
-		SELECT m.mac::text, coalesce(host(a.ip), '')
-		FROM device_mac m LEFT JOIN mac_address a ON a.mac = m.mac AND a.target = $2
+		SELECT m.mac::text, coalesce(host(a.ip), ''), d.id, d.name, d.muted
+		FROM device_mac m JOIN device d ON d.id = m.device_id LEFT JOIN mac_address a ON a.mac = m.mac AND a.target = $2
 		WHERE m.mac = ANY ($1::text[]::macaddr[])`, macs, target)
 	if err != nil {
 		return fmt.Errorf("find the known MACs: %w", err)
 	}
-	known := map[string]string{}
-	var mac, ip string
-	if _, err = pgx.ForEachRow(rows, []any{&mac, &ip}, func() error {
-		known[mac] = ip
+	known := map[string]Readdressed{}
+	var r Readdressed
+	if _, err = pgx.ForEachRow(rows, []any{&r.MAC, &r.Before, &r.Device, &r.Name, &r.Muted}, func() error {
+		known[r.MAC] = r
 		return nil
 	}); err != nil {
 		return fmt.Errorf("find the known MACs: %w", err)
@@ -150,8 +164,13 @@ func findChanges(ctx context.Context, tx pgx.Tx, target string, seen []Sighting,
 		if !exists {
 			recorded.New = append(recorded.New, one)
 		}
-		if before != one.IP.String() {
-			recorded.Moved = append(recorded.Moved, one)
+		if before.Before == one.IP.String() {
+			continue
+		}
+		recorded.Moved = append(recorded.Moved, one)
+		if before.Before != "" {
+			before.IP = one.IP
+			recorded.Readdressed = append(recorded.Readdressed, before)
 		}
 	}
 	return nil

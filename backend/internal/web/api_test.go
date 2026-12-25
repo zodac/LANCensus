@@ -16,8 +16,10 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/zodac/LANCensus/internal/config"
 	"github.com/zodac/LANCensus/internal/database"
 	"github.com/zodac/LANCensus/internal/monitor"
+	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/portscan"
 	"github.com/zodac/LANCensus/internal/store"
 	"github.com/zodac/LANCensus/internal/testdb"
@@ -35,11 +37,24 @@ func (*fakeScans) State() monitor.State {
 	return monitor.State{Targets: []monitor.TargetState{{Target: "eth0:127.0.0.0/24", Interface: "eth0"}, {Target: "eth1", Interface: "eth1"}}}
 }
 
+type fakeNotifier struct {
+	failure error
+	tested  config.Notifications
+	deleted []notify.Item
+}
+
+func (f *fakeNotifier) Test(_ context.Context, settings config.Notifications) error {
+	f.tested = settings
+	return f.failure
+}
+func (f *fakeNotifier) Deleted(item notify.Item) { f.deleted = append(f.deleted, item) }
+
 type site struct {
-	t      *testing.T
-	server *httptest.Server
-	api    *API
-	woken  []string
+	t        *testing.T
+	server   *httptest.Server
+	api      *API
+	woken    []string
+	notifier *fakeNotifier
 }
 
 func newSite(t *testing.T) *site {
@@ -48,14 +63,18 @@ func newSite(t *testing.T) *site {
 	if err := database.Migrate(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
-	s := &site{t: t}
+	s := &site{t: t, notifier: &fakeNotifier{}}
 	s.api = &API{
-		Version: "1.2.3", ScanInterval: "5m", NotifyTag: "lan", AppURL: testAppURL, Store: store.New(pool), Scans: &fakeScans{}, Ports: portscan.New(t.Context()),
-		Vendor: func(net.HardwareAddr) string { return "Maker" },
+		Version: "1.2.3", ScanInterval: "5m", AppURL: testAppURL, Store: store.New(pool), Scans: &fakeScans{}, Ports: portscan.New(t.Context()),
+		Notifier: s.notifier,
+		Vendor:   func(net.HardwareAddr) string { return "Maker" },
 		Wake: func(name string, mac net.HardwareAddr) error {
 			s.woken = append(s.woken, name+" "+mac.String())
 			return nil
 		},
+	}
+	if _, err := s.api.Store.SeedNotifications(t.Context(), config.Notifications{Tag: "lan", Events: []config.Event{config.EventNew}, OfflineHours: 24}); err != nil {
+		t.Fatal(err)
 	}
 	s.server = httptest.NewServer(Handler(s.api.Store, s.api, fstest.MapFS{}))
 	t.Cleanup(s.server.Close)
@@ -157,8 +176,8 @@ func TestDevicesAPI(t *testing.T) {
 func TestUptimeAPI(t *testing.T) {
 	s := newSite(t)
 	s.seen("02:00:00:00:00:0a")
-	got := decode[store.Device](t, s.ask("PATCH", "/api/devices/1", `{"alerts":true}`, 200))
-	if !got.Alerts || got.Uptime == nil || len(got.Uptime.Percentages) != 4 || len(got.Uptime.Timeline) != 1 || *got.Uptime.Percentages[2].Percent != 100 {
+	got := decode[store.Device](t, s.ask("PATCH", "/api/devices/1", `{"muted":true}`, 200))
+	if !got.Muted || got.Uptime == nil || len(got.Uptime.Percentages) != 4 || len(got.Uptime.Timeline) != 1 || *got.Uptime.Percentages[2].Percent != 100 {
 		t.Errorf("got %+v", got)
 	}
 	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0b"}`, 201)
@@ -213,7 +232,6 @@ func TestBadRequests(t *testing.T) {
 		{"POST", "/api/rooms", `{"name":"x","icon":"tv"}`, 400},
 		{"POST", "/api/rooms", `{"name":"x","colour":"#12345"}`, 400},
 		{"PATCH", "/api/rooms/1", `{"name":"x"}`, 404},
-		{"POST", "/api/notifications/test", ``, 409},
 		{"GET", "/api/scan", ``, 405}, // nothing that changes state is a GET
 	} {
 		s.ask(test.method, test.path, test.body, test.want)
@@ -238,15 +256,69 @@ func TestOtherSitesAreRefused(t *testing.T) {
 
 func TestStatusAndNotifications(t *testing.T) {
 	s := newSite(t)
-	if got := s.ask("GET", "/api/status", "", 200); !strings.Contains(got, `"version":"1.2.3","scanInterval":"5m","notifications":false,"notificationTag":"lan","scanning":false`) {
+	if got := s.ask("GET", "/api/status", "", 200); !strings.Contains(got, `"version":"1.2.3","scanInterval":"5m","scanning":false`) {
 		t.Errorf("got %s", got)
 	}
 	s.ask("POST", "/api/scan", "", 202)
-	var failure error
-	s.api.Notify = func(context.Context, string, string) error { return failure }
-	s.ask("POST", "/api/notifications/test", "", 204)
-	failure = errors.New("no")
-	s.ask("POST", "/api/notifications/test", "", 502)
+	s.ask("POST", "/api/notifications/test", `{}`, 204)
+	s.notifier.failure = errors.New("no")
+	s.ask("POST", "/api/notifications/test", `{}`, 502)
+	s.notifier.failure = notify.ErrOff
+	s.ask("POST", "/api/notifications/test", `{}`, 409)
+}
+
+func TestUnsavedNotificationSettingsAreTested(t *testing.T) {
+	s := newSite(t)
+	s.ask("PATCH", "/api/notifications", `{"url":"http://saved/notify/a"}`, 200)
+	for body, want := range map[string]string{
+		`{}`: "http://saved/notify/a lan", `{"tag":""}`: "http://saved/notify/a ", `{"url":" http://typed/notify/b ","tag":"new"}`: "http://typed/notify/b new",
+	} {
+		s.ask("POST", "/api/notifications/test", body, 204)
+		if got := s.notifier.tested.URL + " " + s.notifier.tested.Tag; got != want {
+			t.Errorf("%s tested %q, want %q", body, got, want)
+		}
+	}
+	s.ask("POST", "/api/notifications/test", `{"url":"typed:8000"}`, 400)
+	if saved, err := s.api.Store.Notifications(t.Context()); err != nil || saved.URL != "http://saved/notify/a" || saved.Tag != "lan" {
+		t.Errorf("a test changed the settings: %+v, error %v", saved, err)
+	}
+}
+
+func TestNotificationSettings(t *testing.T) {
+	s := newSite(t)
+	if got := strings.TrimSpace(s.ask("GET", "/api/notifications", "", 200)); got != `{"on":false,"tag":"lan","events":["new"],"offlineHours":24}` {
+		t.Errorf("got %s", got)
+	}
+	want := `{"on":true,"tag":"lan","events":["deleted","offline"],"offlineHours":48}`
+	got := s.ask("PATCH", "/api/notifications", `{"url":"http://user:hunter2@apprise:8000/notify/key","events":["offline","deleted","offline"],"offlineHours":48}`, 200)
+	if got = strings.TrimSpace(got); got != want { // and not the address
+		t.Errorf("got %s", got)
+	}
+	for _, body := range []string{`{"url":"apprise:8000"}`, `{"events":["sneeze"]}`, `{"offlineHours":0}`, `{"offlineHours":9000}`, `{"address":""}`} {
+		s.ask("PATCH", "/api/notifications", body, 400)
+	}
+	if got = strings.TrimSpace(s.ask("PATCH", "/api/notifications", `{}`, 200)); got != want {
+		t.Errorf("got %s", got)
+	}
+	if got = strings.TrimSpace(s.ask("PATCH", "/api/notifications", `{"url":"","tag":"","events":[]}`, 200)); got != `{"on":false,"tag":"","events":[],"offlineHours":48}` {
+		t.Errorf("got %s", got)
+	}
+	if backup := s.ask("GET", "/api/backup", "", 200); strings.Contains(backup, "offlineHours") {
+		t.Errorf("a backup has the notification settings: %s", backup)
+	}
+}
+
+func TestDeletingADeviceNotifies(t *testing.T) {
+	s := newSite(t)
+	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a","name":"TV"}`, 201)
+	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0b","name":"Quiet"}`, 201)
+	s.ask("PATCH", "/api/devices/2", `{"muted":true}`, 200)
+	s.ask("DELETE", "/api/devices/1", "", 204)
+	s.ask("DELETE", "/api/devices/2", "", 204)
+	s.ask("DELETE", "/api/devices/3", "", 404)
+	if got := s.notifier.deleted; len(got) != 1 || got[0].Name != "TV" || got[0].Details[1].Value != "02:00:00:00:00:0A" {
+		t.Errorf("got %+v", got)
+	}
 }
 
 func TestWake(t *testing.T) {

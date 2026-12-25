@@ -63,7 +63,7 @@ func run(ctx context.Context) error {
 	time.Local = settings.Location
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: settings.LogLevel})))
 	slog.Info("Starting LANCensus", "version", version, "scanInterval", settings.ScanInterval.String(),
-		"notifications", settings.AppriseURL != "", "oidc", settings.OIDC.Enabled, "password", settings.Password.Enabled)
+		"oidc", settings.OIDC.Enabled, "password", settings.Password.Enabled)
 	if !settings.OIDC.Enabled && !settings.Password.Enabled {
 		slog.Warn("There is no sign-in: everybody who can reach this address is an administrator", "address", settings.Listen)
 	}
@@ -85,6 +85,9 @@ func run(ctx context.Context) error {
 		slog.Info("The database is new, and was filled from the settings",
 			"categories", len(settings.Categories), "owners", len(settings.Owners), "rooms", len(settings.Rooms))
 	}
+	if err = seedNotifications(ctx, devices, settings.Notifications); err != nil {
+		return err
+	}
 	makers, err := vendors.Load()
 	if err != nil {
 		return err
@@ -104,19 +107,23 @@ func run(ctx context.Context) error {
 		}
 	}
 
+	// Either the scans or the web server ending ends the other, and everything finishes before the database closes
+	ctx, stop := context.WithCancel(ctx)
+	notifier := notify.New(ctx, devices.Notifications, settings.AppURL)
+	defer notifier.Wait()
+	var group sync.WaitGroup
+	defer group.Wait()
+	defer stop()
+
 	options := monitor.Options{
 		Interfaces: settings.Interfaces, Scans: settings.Scans, Interval: settings.ScanInterval, Missed: settings.OfflineAfterMissedScans,
 		Retention: time.Duration(settings.PresenceRetentionDays) * 24 * time.Hour,
-		AppURL:    settings.AppURL, Vendor: makers.Name, Lookup: monitor.LookupName,
+		Vendor:    makers.Name, Lookup: monitor.LookupName, Notifier: notifier,
 	}
 	api := &web.API{
-		Version: version, ScanInterval: settings.ScanInterval.String(), NotifyTag: settings.AppriseTag, AppURL: settings.AppURL,
+		Version: version, ScanInterval: settings.ScanInterval.String(), AppURL: settings.AppURL,
 		Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon}, Icons: icons,
-		Store: devices, Ports: portscan.New(ctx), Vendor: makers.Name, Wake: arp.Wake,
-	}
-	if settings.AppriseURL != "" {
-		apprise := notify.New(settings.AppriseURL, settings.AppriseTag)
-		options.Notifier, api.Notify = apprise, apprise.Send
+		Store: devices, Ports: portscan.New(ctx), Vendor: makers.Name, Wake: arp.Wake, Notifier: notifier,
 	}
 	if settings.OIDC.Enabled || settings.Password.Enabled {
 		api.Auth = auth.New(settings.OIDC, settings.Password, settings.AppURL, settings.SessionLength, devices)
@@ -130,11 +137,23 @@ func run(ctx context.Context) error {
 	scans := monitor.New(devices, arp.Scanner{}, options)
 	api.Scans = scans
 
-	// Either one ending ends the other, and both finish before the database closes
-	ctx, stop := context.WithCancel(ctx)
-	var group sync.WaitGroup
-	defer group.Wait()
-	defer stop()
 	group.Go(func() { scans.Run(ctx) })
 	return web.Serve(ctx, settings.Listen, web.Handler(devices, api, ui))
+}
+
+// seedNotifications stores the settings of a new instance, and logs those in use.
+func seedNotifications(ctx context.Context, devices *store.Store, settings config.Notifications) error {
+	seeded, err := devices.SeedNotifications(ctx, settings)
+	if err != nil {
+		return err
+	}
+	used, err := devices.Notifications(ctx)
+	if err != nil {
+		return err
+	}
+	slog.Info("Notifications", "on", used.URL != "", "tag", used.Tag, "events", used.Events, "offlineHours", used.OfflineHours)
+	if !seeded && settings.URL != "" && settings.URL != used.URL {
+		slog.Info("APPRISE_URL isn't used, as it only counts at the first start. The address is changed on the Settings page")
+	}
+	return nil
 }

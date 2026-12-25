@@ -191,3 +191,42 @@ func TestOpenGivesUp(t *testing.T) {
 		t.Errorf("the password is in the error: %v", err)
 	}
 }
+
+// Devices that were offline for long before there were notifications about it aren't news after the upgrade.
+func TestOfflineAlertUpgrade(t *testing.T) {
+	pool := testdb.Empty(t)
+	old := fstest.MapFS{}
+	names, err := fs.Glob(migrationFiles, "migrations/000[1-9]_*.sql")
+	if err != nil || len(names) != 9 {
+		t.Fatalf("got %q, error %v", names, err)
+	}
+	for _, name := range names {
+		content, err := fs.ReadFile(migrationFiles, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old[strings.TrimPrefix(name, "migrations/")] = &fstest.MapFile{Data: content}
+	}
+	if err = migrate(t.Context(), pool, old); err != nil {
+		t.Fatal(err)
+	}
+	// 1 is long gone, 2 went a moment ago, 3 is online though the app was stopped for days, and 4 was never seen
+	if _, err = pool.Exec(t.Context(), `
+		INSERT INTO device (alerts) VALUES (true), (true), (true), (true);
+		INSERT INTO device_mac (mac, device_id, first_seen, last_seen) VALUES
+			('02:00:00:00:00:01', 1, now() - interval '9 days', now() - interval '3 days'), ('02:00:00:00:00:02', 2, now(), now()),
+			('02:00:00:00:00:03', 3, now() - interval '9 days', now() - interval '3 days'), ('02:00:00:00:00:04', 4, NULL, NULL);
+		INSERT INTO presence (mac, online_from) VALUES ('02:00:00:00:00:03', now() - interval '9 days')`); err != nil {
+		t.Fatal(err)
+	}
+	if err = Migrate(t.Context(), pool); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err = pool.QueryRow(t.Context(), "SELECT string_agg(offline_alert || ' ' || muted, ', ' ORDER BY id) FROM device").Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "skipped false, none false, none false, skipped false"; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}

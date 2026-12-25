@@ -1,44 +1,81 @@
 package notify
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/zodac/LANCensus/internal/config"
 )
 
-func TestSend(t *testing.T) {
-	var got map[string]string
-	status := http.StatusOK
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = nil
-		if err := json.NewDecoder(r.Body).Decode(&got); err != nil || r.Method != http.MethodPost || r.URL.Path != "/notify/key" {
+// fakeApprise remembers what it was sent.
+type fakeApprise struct {
+	*httptest.Server
+
+	lock     sync.Mutex
+	status   int
+	failures int // answers this many requests with an error first
+	got      []map[string]string
+}
+
+func newApprise(t *testing.T) *fakeApprise {
+	t.Helper()
+	f := &fakeApprise{status: http.StatusOK}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var message map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&message); err != nil || r.Method != http.MethodPost || r.URL.Path != "/notify/key" {
 			t.Errorf("%s %s, error %v", r.Method, r.URL.Path, err)
 		}
-		w.WriteHeader(status)
+		f.lock.Lock()
+		defer f.lock.Unlock()
+		f.got = append(f.got, message)
+		if len(f.got) <= f.failures {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(f.status)
 	}))
-	defer server.Close()
+	t.Cleanup(f.Close)
+	return f
+}
 
-	if err := New(server.URL+"/notify/key", "").Send(t.Context(), "Title", "a/b <i>"); err != nil {
+func newNotifier(ctx context.Context, settings config.Notifications) *Notifier {
+	n := New(ctx, func(context.Context) (config.Notifications, error) { return settings, nil }, "https://lan.example.com")
+	n.waits, n.collect = []time.Duration{0, 0, 0}, 50*time.Millisecond
+	return n
+}
+
+func TestTest(t *testing.T) {
+	apprise := newApprise(t)
+	settings := config.Notifications{URL: apprise.URL + "/notify/key"} // without any event
+	if err := newNotifier(t.Context(), config.Notifications{}).Test(t.Context(), settings); err != nil {
 		t.Fatal(err)
 	}
-	if _, tagged := got["tag"]; got["title"] != "Title" || got["body"] != "a/b <i>" || tagged {
-		t.Errorf("sent %v", got)
+	if _, tagged := apprise.got[0]["tag"]; tagged || apprise.got[0]["type"] != "info" || apprise.got[0]["format"] != "markdown" {
+		t.Errorf("sent %v", apprise.got[0])
 	}
-	if err := New(server.URL+"/notify/key", "home").Send(t.Context(), "", "x"); err != nil || got["tag"] != "home" {
-		t.Errorf("sent %v, error %v", got, err)
+	settings.Tag = "home"
+	if err := newNotifier(t.Context(), config.Notifications{}).Test(t.Context(), settings); err != nil || apprise.got[1]["tag"] != "home" {
+		t.Errorf("sent %v, error %v", apprise.got, err)
 	}
-	for _, status = range []int{204, 404, 424, 500} {
-		if err := New(server.URL+"/notify/key", "").Send(t.Context(), "", "x"); err == nil {
-			t.Errorf("status %d counted as accepted", status)
+	for _, apprise.status = range []int{204, 404, 424, 500} {
+		if err := newNotifier(t.Context(), config.Notifications{}).Test(t.Context(), settings); err == nil {
+			t.Errorf("status %d counted as accepted", apprise.status)
 		}
+	}
+	if err := newNotifier(t.Context(), settings).Test(t.Context(), config.Notifications{}); err != ErrOff { //nolint:errorlint // it is never wrapped
+		t.Errorf("got %v", err)
 	}
 }
 
 func TestErrorsHideTheAddress(t *testing.T) {
-	err := New("http://user:hunter2@127.0.0.1:1/notify/secretkey", "").Send(t.Context(), "", "x")
+	err := newNotifier(t.Context(), config.Notifications{}).Test(t.Context(), config.Notifications{URL: "http://user:hunter2@127.0.0.1:1/notify/secretkey"})
 	if err == nil || strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "secretkey") {
 		t.Errorf("got %v", err)
 	}
@@ -46,19 +83,48 @@ func TestErrorsHideTheAddress(t *testing.T) {
 
 func TestRetries(t *testing.T) {
 	for _, failures := range []int{0, 2, 99} {
-		attempts := 0
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			attempts++
-			if attempts <= failures {
-				w.WriteHeader(http.StatusInternalServerError)
-			}
-		}))
-		a := New(server.URL, "")
-		a.waits = []time.Duration{0, 0, 0}
-		a.SendWithRetries(t.Context(), "", "x")
-		server.Close()
-		if want := min(failures, len(a.waits)) + 1; attempts != want {
-			t.Errorf("%d failures: %d attempts, want %d", failures, attempts, want)
+		apprise := newApprise(t)
+		apprise.failures = failures
+		n := newNotifier(t.Context(), config.Notifications{URL: apprise.URL + "/notify/key", Events: []config.Event{config.EventNew}})
+		n.Notify(t.Context(), config.EventDeleted, Message{Title: "x"}) // not wanted
+		n.Notify(t.Context(), config.EventNew, Message{Title: "x"})
+		if want := min(failures, len(n.waits)) + 1; len(apprise.got) != want {
+			t.Errorf("%d failures: %d attempts, want %d", failures, len(apprise.got), want)
 		}
+	}
+}
+
+func TestDeletedTogether(t *testing.T) {
+	apprise := newApprise(t)
+	n := newNotifier(t.Context(), config.Notifications{URL: apprise.URL + "/notify/key", Events: []config.Event{config.EventDeleted}})
+	n.Deleted(Item{Name: "TV"})
+	n.Deleted(Item{Name: "NAS"})
+	n.Wait()
+	n.Deleted(Item{Name: "Lamp"})
+	n.Wait()
+	if len(apprise.got) != 2 || apprise.got[0]["title"] != "2 devices were deleted" || apprise.got[1]["title"] != "Lamp was deleted" {
+		t.Errorf("sent %v", apprise.got)
+	}
+}
+
+func TestBody(t *testing.T) {
+	m := Message{Title: "x", Text: "Hello.", Path: "/devices/1", Items: []Item{
+		{Name: "a\n# [b](http://evil) @everyone", Details: []Detail{{"IP", "192.0.2.1"}, {"DNS", ""}, {"Vendor", "<b> `x`"}}},
+		{Name: strings.Repeat("é", 100)},
+	}}
+	want := "Hello.\n\n[Open LANCensus](https://lan/devices/1)\n\n### a # (b)(http://evil) @\u200beveryone\n- IP: 192.0.2.1\n- Vendor: ‹b› 'x'\n\n### " +
+		strings.Repeat("é", 59) + "…"
+	if got := m.body("https://lan"); got != want {
+		t.Errorf("got %s", got)
+	}
+	if got := (Message{Title: "x"}).body(""); got != "x" {
+		t.Errorf("got %q", got)
+	}
+	m = Message{}
+	for i := range 35 {
+		m.Items = append(m.Items, Item{Name: fmt.Sprint(i)})
+	}
+	if got := m.body(""); !strings.HasPrefix(got, "These are the first 10.\n\n### 0") || strings.Count(got, "###") != 10 {
+		t.Errorf("got %s", got)
 	}
 }

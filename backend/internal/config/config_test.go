@@ -89,6 +89,21 @@ func TestEmptyCountsAsNotSet(t *testing.T) {
 	}
 }
 
+func TestNotifications(t *testing.T) {
+	for events, want := range map[string][]Event{
+		"": {EventNew, EventDeleted, EventOffline, EventReturned, EventScanning}, "none": {}, "Offline, ip-changed": {EventOffline, EventAddress},
+	} {
+		c, err := loadWith("NOTIFY_EVENTS", events, "APPRISE_URL", "http://apprise/notify/x")
+		if err != nil || !slices.Equal(c.Notifications.Events, want) || c.Notifications.OfflineHours != 24 {
+			t.Errorf("%q gave %+v, error %v", events, c.Notifications, err)
+		}
+	}
+	n := Notifications{Events: Events}
+	if n.Wants(EventNew) {
+		t.Error("an event is wanted without an address")
+	}
+}
+
 func TestInvalid(t *testing.T) {
 	directory := t.TempDir()
 	for _, test := range []struct{ name, value, want string }{
@@ -123,6 +138,10 @@ func TestInvalid(t *testing.T) {
 		{"OWNERS", "Zo\xeb", "UTF-8"},
 		{"ROOMS", "Kitchen,Kitchen", "twice"},
 		{"APPRISE_URL", "127.0.0.1:8000", "must be a full address"},
+		{"NOTIFY_EVENTS", "new,sneeze", "holds \"sneeze\""},
+		{"NOTIFY_EVENTS", "none,new", "holds \"none\""},
+		{"NOTIFY_EVENTS", "new,new", "twice"},
+		{"NOTIFY_OFFLINE_HOURS", "0", "whole number"},
 		{"APP_URL", "ftp://example.com", "must be a full address"},
 		{"APP_LOGO", "/nonexistent.svg", "must name a mounted file"},
 		{"APP_LOGO", directory, "must name a file"},

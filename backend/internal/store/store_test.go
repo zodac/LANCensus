@@ -442,3 +442,16 @@ func TestLabels(t *testing.T) {
 		t.Errorf("an owner that doesn't exist gave %v", err)
 	}
 }
+
+func TestNotificationSettingsAreSeededOnce(t *testing.T) {
+	f := newFixture(t)
+	first := config.Notifications{URL: "http://apprise/notify/a", Tag: "home", Events: []config.Event{config.EventNew}, OfflineHours: 5}
+	for i, n := range []config.Notifications{first, {OfflineHours: 1, Events: []config.Event{}}} {
+		if seeded, err := f.SeedNotifications(t.Context(), n); err != nil || seeded != (i == 0) {
+			t.Errorf("seeded %t, error %v", seeded, err)
+		}
+		if got, err := f.Notifications(t.Context()); err != nil || got.URL != first.URL || got.Tag != "home" || !slices.Equal(got.Events, first.Events) || got.OfflineHours != 5 {
+			t.Errorf("got %+v, error %v", got, err)
+		}
+	}
+}
