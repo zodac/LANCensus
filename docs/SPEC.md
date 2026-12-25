@@ -466,6 +466,8 @@ Adapt the workflows and scripts in `reference/.github`, which follow the owner's
   updates dependencies and the vendor list.
 - Needed on GitHub: variables `DOCKERHUB_USERNAME` and `GH_INTEGRATION_APP_CLIENT_ID`, secrets `DOCKERHUB_TOKEN` and `APP_PRIVATE_KEY`, and the GitHub
   App installed on the repository.
+- The README's header is `assets/banner.svg`: the logo and the name in Chivo, made by `.github/scripts/generate_banner.sh`. It has its own
+  background, so that one file suits light and dark pages.
 - **The README's screenshots aren't in git** (Decided). As in the owner's other projects they are files of a release, `readme-assets`, that isn't a
   software release. After each release a workflow takes them again, of the real app with invented devices, and replaces them in place. GitHub's
   "Immutable releases" setting must stay off for that.

@@ -1,4 +1,9 @@
-# LANCensus
+<!-- The banner is made by .github/scripts/generate_banner.sh. Its address is a full one, for Docker Hub -->
+<!-- markdownlint-disable MD013 MD033 MD041 -->
+<h1 align="center">
+  <img src="https://raw.githubusercontent.com/zodac/LANCensus/main/assets/banner.svg" alt="LANCensus" width="400">
+</h1>
+<!-- markdownlint-enable MD013 MD033 MD041 -->
 
 A small self-hosted device inventory for a home network. It scans your network, remembers every device it finds, and shows what is online.
 
