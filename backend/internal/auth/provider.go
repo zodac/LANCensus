@@ -20,6 +20,7 @@ import (
 const (
 	providerTimeout = 10 * time.Second
 	longestName     = 200
+	exchanges       = 4 // at once, as anybody can make the app ask the provider about a code
 )
 
 // provider is one OpenID Connect provider. A second one would be a second value of this.
@@ -28,12 +29,15 @@ type provider struct {
 	callback string
 	client   *http.Client
 
+	slots    chan struct{} // for the exchanges
 	attempts singleflight.Group
 	found    atomic.Pointer[oidc.Provider] // nil until it was reached once
 }
 
 func newProvider(settings config.OIDC, callback string) *provider {
-	return &provider{settings: settings, callback: callback, client: &http.Client{Timeout: providerTimeout}}
+	return &provider{
+		settings: settings, callback: callback, client: &http.Client{Timeout: providerTimeout}, slots: make(chan struct{}, exchanges),
+	}
 }
 
 // discover asks the provider for its addresses, the first time that it can be reached. Sign-ins at the same time share one attempt.
@@ -70,6 +74,14 @@ func (p *provider) signInURL(begun attempt) (string, error) {
 
 // finish exchanges the code for who signed in. With errDenied it returns them too, for the log.
 func (p *provider) finish(ctx context.Context, code string, begun attempt) (Session, error) {
+	waiting, cancel := context.WithTimeout(ctx, providerTimeout)
+	defer cancel()
+	select {
+	case p.slots <- struct{}{}:
+		defer func() { <-p.slots }()
+	case <-waiting.Done():
+		return Session{}, errors.New("too many sign-ins at once")
+	}
 	found, err := p.discover()
 	if err != nil {
 		return Session{}, err

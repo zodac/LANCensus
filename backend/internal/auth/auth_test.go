@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"maps"
 	"math/big"
 	"net/http"
@@ -309,6 +310,60 @@ func TestCallbackNeedsTheSameBrowser(t *testing.T) {
 	a := newApp(t, i.server.URL, nil)
 	if got := a.open(a.server.URL + "/auth/callback?code=the-code&state="); got != "/?sign-in=expired" {
 		t.Errorf("ended at %s", got)
+	}
+}
+
+func TestStrangersCantFillTheLog(t *testing.T) {
+	var logged strings.Builder
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	defer slog.SetDefault(before)
+	a := New(config.OIDC{Enabled: true}, config.Password{}, "http://app.example", time.Hour, memory{})
+	long := strings.Repeat("é", 10_000)
+	query := url.Values{"state": {"x"}, "error": {long}, "error_description": {long}}
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/auth/callback?"+query.Encode(), http.NoBody)
+	request.AddCookie(&http.Cookie{Name: "lancensus-attempt", Value: encode([]byte(`{"state":"x"}`))}) // anybody can write one
+	a.Finish(httptest.NewRecorder(), request)
+	if got := logged.String(); !strings.Contains(got, "refused a sign-in") || len(got) > 3*longestLogged {
+		t.Errorf("logged %d bytes: %.200s", len(got), got)
+	}
+}
+
+func TestExchangesAreLimited(t *testing.T) {
+	const visitors = exchanges + 3
+	arrived, answer := make(chan struct{}, 2*visitors), make(chan struct{})
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/token" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]string{"issuer": server.URL, "token_endpoint": server.URL + "/token"})
+			return
+		}
+		arrived <- struct{}{}
+		<-answer
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer server.Close()
+	p := newProvider(config.OIDC{IssuerURL: server.URL}, "")
+	failures := make(chan error, visitors)
+	for range visitors {
+		go func() {
+			_, err := p.finish(t.Context(), "junk", attempt{})
+			failures <- err
+		}()
+	}
+	for range exchanges {
+		<-arrived
+	}
+	time.Sleep(100 * time.Millisecond) // for any others to arrive
+	if len(arrived) != 0 {
+		t.Errorf("%d more exchanges than allowed", len(arrived))
+	}
+	close(answer)
+	for range visitors { // those that waited get their turn
+		if err := <-failures; err == nil || !strings.Contains(err.Error(), "exchange the code") {
+			t.Errorf("got %v", err)
+		}
 	}
 }
 

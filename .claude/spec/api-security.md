@@ -47,14 +47,17 @@ There is no list of the routes here. Read the one you need, such as with
    otherwise point its own name at the app (DNS rebinding).
 9. Every answer, refusals included, has a content security policy that allows only the app's own files, and `Cross-Origin-Resource-Policy`,
    `Referrer-Policy` and `X-Content-Type-Options`. Names, DNS names and vendors are untrusted text. `X-Forwarded-` headers are never read, as anybody
-   can send them, and a request's headers have at most about 64 KB. HSTS is left to the reverse proxy, which has the certificate. No page may be in
+   can send them, and a request's headers have at most about 32 KB. HSTS is left to the reverse proxy, which has the certificate. No page may be in
    a frame but Swagger UI's, in the app itself. That one's policy also allows the pictures inside its style sheet (`data:`).
 10. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
 11. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
     dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` is on: scanning was tested with it on Docker 29.
 12. In `doc/docker-compose-example.yml` the database is hardened the same way, runs as its own user, with no capabilities, and keeps its data
     in a named volume. The file's format and hardening follow diurnal's.
-13. Without a sign-in, firewall the port or keep the app behind the sign-in of a reverse proxy.
+13. Strangers can't use up the memory or the log: at most 512 connections are open at once and further ones wait, a connection that takes nothing
+    of an answer for a minute is closed, 4 codes at once are exchanged with the OIDC provider, and texts from outside are cut short in the log of a
+    sign-in. Limits for each address are left to the reverse proxy, as the app sees only the proxy's own.
+14. Without a sign-in, firewall the port or keep the app behind the sign-in of a reverse proxy.
 
 Accepted risks (Decided), after a review in December 2026:
 

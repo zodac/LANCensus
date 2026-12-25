@@ -52,6 +52,7 @@ type Sessions interface {
 const (
 	attemptLength = 10 * time.Minute // to sign in at the provider
 	longestReturn = 500
+	longestLogged = 500 // of a text from outside, as anybody could otherwise fill the log
 
 	callbackPath = "/auth/callback"
 )
@@ -168,7 +169,7 @@ func (a *Auth) Finish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if code := query.Get("error"); code != "" {
-		slog.Warn("The OIDC provider refused a sign-in", "error", code, "description", query.Get("error_description"))
+		slog.Warn("The OIDC provider refused a sign-in", "error", shorten(code), "description", shorten(query.Get("error_description")))
 		a.giveUp(w, r, failed)
 		return
 	}
@@ -182,7 +183,7 @@ func (a *Auth) Finish(w http.ResponseWriter, r *http.Request) {
 		err = a.start(w, r, session)
 	}
 	if err != nil {
-		slog.Error("A sign-in failed", "error", err)
+		slog.Error("A sign-in failed", "error", shorten(err.Error())) // it can have the provider's whole answer
 		a.giveUp(w, r, failed)
 		return
 	}
@@ -287,6 +288,14 @@ func localPath(to string) string {
 		return "/"
 	}
 	return to
+}
+
+// shorten limits what the log gets of a text from outside.
+func shorten(text string) string {
+	if len(text) <= longestLogged {
+		return text
+	}
+	return strings.ToValidUTF8(text[:longestLogged], "") + "…"
 }
 
 var errDenied = errors.New("in neither group")

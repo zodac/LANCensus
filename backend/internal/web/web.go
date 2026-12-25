@@ -21,7 +21,7 @@ const (
 	healthTimeout   = 3 * time.Second
 	shutdownTimeout = 5 * time.Second
 	bodyTimeout     = time.Minute // for a whole request, of which a backup is the largest
-	largestHeader   = 64 << 10    // Go's own limit is 1 MB, which anybody could make it hold for each connection
+	largestHeader   = 32 << 10    // Go's own limit is 1 MB, which anybody could make it hold for each connection
 )
 
 // Pinger is the part of the database that the health check needs.
@@ -146,7 +146,7 @@ func Serve(ctx context.Context, address string, handler http.Handler) error {
 	slog.Info("Listening", "address", listener.Addr().String())
 
 	failed := make(chan error, 1)
-	go func() { failed <- server.Serve(listener) }()
+	go func() { failed <- server.Serve(limitConnections(listener, mostConnections, stalledAfter)) }()
 	select {
 	case err = <-failed:
 		return fmt.Errorf("serve: %w", err)
