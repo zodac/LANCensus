@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1.29
 # LANCensus's layer of the sandbox image: the toolchains it needs on top of the shared base (Debian 13,
 # nested Docker, Node, git, gh, jq, python3, iproute2, tzdata - see ai-sandbox/image/base/Dockerfile, whose
 # pins belong to that repo). Claude Code and the sandbox scripts are added ABOVE this layer, so a Claude
