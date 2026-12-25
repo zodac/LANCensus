@@ -215,7 +215,9 @@ func TestScansAreLogged(t *testing.T) {
 			if kind == manualScan {
 				m.Rescan()
 			}
-			waitFor(t, "the next scan is logged", func() bool { return logged.has("type=" + kind) })
+			waitFor(t, "the next scan's end is logged", func() bool {
+				return logged.has(`msg="Finished a scan" type=` + kind + " devices=0 new=0 failedTargets=0 took=")
+			})
 		})
 	}
 }
@@ -242,6 +244,26 @@ func TestIntervalChangesWhileWaiting(t *testing.T) {
 	waitFor(t, "the next scan ends", func() bool { return m.Rules().Grace < hourly })
 	if network.scans.Load() < 2 {
 		t.Error("the grace period changed before the next scan")
+	}
+}
+
+// A device on two targets counts once, and a failed target is mentioned.
+func TestEndOfAScanIsLogged(t *testing.T) {
+	logged := &lockedLog{}
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logged, nil)))
+	defer slog.SetDefault(before)
+	network := &fakeNetwork{replies: append(answers(1, "192.168.1.2", "192.168.5.2"), answers(2, "192.168.1.3")...)}
+	m, _ := newMonitor(t, network, func(o *Options) {
+		o.Scans = []config.Scan{{Interface: "eth0", Subnet: netip.MustParsePrefix("192.168.5.0/24")}}
+	})
+	m.scanAll(t.Context(), manualScan)
+	network.set(func() { network.scanError = errors.New("broken") })
+	m.scanAll(t.Context(), scheduledScan)
+	for _, want := range []string{"type=manual devices=2 new=2 failedTargets=0 took=", "type=scheduled devices=0 new=0 failedTargets=2 took="} {
+		if logged.count(`msg="Finished a scan" `+want) != 1 {
+			t.Errorf("the log has no %q:\n%s", want, logged.text.String())
+		}
 	}
 }
 

@@ -203,7 +203,8 @@ the settings, gets the next preset.
 
 - **Error and warning:** something that failed or that the owner should fix. What stays wrong is logged once, not at every scan: a failing target when
   it begins, when its reason changes and when it works again, and too many wrong passwords once.
-- **Info:** the start with its main settings, and the stop; each round of scans, as `startup`, `scheduled` or `manual`; the scan targets, at
+- **Info:** the start with its main settings, and the stop; each round of scans, as `startup`, `scheduled` or `manual`, when it starts and when
+  it ends, with how many devices answered (each once), how many were new, how many targets failed and how long it took; the scan targets, at
   first and when they change; new devices, changed addresses and alerts; signing in and out; and everything that a person does in the app:
   adding, editing and deleting devices and labels, merging, splitting, port scans, Wake-on-LAN, backup and restore, the scan interval and the
   notification settings. With a sign-in it names who did it.

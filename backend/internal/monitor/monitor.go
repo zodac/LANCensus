@@ -188,7 +188,8 @@ func (m *Monitor) Rules() store.Rules {
 	return store.Rules{Missed: m.options.Missed, Grace: grace}
 }
 
-func (m *Monitor) begin(kind string) {
+// begin marks and logs the start of a round, and returns why it runs.
+func (m *Monitor) begin(kind string) string {
 	m.lock.Lock()
 	defer m.lock.Unlock()
 	m.scanning = true
@@ -198,10 +199,12 @@ func (m *Monitor) begin(kind string) {
 	default:
 	}
 	slog.Info("Starting a scan", "type", kind)
+	return kind
 }
 
 func (m *Monitor) scanAll(ctx context.Context, kind string) {
-	m.begin(kind)
+	began := time.Now()
+	kind = m.begin(kind)
 	before := m.State().Targets
 	targets, states := m.resolve()
 	m.logTargets(states)
@@ -209,7 +212,7 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	m.duration = longest(targets)
 	m.lock.Unlock()
 
-	results := m.scanTargets(ctx, targets, states)
+	results, answered := m.scanTargets(ctx, targets, states)
 	if ctx.Err() != nil {
 		return
 	}
@@ -234,6 +237,14 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	m.lock.Lock()
 	m.scanning, m.lastScan, m.states, m.earlier = false, &now, states, nil
 	m.lock.Unlock()
+	failed := 0
+	for _, s := range states {
+		if s.Error != "" {
+			failed++
+		}
+	}
+	slog.Info("Finished a scan", "type", kind, "devices", answered, "new", len(recorded.New), "failedTargets", failed,
+		"took", now.Sub(began).Round(time.Millisecond))
 	if len(recorded.Moved) > 0 {
 		m.group.Go(func() { m.followUp(ctx, recorded, from) })
 	}
@@ -275,10 +286,11 @@ func (m *Monitor) logTargets(states []TargetState) {
 	}
 }
 
-// scanTargets scans the targets whose state has no error yet, updates their states, and returns what each scan changed. Interfaces are
-// scanned at the same time. The targets of one interface take turns, so that it never sends faster than for one scan.
-func (m *Monitor) scanTargets(ctx context.Context, targets []arp.Target, states []TargetState) []store.Recorded {
-	results := make([]store.Recorded, len(targets))
+// scanTargets scans the targets whose state has no error yet, updates their states, and returns what each scan changed, and how many
+// MACs answered, each counted once. Interfaces are scanned at the same time. The targets of one interface take turns, so that it never sends
+// faster than for one scan.
+func (m *Monitor) scanTargets(ctx context.Context, targets []arp.Target, states []TargetState) ([]store.Recorded, int) {
+	results, seen := make([]store.Recorded, len(targets)), make([][]store.Sighting, len(targets))
 	var group sync.WaitGroup
 	for _, indexes := range byInterface(targets) {
 		group.Go(func() {
@@ -290,13 +302,17 @@ func (m *Monitor) scanTargets(ctx context.Context, targets []arp.Target, states 
 				if ctx.Err() != nil {
 					return
 				}
-				states[i].report(found, err)
-				results[i] = result
+				states[i].report(len(found), err)
+				results[i], seen[i] = result, found
 			}
 		})
 	}
 	group.Wait()
-	return results
+	macs := map[string]bool{}
+	for _, one := range slices.Concat(seen...) {
+		macs[one.MAC] = true
+	}
+	return results, len(macs)
 }
 
 // byInterface returns the indexes of each interface's targets.
@@ -336,21 +352,21 @@ func (m *Monitor) prune(ctx context.Context) {
 }
 
 // scan scans one target and stores the result.
-func (m *Monitor) scan(ctx context.Context, target arp.Target) (int, store.Recorded, error) {
+func (m *Monitor) scan(ctx context.Context, target arp.Target) ([]store.Sighting, store.Recorded, error) {
 	began := time.Now()
 	replies, err := m.network.Scan(ctx, target)
 	took := time.Since(began).Round(time.Millisecond)
 	if err != nil {
-		return 0, store.Recorded{}, err
+		return nil, store.Recorded{}, err
 	}
 	seen := m.sightings(replies)
 	recorded, err := m.store.Record(ctx, target.String(), time.Now(), seen, m.Rules())
 	if err != nil {
 		slog.Error("Couldn't store a scan", "target", target.String(), "error", err)
-		return 0, store.Recorded{}, fmt.Errorf("the scan worked, but its result couldn't be stored")
+		return nil, store.Recorded{}, fmt.Errorf("the scan worked, but its result couldn't be stored")
 	}
 	slog.Debug("Scanned", "target", target.String(), "found", len(seen), "took", took)
-	return len(seen), recorded, nil
+	return seen, recorded, nil
 }
 
 // sightings keeps the lowest address of each MAC, so that a device with several doesn't flip between them.
