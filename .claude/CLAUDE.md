@@ -2,6 +2,39 @@
 
 @../ai-sandbox/rules/CLAUDE.md
 
-## This project
+A small self-hosted device inventory for a home network: it scans by ARP, groups the MACs of a device, shows uptime, and signs in with OpenID Connect
+or a password. Go in `backend/`, SolidJS in `frontend/`, PostgreSQL, one container.
 
-Read `.claude/SPEC.md` before any work. It is the source of truth: update it when a decision changes.
+## Specification
+
+`.claude/spec/` is the source of truth. **Before any work, read the files that the task touches**, and only those. Update them when a decision
+changes. *(Decided)* is settled with the owner: don't change it without asking. **Proposed** can still change.
+
+| File | Read it for |
+| ---- | ----------- |
+| `core.md` | A new feature or dependency, what is left out on purpose, libraries, size limits, regressions that need a test |
+| `scanning.md` | Tables and migrations, the scanner, online, offline and unknown, coverage, uptime |
+| `devices.md` | Editing, merging and splitting devices, labels, port scan, Wake-on-LAN, backup and restore |
+| `notifications.md` | Apprise and its events, what is logged, the update check |
+| `interface.md` | Any page, the layout, colours, fonts, accessibility |
+| `api-security.md` | Routes, sign-in, roles, sessions, headers, the container's hardening, accepted risks |
+| `settings.md` | Environment variables (the README lists them all) |
+| `release.md` | The gate, workflows, versions, screenshots, licences |
+
+## Always
+
+- Minimal: every feature and dependency needs a reason. No config file, and nothing that needs internet access.
+- What is saved in the app wins over its environment variable, which only fills a new instance.
+- A failed scan never makes a device offline.
+- Every route needs a session unless it is listed as open. Never log a password, secret or notification address.
+- Names, DNS names and vendors are untrusted text.
+- Never edit a released migration: add one.
+- A change to the API changes `backend/internal/web/openapi.json` too, and one that users notice changes the README.
+- Commit messages are `[Category] message`, on `main`.
+
+## Working here
+
+- Search first, then read only the parts you need. Don't print several whole files at once.
+- Test with `.github/scripts/lint_and_tests.sh --quiet [step...]`, without filters or loops of your own: it runs the steps at the same time, and
+  prints one line for each and the end of a failed one's log. The steps are `workflows shell markdown compose go frontend network vuln notices image
+  browser`.

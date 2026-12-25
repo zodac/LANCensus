@@ -1,0 +1,46 @@
+# Devices, labels, tools and backup
+
+## Devices
+
+- **List:** name, category, owner, room, IP (a link to `http://<ip>`), MAC, vendor, last seen or online since, uptime of the last day, known,
+  online. Refreshes every minute without losing the search, filters, sort or an edit in progress.
+- **Search** by any text shown except times, and by DNS name. Every word must match. **Filter** by category, owner, room, target, known and online, in
+  any combination. **Sort** by any column, with IPs in numeric order. Empty cells sort last. The browser remembers filters,
+  sort and columns.
+- **Counts** of total, online, offline and new devices, as the tiles in [Device list](interface.md#device-list) describe.
+- **Edit** name, category, owner, room, notes, known and muted. Names may hold any character, `/` included.
+- **Add** a device by hand from its MAC, with an optional name. It starts as known. A MAC that already exists returns the existing device and changes
+  nothing.
+- **Delete** one or several, after a confirmation. A deleted device that is seen again returns as new and unknown.
+- **Merge:** choose two or more devices and which to keep. Its details win and it takes the others' MACs. Merged MACs stay merged when next seen.
+- **Split:** detach a MAC into a new device, with its own presence. A device's only MAC can't be detached.
+
+## Categories, owners and rooms
+
+The interface calls them labels. `CATEGORIES`, `OWNERS` and `ROOMS` fill a new instance with them at its first start (Decided), and do nothing after
+that. From then on all of them are added, changed and deleted in the app, and one that was deleted stays away. The database records that it was
+filled, so an empty list of categories isn't taken for a new instance. A setting is refused if a restore would refuse it: names have at most 200
+characters, and icons 50. Deleting a label leaves its devices without it.
+
+Each has a colour: a preset, or a custom one from a colour wheel with a brightness slider, or as RGB numbers. One made without a colour, such as from
+the settings, gets the next preset.
+
+## Network tools
+
+- **Port scan:** TCP connect, from the server, for a range of ports on one device, with a limit on simultaneous connections and a way to stop. Open
+  ports are links. It takes a device ID, never an address, and the device's address must be in a subnet that is being scanned, as a restored backup
+  can hold any address. So the app can't be used to probe other machines. Stopping the app stops it.
+- **Wake-on-LAN:** a magic packet for a device's MAC, broadcast on the interface that last saw it. It also takes a device ID.
+
+## Backup and restore
+
+- **Backup** is one JSON file, exported on the Settings page: categories, owners, rooms, and devices with every detail that a person entered (name,
+  category, owner, room, notes, known, muted) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target. A detail that
+  becomes editable later, such as the vendor, goes in it too.
+- The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
+- It leaves out presence, coverage, the scan interval and the notification settings. PostgreSQL's own `pg_dump` keeps everything.
+- **Restore** works on a system that has scanned already. Devices are matched by MAC, and the backup wins: its details, and which MACs are one
+  device. Devices that it doesn't hold stay, and so does whatever a scan saw more recently.
+- A backup is checked completely first, and then stored completely or not at all. Restoring it twice changes nothing.
+- The file has a format version. A newer one than the program knows is refused. One from before there were rooms leaves them alone, and
+  one from before owners and rooms had colours leaves those alone. The alerts that devices had before they could be muted are ignored.

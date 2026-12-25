@@ -1,0 +1,53 @@
+# Notifications, log and update check
+
+## Notifications
+
+- One HTTP request to the owner's own [Apprise API](https://github.com/caronc/apprise-api) server. The program holds no service credentials.
+- Each event has a switch, for all devices together (Decided). The only choice for one device is to mute it, which stops everything about it.
+
+  | Event | Sent when | Default |
+  | ----- | --------- | ------- |
+  | `new` | A scan finds a MAC that isn't in the list | On |
+  | `deleted` | Somebody deletes a device, with who did | On |
+  | `offline` | A known device was last seen `NOTIFY_OFFLINE_HOURS` ago or longer | On |
+  | `returned` | A device is online again after an `offline` notification was sent. Otherwise its return isn't news | On |
+  | `scanning` | A target begins to fail, or works again. Not when only the reason changes. A restart forgets it, so one that still fails is sent again | On |
+  | `ip-changed` | A MAC that is in the list already answers from another IP on the same target. It is never a new device | Off |
+
+- `offline` also needs `OFFLINE_AFTER_MISSED_SCANS` missed scans, even just after an outage of the scanner. "Unknown" sends none. What was sent is
+  stored, so a restart neither repeats a notification nor loses the change. A device that goes offline while there is a reason not to tell (unknown,
+  muted, or the event or all notifications off) is remembered as skipped, so that a changed setting doesn't bring up old news. So is one that was
+  just split off or restored.
+- What one scan finds goes in one message for each event, and so do devices that are deleted within a few seconds. A message names at most 10 devices,
+  with their IP, MAC and other details. New devices, changed addresses and what is sent as offline or returned are also logged.
+- **Format:** Markdown, with Apprise's type `info`, `success`, `warning` or `failure`. With `?format=markdown` on Apprise's Discord address this gives
+  an embed (Decided): the type is its colour, and each device a field. Apprise shows a field as code, so nothing in one is escaped, and the link to
+  the app is above them. Names, DNS names and vendors are untrusted, so characters that could make a link or mention somebody are replaced.
+- Sent outside the scan loop, with a timeout and a few retries. A stopped Apprise never delays a scan.
+- A test button on the Settings page reports whether Apprise accepted the message. It tries the address and tag in the form, without saving them.
+- **The address can be changed in the app** (Decided), and is stored in the database, as it is. An administrator can so make the server send a
+  message to any address. It can hold a password, so only administrators see it (Decided), and no log line or backup ever has it. Saving it empty
+  turns notifications off.
+
+## Log
+
+- **Error and warning:** something that failed or that the owner should fix. What stays wrong is logged once, not at every scan: a failing target when
+  it begins, when its reason changes and when it works again, and too many wrong passwords once.
+- **Info:** the start with its main settings, and the stop; each round of scans, as `startup`, `scheduled` or `manual`, when it starts and when
+  it ends, with how many devices answered (each once), how many were new, how many targets failed and how long it took; the scan targets, at
+  first and when they change; new devices, changed addresses and alerts; signing in and out; and everything that a person does in the app:
+  adding, editing and deleting devices and labels, merging, splitting, port scans, Wake-on-LAN, backup and restore, the scan interval, the
+  notification settings and test notifications. With a sign-in it names who did it. A test that fails is an error.
+- **Debug:** each target's scan and how long it took, migrations, notifications sent, deleting old uptime data, and refused requests, which anybody
+  can cause. Ordinary requests aren't logged.
+- No password, secret or notification address is ever logged.
+
+## Update check
+
+Off by default (Decided), as in diurnal, and turned on with `APP_UPDATE_CHECK_ENABLED`, since GitHub then learns the machine's public address and that
+it runs LANCensus.
+
+- One anonymous request to GitHub's list of releases at each start, in the background and with a timeout. It is never repeated, so what it found can
+  be out of date. A failure is one warning in the log, and nothing is shown.
+- The highest version among the newest 30 releases counts, pre-releases included. Tags that aren't a version, such as `readme-assets`, don't.
+- The server tells only administrators of a newer version. Without a sign-in, that is everybody.

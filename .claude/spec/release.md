@@ -1,0 +1,33 @@
+# Build, test and release
+
+- `VERSION` holds the bare next version. An image built by hand takes its version from there too. `RELEASE_NOTES.md` is optional
+  text for the top of the next GitHub release, and is emptied after it.
+- **Releases:** a push to `main` that changes the app is a release. The gate runs, `THIRD_PARTY_NOTICES.txt` is regenerated, the image is built for
+  `amd64` and `arm64`, the commit is tagged, a GitHub release is created, and `VERSION` moves to the next patch. A minor or major release is a hand
+  edit of `VERSION`.
+- **Before 1.0.0**, which the owner calls after a review, the GitHub release is a pre-release, and no image is published. From 1.0.0,
+  `zodac/lancensus:<version>` and `latest` go to Docker Hub.
+- The publish workflow can also be started by hand. It is then a dry run unless told otherwise, and releases nothing.
+- **The gate**, `.github/scripts/lint_and_tests.sh`, runs the same locally and on GitHub: workflows, shell, Go tests with the race detector and
+  `golangci-lint`, `govulncheck`, frontend types, lint and tests, licence notices, Dockerfile lint, image scan, size limits, Markdown,
+  and the image in a real browser on a network without internet access.
+- `--quiet` prints one line for each step, and only the end of the log of one that fails. The full logs stay in the cache directory.
+- Independent gate steps run at the same time. Tests that need PostgreSQL start a throwaway container.
+- The scanner sits behind an interface so that its rules are tested without a network. Its packets are tested for real between network namespaces
+  or containers.
+- Linter settings come from the `code-quality-config` submodule, except Go's (`backend/.golangci.yml`), which it doesn't have. A monthly workflow
+  updates dependencies and the vendor list.
+- Needed on GitHub: variables `DOCKERHUB_USERNAME` and `GH_INTEGRATION_APP_CLIENT_ID`, secrets `DOCKERHUB_TOKEN` and `APP_PRIVATE_KEY`, and the GitHub
+  App installed on the repository.
+- The README's header is `assets/banner.svg`: the logo and the name in Chivo, made by `.github/scripts/generate_banner.sh`. It has its own
+  background, so that one file suits light and dark pages.
+- **The README's screenshots aren't in git** (Decided). As in the owner's other projects they are files of a release, `readme-assets`, that isn't a
+  software release. After each release a workflow takes them again, of the real app with invented devices, and replaces them in place. GitHub's
+  "Immutable releases" setting must stay off for that.
+- Commit messages are `[Category] message`. Work on `main`, without feature branches.
+
+## Licence
+
+BSD Zero Clause. LANCensus takes ideas and behaviour from WatchYourLAN (MIT) but none of its code, so its notice isn't needed. The README and the
+About page credit it, and Lucide (ISC and MIT), Chivo (OFL 1.1) and Swagger UI (Apache 2.0) too. The image carries the licence
+texts of everything compiled into the program.

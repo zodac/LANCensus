@@ -1,4 +1,4 @@
--- The data model of .claude/SPEC.md. The session table comes with sign-in.
+-- The data model of .claude/spec/scanning.md. The session table comes with sign-in.
 
 CREATE TABLE category (
     id               bigint  PRIMARY KEY GENERATED ALWAYS AS IDENTITY,

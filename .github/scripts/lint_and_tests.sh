@@ -21,7 +21,10 @@
 #
 #               The steps are independent, so they all run at the same time. Each one's output is shown when it ends.
 #
-# Usage:        .github/scripts/lint_and_tests.sh [step...]      (from the repository root; default: every step)
+#               With --quiet, a step that passes is one line, and one that fails shows the end of its log. The full logs are
+#               kept in the cache directory until the next quiet run of the same step.
+#
+# Usage:        .github/scripts/lint_and_tests.sh [--quiet] [step...]      (from the repository root; default: every step)
 #
 # Requirements: docker with compose, git, and the code-quality-config submodule checked out
 # ------------------------------------------------------------------------------
@@ -36,6 +39,7 @@ GRYPE_IMAGE="anchore/grype:v0.124.0"
 SCRIPTS_DIR=".github/scripts"
 RUNTIME_IMAGE="lancensus:gate"
 CACHE_DIR="${GATE_CACHE_DIR:-${HOME}/.cache/lancensus-gate}"
+QUIET_LINES=40 # of a failed step's log
 ALL_STEPS=(workflows shell markdown compose go frontend network vuln notices image browser)
 
 host_uid="$(id -u)"
@@ -147,6 +151,12 @@ step_workflows() {
     "${SCRIPTS_DIR}/lint_workflows.sh"
 }
 
+quiet=false
+if [[ "${1:-}" == "--quiet" ]]; then
+    quiet=true
+    shift
+fi
+
 steps=("${@}")
 [[ "${#steps[@]}" -gt 0 ]] || steps=("${ALL_STEPS[@]}")
 for step in "${steps[@]}"; do
@@ -156,7 +166,7 @@ for step in "${steps[@]}"; do
     fi
 done
 
-if [[ "${#steps[@]}" -eq 1 ]]; then
+if [[ "${#steps[@]}" -eq 1 && "${quiet}" == false ]]; then
     echo "── ${steps[0]} ──"
     "step_${steps[0]}"
     echo "✅ ${steps[0]}"
@@ -164,8 +174,13 @@ if [[ "${#steps[@]}" -eq 1 ]]; then
 fi
 
 # Each step runs in its own shell, so `set -e` stops it at its first failure while the others still finish
-log_dir="$(mktemp -d)"
-trap 'rm -rf "${log_dir}"' EXIT
+if [[ "${quiet}" == true ]]; then
+    log_dir="${CACHE_DIR}/logs"
+    mkdir -p "${log_dir}"
+else
+    log_dir="$(mktemp -d)"
+    trap 'rm -rf "${log_dir}"' EXIT
+fi
 declare -A step_of
 for step in "${steps[@]}"; do
     "${0}" "${step}" > "${log_dir}/${step}" 2>&1 &
@@ -179,7 +194,14 @@ while [[ "${#step_of[@]}" -gt 0 ]]; do
     wait -n -p finished "${!step_of[@]}" || result="${?}"
     step="${step_of[${finished}]}"
     unset "step_of[${finished}]"
-    cat "${log_dir}/${step}"
+    if [[ "${quiet}" == false ]]; then
+        cat "${log_dir}/${step}"
+    elif [[ "${result}" -eq 0 ]]; then
+        echo "✅ ${step}"
+    else
+        echo "── ${step}: the last ${QUIET_LINES} lines of ${log_dir}/${step} ──"
+        tail -n "${QUIET_LINES}" "${log_dir}/${step}"
+    fi
     if [[ "${result}" -ne 0 ]]; then
         echo "❌ ${step}"
         failed+=("${step}")

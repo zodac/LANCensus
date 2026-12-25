@@ -1,0 +1,94 @@
+# Interface
+
+## Layout
+
+- **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (categories, owners and
+  rooms), **Settings**, **API** and **About**. The logo and title lead to the devices. The version is at the bottom, with
+  GitHub's logo, and leads to the repository. After it, only for administrators, an arrow leads to a newer release, if the
+  [update check](notifications.md#update-check) found one. The sidebar's edge can be dragged, or moved with the
+  arrow keys, to make it wider or narrower, and the browser remembers that. On a phone it is hidden behind a menu button.
+- **Top bar:** devices online out of the total, a "new" count, **Scan now**, a button for dark or light mode, and the signed-in user with a
+  sign-out menu. On a narrow phone **Scan now** is only its icon. A failed scan shows here on every page.
+- **Content:** panels with rounded corners and a thin border on a slightly darker page. No shadows or gradients.
+
+## Device list
+
+The home page, from top to bottom:
+
+1. Tiles for total (with how many are unknown, if any), online, offline and new. They follow the search and menus, but not the tabs.
+2. A row of controls, which wraps in a narrow window: tabs for all, online, offline and new, of which one is chosen at a time; search; and menus for
+   category, owner, room and scan target. Then **Add device**. On a phone the search and menus are hidden until a **Filter** button beside the tabs
+   is pressed, which also shows how many of them are in use, and **Add device** is a plus sign on the same line. On a narrow phone **Filter** is
+   only its icon.
+3. The table. The **device** column holds the category's icon, the name, a "New" badge, the MAC in small monospaced text ("+1" if there are more)
+   and the category as a coloured pill. Then owner, room, IP, vendor, status as a pill with a dot, uptime as a bar for each of
+   the last 24 hours, and last seen as relative time, with the exact time
+   on hover. Clicking a row opens the device, and clicking an IP opens it in the browser.
+
+Dragging a column's header with a mouse moves the column. A menu at the right end of the header, which stays there while the table scrolls, shows,
+hides and moves columns, also from the keyboard, and resets them. The device column can't be hidden. Hidden columns are still searched.
+
+"New" means not yet known. Clicking the badge marks the device as known. Ticking rows shows a bar with **Merge** and **Delete**, which
+only ever act on ticked rows that the filters show. The table takes the whole width of the window, and scrolls inside its panel where the columns need
+more. The columns are as wide as all devices need, also those that the search, menus and tabs hide, so filtering never changes the widths. A phone
+has the same columns and menu, and the page itself never scrolls sideways.
+
+## Device page
+
+It opens with a short animation, except where the browser asks for reduced motion.
+
+1. A header panel: icon, name, category, owner, room and status, with small boxes for IP, MAC, last seen or online since, and 30-day uptime.
+2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the timeline below them, and the same times as a
+   list), **Addresses** (each MAC with its IP on each target, vendor, DNS name if it has one, first and last seen, and **Split**), **Notes**, and
+   **Network tools** (Wake-on-LAN and port scan).
+3. **Edit**, in the header, turns the details into fields where they are, without a dialog (Decided): name, category, owner, room, known and
+   notifications off in the header, and the notes in their panel. **Edit** and **Delete** become **Save**, in the main button's colour, and
+   **Cancel**. A MAC can't be split off meanwhile.
+4. **Delete**, next to it, asks without a dialog (Decided): **Edit** and **Delete** become **Confirm**, in the colour of **Delete**, and **Cancel**.
+   **Cancel** is exactly where **Delete** was, so that a double click deletes nothing. **Confirm** then returns to the list.
+
+## API page
+
+Swagger UI shows every request of the [API](api-security.md#api), and sends them from the page, as the user who is signed in and with real effects
+(Decided). It is a page of its own, `/swagger-ui`, in a frame inside the app, so that its styles and the app's don't mix. It has the app's dark or
+light mode and panel colour. The frame fills the window below the title and scrolls inside. Only administrators have this page. With a sign-in, a lock
+marks each request that needs a login. Swagger UI's own dialog for that is left out (Decided): it would ask for the session's cookie, which no page
+can set, and the browser sends it anyway.
+
+## Settings and About pages
+
+- **Settings** has a form for the notifications, with the test; one for the scan interval, as a number with a unit or as a cron schedule, above the
+  scan targets with the state of the last scan; and **Export** and **Import** for a backup. It has no explanations, and doesn't name the environment
+  variables (Decided). Without an Apprise address the other notification settings are disabled. Each **Save** is disabled until something
+  differs from what is saved (Decided). Only an administrator sees this page.
+- **About** has the version, and credits with links to WatchYourLAN, Lucide, Chivo and Swagger UI.
+- Neither ever shows an address or secret of PostgreSQL or OIDC. The Settings page shows the Apprise address, as it is typed there.
+
+## Colours and type
+
+The colours are the logo's slate and sky. The theme follows the browser's light or dark setting, until the button in
+the top bar switches to the other one (Decided). The browser remembers that. Switching back follows its setting again.
+
+| Use | Dark | Light |
+| --- | ---- | ----- |
+| Page | `#0f172a` | `#f1f5f9` |
+| Panel | `#1e293b` | `#ffffff` |
+| Border | `#334155` | `#e2e8f0` |
+| Text | `#f1f5f9` | `#0f172a` |
+| Quieter text | `#94a3b8` | `#475569` |
+| Accent: links, selected item | `#38bdf8` | `#0369a1` |
+| Main button | `#38bdf8` with `#0f172a` text | `#0369a1` with white text |
+| Online, and what a form did | `#4ade80` | `#166534` |
+| New | `#fbbf24` | `#92400e` |
+| Partly online, in the bars of the last day | `#fbbf24` | `#c08400` |
+| Errors, delete | `#fca5a5` | `#b91c1c` |
+
+- **Proposed:** offline is the quieter text colour, not red. A phone or laptop being off is normal at home, so red is kept for problems.
+- Pills are rectangles with slightly rounded corners, always one line, and a label too long for that is cut short. Pills use their colour as text on a
+  faint tint of it. The presets are readable in both themes. A custom
+  colour keeps its hue, and is drawn lighter in the dark theme or darker in the light one as far as reading it needs. Colour is never the
+  only sign: every status also has a word.
+- The font is Chivo, with Chivo Mono for addresses, so the app looks the same on every device. Every zero has a slash, to tell it from an O.
+  Both are built in: all Latin letters in weights 400 to 700, about 85 KB. Other scripts use the system's font. `generate_fonts.sh` makes the
+  files, as the ready-made web versions have no slashed zero.
+- Everything works from the keyboard with a visible focus outline, and text meets WCAG AA contrast.

@@ -1,0 +1,30 @@
+# Settings
+
+Startup checks all of them and stops with one clear message that lists everything wrong. Secrets, marked †, also accept a `_FILE` variant naming a
+file, and setting both is an error. Unquoted numbers and booleans in a Compose file must work.
+
+The [README](../../README.md#settings) lists the variables with their purpose and default: add a new one there and in `docker-compose.yml`.
+This has only what the README leaves out, such as the single `OIDC_` variables.
+
+| Variable | Rule or reason |
+| -------- | -------------- |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` | The names diurnal uses. The connection is retried for a minute at startup, then the app exits with an error |
+| `DB_PASSWORD` † | May hold any character |
+| `DB_SSL_MODE` | Off by default, as the database is on the same machine |
+| `PORT` | For the interface and the API. The app is on the host's network, so a common port like 8080 would often be taken |
+| `SCAN_INTERVAL` | A wait from `1s` to `24h`, or a cron schedule. Only for a new instance, or the first start after an update from 0.8.1 or earlier |
+| `CATEGORIES` | An unknown icon is drawn as a plain device, with a warning in the log. Each gets the next colour of the set |
+| `APPRISE_URL` †, `APPRISE_TAG`, `NOTIFY_EVENTS`, `NOTIFY_OFFLINE_HOURS` | Only for a new instance, or the first start after an update from 0.8 or earlier. The hours go up to 8760. The events are in [Notifications](notifications.md#notifications) |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` † | The provider's exact issuer, and the client registered there. Required with OIDC |
+| `OIDC_USER_GROUP`, `OIDC_ADMIN_GROUP` | Who may view, and who may edit. The admin group is required with OIDC |
+| `OIDC_GROUPS_CLAIM` | Default `groups`. Dots reach inside another claim, as in Keycloak's `realm_access.roles` |
+| `OIDC_SCOPES` | Default `email,groups,profile`. `openid` is always added |
+| `OIDC_PROVIDER_NAME`, `OIDC_LOGOUT_URL` | The name on the button "Log in with …", by default `OpenID Connect`; where logging out goes, by default the login page |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` † | Required with `PASSWORD_AUTH_ENABLED`. The password has at least 12 characters |
+| `SESSION_LENGTH` | A number with `m`, `h` or `d` |
+| `APP_URL` | For the OIDC callback and links in notifications. Without a sign-in, also the only public name that the app answers to. With OIDC it is `https` |
+| `APP_UPDATE_CHECK_ENABLED` | The name diurnal uses |
+| `APP_LOGO`, `APP_FAVICON` | Mounted files, read at startup, and not remote addresses |
+
+The OIDC names match diurnal's. The app is on the host's network, so it reaches other containers through `127.0.0.1` and a published port, never by
+container name. Document `HOST=127.0.0.1` for use behind a reverse proxy.

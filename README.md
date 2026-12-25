@@ -253,8 +253,9 @@ Docker and Git are all you need. From the repository root:
 
 ```sh
 git submodule update --init
-.github/scripts/lint_and_tests.sh        # everything
-.github/scripts/lint_and_tests.sh go     # one step: the names are at the top of the script
+.github/scripts/lint_and_tests.sh          # everything
+.github/scripts/lint_and_tests.sh go       # one step: the names are at the top of the script
+.github/scripts/lint_and_tests.sh --quiet  # only the results, and the end of the log of what fails
 ```
 
 To try your changes, build the image under the name that `docker-compose.yml` uses, and start it as in the [quick start](#quick-start):
@@ -271,7 +272,7 @@ npm ci
 npm run dev
 ```
 
-[.claude/SPEC.md](.claude/SPEC.md) describes how everything works and why.
+[.claude/spec](.claude/spec) describes how everything works and why.
 
 The screenshots above aren't in this repository, but in its `readme-assets` release. To see what a change makes of them:
 

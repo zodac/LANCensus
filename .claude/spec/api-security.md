@@ -1,0 +1,64 @@
+# API and security
+
+## API
+
+JSON, under `/api`, compressed unless it is short. Errors have a real status code and `{"error": "..."}`. Reads are `GET`; nothing that changes
+state is. A misspelt field in a request is an error. So is a body that takes longer than a minute to arrive. The browser does the searching,
+filtering, sorting and counting, from the one list of devices.
+
+`backend/internal/web/openapi.json` describes all of it, by hand, for the [API page](interface.md#api-page). Change it with the API: the tests compare
+it with every route, and with the requests and answers of the other tests.
+
+A port scan answers with a line of JSON for each open port as it is found, then `{"done": true}`. Closing the request stops it.
+
+There is no list of the routes here. Read the one you need, such as with
+`jq '.paths["/api/devices/{id}"]' backend/internal/web/openapi.json`, and never the whole file. What it leaves out:
+
+- `GET /auth/login` and `GET /auth/callback` are the OpenID Connect sign-in.
+- `GET /healthz` answers 200 if the database does, without a sign-in or any details.
+- `GET /api/status` names a newer version only to administrators.
+
+## Security
+
+1. Everything needs a session except `/healthz`, the login routes, `/api/me` (which says only whether the visitor is signed in) and the interface's
+   own files. A route that nobody listed as open is protected. A test walks every route and proves it.
+2. OIDC uses the authorisation code flow with PKCE, `state` and `nonce`. A user is identified by issuer and subject, never by email.
+   Nothing is specific to one provider, and a real Authelia was tried. There is one provider at a time (Decided), and a second would need only its
+   own settings, as sessions already name their issuer.
+3. Access comes from groups: `OIDC_USER_GROUP` may view the devices and the About page, and `OIDC_ADMIN_GROUP` may do everything. Viewers have no
+   Labels, Settings or API page (Decided), and the server refuses them the notification settings, the backup, and Swagger UI with the description of
+   the API. Neither group means no access. Groups are the only way in (Decided), so a provider without them, such as Google, can't be used. They are
+   read from the ID token or the user info, in the claim `OIDC_GROUPS_CLAIM`.
+4. **It fails closed.** With OIDC enabled and the provider unreachable, nobody new signs in, and it is tried again at each sign-in. A missing OIDC
+   setting stops startup. So does an issuer over http, even on this machine (Decided), as its answers could be forged, and an `APP_URL` over http
+   (Decided), as others could read the session cookie. The app serves only http, so OIDC needs a reverse proxy or similar in front of it.
+5. **A password** can be used instead of OIDC, or beside it: `PASSWORD_AUTH_ENABLED` lets the one administrator in the settings in. Beside OIDC it
+   is also the way in when the provider is down, so it works over plain http at the machine's own address too, as the reverse proxy may be down as
+   well. After 10 wrong passwords in a minute, everybody waits. Changing the username or password ends its sessions.
+6. The login page offers what is enabled. With only OIDC it goes straight to the provider, except after a failure or logging out. With neither
+   enabled, everybody who can reach the port is an administrator, and each startup warns of it. Each startup also warns if there is only a password
+   and `APP_URL` isn't `https`.
+   When a session ends while the app is open, a dialog that can't be dismissed covers it, with a link to log in again.
+7. The session cookie is random, `HttpOnly`, `SameSite=Lax`, and `Secure` when `APP_URL` is `https`. Only its hash is stored.
+   A session lasts `SESSION_LENGTH`, and a changed group counts from the next sign-in. The provider can't set it, as OpenID Connect has no field
+   for it: the expiry of an ID token is about the token.
+8. State-changing requests are refused from other origins (`http.CrossOriginProtection`). Without a sign-in, a request whose `Host` is neither an IP
+   address, a name that only a local network can have (`nas`, `nas.lan`), nor `APP_URL`'s is refused too, except for `/healthz`. A website could
+   otherwise point its own name at the app (DNS rebinding).
+9. Every answer, refusals included, has a content security policy that allows only the app's own files, and `Cross-Origin-Resource-Policy`,
+   `Referrer-Policy` and `X-Content-Type-Options`. Names, DNS names and vendors are untrusted text. `X-Forwarded-` headers are never read, as anybody
+   can send them, and a request's headers have at most about 64 KB. HSTS is left to the reverse proxy, which has the certificate. No page may be in
+   a frame but Swagger UI's, in the app itself. That one's policy also allows the pictures inside its style sheet (`data:`).
+10. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
+11. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
+    dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` is on: scanning was tested with it on Docker 29.
+12. In `docker-compose.yml` the database is hardened the same way, runs as its own user, with no capabilities, and keeps its data in a named volume.
+    The file's format and hardening follow diurnal's.
+13. Without a sign-in, firewall the port or keep the app behind the sign-in of a reverse proxy.
+
+Accepted risks (Decided), after a review in December 2026:
+
+- `docker-compose.yml` turns on the password sign-in, with a known password until `ADMIN_PASSWORD` is set in `.env`.
+- The release pipeline pins GitHub Actions by tag, and the monthly update takes new versions at once.
+- Wrong passwords from one machine make everybody wait.
+- A session can't be ended by an administrator, and lasts after a change of `OIDC_ADMIN_GROUP` or `OIDC_USER_GROUP`.

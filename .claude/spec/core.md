@@ -1,0 +1,61 @@
+# Core
+
+## Principles
+
+Decided.
+
+- **Minimal.** Anything that doesn't serve the purpose above needs a reason to be there, and so does every dependency.
+- **Environment variables configure a clean install, and administrators change settings in the app** (Decided). What the app can change is stored in
+  the database: its variables only fill a new instance, and what was saved in the app wins from then on, also after a redeployment. So far these are
+  the notifications and the scan interval. Categories, owners and rooms are data, not settings, and work the same way. The other settings are only
+  variables, and there is no config file.
+- **Go and PostgreSQL.** No other database, no cache, no metrics export.
+- **One container**, on the host's network, beside a PostgreSQL container.
+- **Works with no internet access.** No CDN, remote fonts or remote icons. Only the [update check](notifications.md#update-check), which is off, needs
+  it.
+
+| Limit | Value |
+| ----- | ----- |
+| Program | 15 MB |
+| Image, unpacked | 25 MB |
+| Third-party Go modules | 15 |
+
+The gate enforces these. They are guidelines: raise one when a feature is worth it.
+
+**Left out:** agents on other networks, VLAN tags, `nmap`, IPv6 discovery, Home Assistant packaging, merge suggestions, bulk edit, importing from
+WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, selectable themes, translations, a topology map, a list of the
+notifications sent, archived devices.
+
+## Technology
+
+| Part | Choice |
+| ---- | ------ |
+| Web server | `net/http` |
+| Database | `jackc/pgx/v5` with plain SQL. Numbered migrations embedded in the program and run at startup. Built with the tag `nopgxregisterdefaulttypes`, which saves 1.4 MB (Decided): so never use `QueryExecModeExec` or `QueryExecModeSimpleProtocol`, which need what it leaves out |
+| Sign-in | `coreos/go-oidc` and `golang.org/x/oauth2`. Sign-ins at the same time share one request for the provider's configuration, with `golang.org/x/sync`, which `pgx` needs anyway |
+| Cron schedules | `robfig/cron/v3`, only to read them and find the next time. It has no dependencies |
+| Logging | `log/slog` |
+| Scanner | ARP over a raw `AF_PACKET` socket. Written from the protocol, not from `arp-scan`'s code, which is GPL |
+| Frontend | SolidJS 1.9 (the stable Vite plugin doesn't support 2 yet), TypeScript 6 (nor does its linter 7) and Vite, built in the Dockerfile and embedded in the program, with scripts and styles compressed. The build output is never committed |
+| Styling | One small stylesheet of our own (see [Interface](interface.md)) |
+| API page | [Swagger UI](https://github.com/swagger-api/swagger-ui), from its `swagger-ui-dist` package: about 0.5 MB compressed, and only the [API page](interface.md#api-page) loads it. It is by far the largest part of the interface, and worth it (Decided) |
+| Icons | [Lucide](https://lucide.dev/icons), from its `lucide-static` package: all of them, about 1 MB with their search words, or 0.2 MB as they are kept, compressed. Built in, as the app works with no internet access. The server hands out one at a time from `/icons/`, so a browser fetches only those it draws. The search words load with the category form. GitHub's logo, which Lucide lacks, is from Simple Icons (CC0) |
+
+Go lives in `backend/` (module `github.com/zodac/LANCensus`, program `lancensus`), the UI in `frontend/`.
+
+## Regressions to guard against
+
+Each needs a test.
+
+| Behaviour | Covered by |
+| --------- | ---------- |
+| A failed scan marked every device offline | Scanning 4 |
+| A rescan started a second loop beside the first, sharing state without locks | Scanning 1 |
+| Editing and deleting were unauthenticated `GET`s | Security 1 and 8 |
+| Scan options went to a command run as root, and could write files | Security 10 |
+| The API returned the notification address, password included, to anybody | Security 3 |
+| Settings saved in the UI were overridden by the environment at restart | Principles |
+| `port: 8840` without quotes crashed the app | Settings |
+| MACs that differed only in case made two devices | Data model |
+| A `/` in a name cut it short | Devices, Edit |
+| With PostgreSQL unreachable, it silently used an empty SQLite database | Settings, `DB_HOST` |
