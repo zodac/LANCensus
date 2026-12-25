@@ -113,15 +113,15 @@ test("a device is put in a room, and found by it", async ({ page, request }) => 
     await expect(page.locator(".device-header")).toContainText("Kitchen")
     await page.getByRole("link", { name: "Back to the devices" }).click()
     await page.getByLabel("Room").selectOption("Kitchen")
-    await expect(page.locator("tbody tr")).toHaveCount(1)
-    await expect(page.locator("tbody tr")).toContainText("Kettle")
+    await expect(page.locator("tbody tr:visible")).toHaveCount(1)
+    await expect(page.locator("tbody tr:visible")).toContainText("Kettle")
 
     // Its name stays on one line, however long
-    const height = async (): Promise<number | undefined> => (await page.locator("td.room .pill").boundingBox())?.height
+    const height = async (): Promise<number | undefined> => (await page.locator("td.room .pill:visible").boundingBox())?.height
     const oneLine = await height()
     await request.patch(`/api/rooms/${String(room.id)}`, { data: { name: "The living room at the back of the house, by the garden" } })
     await page.reload()
-    await expect(page.locator("td.room .pill")).toContainText("by the garden")
+    await expect(page.locator("td.room .pill:visible")).toContainText("by the garden")
     expect(await height()).toBe(oneLine)
 
     // Without its room it is still there, and the filter for the room lets go

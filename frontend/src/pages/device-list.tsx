@@ -90,15 +90,10 @@ function Controls(props: { active: number, onAdd(): void }): JSX.Element {
     )
 }
 
-function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): void }): JSX.Element {
+const pageOf = (device: Device): string => `/devices/${String(device.id)}`
+
+function Cell(props: { device: Device, column: Column }): JSX.Element {
     const category = (): ReturnType<typeof categoryOf> => categoryOf(props.device, state.categories)
-    const address = (): string => `/devices/${String(props.device.id)}`
-    const open = (event: MouseEvent): void => {
-        const onControl = (event.target as Element).closest("a, button, input, label") !== null
-        if (!onControl && getSelection()?.isCollapsed !== false) {
-            navigate(address())
-        }
-    }
     const markKnown = (): void => {
         const path = `/api/devices/${String(props.device.id)}`
         void act(() => change("PATCH", path, { known: true }))
@@ -112,7 +107,7 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
                 <CategoryIcon category={category()} />
                 <div>
                     <div class="name-line">
-                        <Link to={address()} class={props.device.name.trim() === "" ? "name quiet" : "name"}>{displayName(props.device)}</Link>
+                        <Link to={pageOf(props.device)} class={props.device.name.trim() === "" ? "name quiet" : "name"}>{displayName(props.device)}</Link>
                         <Show when={!props.device.known}>
                             <NewBadge label={`New: mark ${displayName(props.device)} as known`} onClick={markKnown} />
                         </Show>
@@ -134,6 +129,16 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
         uptime: () => <Hours hours={props.device.hours} until={props.device.hoursUntil} />,
         lastSeen: () => <span class="quiet"><Ago time={props.device.lastSeen} title={seen()} /></span>,
     }
+    return <>{cells[props.column]()}</>
+}
+
+function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): void }): JSX.Element {
+    const open = (event: MouseEvent): void => {
+        const onControl = (event.target as Element).closest("a, button, input, label") !== null
+        if (!onControl && getSelection()?.isCollapsed !== false) {
+            navigate(pageOf(props.device))
+        }
+    }
     return (
         <tr onClick={open} classList={{ ticked: props.ticked }}>
             <td class="tick">
@@ -141,9 +146,27 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
                     <label><input type="checkbox" checked={props.ticked} aria-label={`Select ${displayName(props.device)}`} onChange={event => { props.onTick(event.currentTarget.checked) }} /></label>
                 </Show>
             </td>
-            <For each={shownColumns()}>{column => <td class={column}>{cells[column]()}</td>}</For>
+            <For each={shownColumns()}>{column => <td class={column}><Cell device={props.device} column={column} /></td>}</For>
             <td />
         </tr>
+    )
+}
+
+// The devices that the filters hide, as rows without any height. The browser makes the columns wide enough for these too, so that they don't
+// change with the filters. `visibility: collapse` is meant for this, but Firefox leaves such rows out of the widths.
+function HiddenRows(props: { devices: Device[] }): JSX.Element {
+    return (
+        <tbody class="hidden-rows" aria-hidden="true">
+            <For each={props.devices}>
+                {device => (
+                    <tr>
+                        <td />
+                        <For each={shownColumns()}>{column => <td class={column}><div><Cell device={device} column={column} /></div></td>}</For>
+                        <td />
+                    </tr>
+                )}
+            </For>
+        </tbody>
     )
 }
 
@@ -214,6 +237,10 @@ export function DeviceList(): JSX.Element {
     const active = (): number => [query().trim(), usable().category, usable().owner, usable().room, usable().target].filter(one => one !== "").length
     const found = createMemo(() => search(state.devices, query(), usable(), labels()))
     const shown = createMemo(() => sortDevices(narrow(found(), usable()), sort(), labels()))
+    const hidden = createMemo(() => {
+        const visible = new Set(shown())
+        return state.devices.filter(device => !visible.has(device))
+    })
     // Only those on the screen, so that nothing hidden is ever deleted
     const selected = createMemo(() => shown().filter(device => ticked().has(device.id)))
 
@@ -275,6 +302,7 @@ export function DeviceList(): JSX.Element {
                             {device => <Row device={device} ticked={ticked().has(device.id)} onTick={on => { tick(device.id, on) }} />}
                         </For>
                     </tbody>
+                    <HiddenRows devices={hidden()} />
                 </table>
                 <Show when={shown().length === 0}>
                     <p class="empty quiet">{state.devices.length === 0 ? "No devices yet. They appear here when a scan finds them." : "No device matches."}</p>

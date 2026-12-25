@@ -56,11 +56,11 @@ test("a refresh loses neither an edit in progress nor the filters", async ({ pag
     await page.getByLabel("Category").selectOption("Phone")
     await page.getByLabel("Search devices").fill("ac/dc")
     await page.getByRole("button", { name: "Offline" }).click()
-    await expect(page.locator("tbody tr")).toHaveCount(1)
+    await expect(page.locator("tbody tr:visible")).toHaveCount(1)
     await page.reload()
     await expect(page.getByLabel("Category")).toHaveValue(/\d+/)
     await expect(page.getByRole("button", { name: "Offline" })).toHaveAttribute("aria-pressed", "true")
-    await expect(page.locator("tbody tr")).toHaveCount(1)
+    await expect(page.locator("tbody tr:visible")).toHaveCount(1)
 })
 
 test("new devices are marked as known, and ticked ones deleted", async ({ page, request }) => {
@@ -202,6 +202,37 @@ test("one tab is chosen at a time, and New is one of them", async ({ page, reque
     await page.getByRole("button", { name: /^\d+ new$/ }).click()
     await expect(tabs.locator("[aria-pressed=true]")).toHaveText(["New"])
     await expect(known).toBeHidden()
+})
+
+test("the columns keep their widths, whatever the filters hide", async ({ page, request }) => {
+    const long = { mac: "00:11:22:00:00:A8", name: "The only device with such a very long name, by far" }
+    const added = await (await request.post("/api/devices", { data: long })).json() as FoundDevice
+    const owner = await (await request.post("/api/owners", { data: { name: "Somebody with a long name" } })).json() as { id: number }
+    await request.patch(`/api/devices/${String(added.id)}`, { data: { ownerId: owner.id } })
+    await page.goto("/")
+    const device = page.getByLabel(`Select ${long.name}`)
+    const widths = async (): Promise<number[]> => await page.locator("thead th").evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().width))
+    for (const width of [1280, 1920, 390]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.getByRole("button", { name: "All", exact: true }).click()
+        await expect(device).toBeVisible()
+        const all = await widths()
+        for (const tab of ["Online", "New", "Offline"]) {
+            await page.getByRole("group", { name: "Show" }).getByRole("button", { name: tab }).click()
+            await expect(device).toBeVisible({ visible: tab === "Offline" })
+            expect(await widths(), `${tab} at ${String(width)}`).toEqual(all)
+        }
+    }
+    // Also with nothing left, and what is hidden takes no room
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.getByRole("button", { name: "All", exact: true }).click()
+    const all = await widths()
+    await page.getByLabel("Search devices").fill("no such device")
+    await expect(page.getByText("No device matches.")).toBeVisible()
+    expect(await widths()).toEqual(all)
+    expect((await page.locator(".hidden-rows").boundingBox())?.height).toBe(0)
+    await request.delete(`/api/devices/${String(added.id)}`)
+    await request.delete(`/api/owners/${String(owner.id)}`)
 })
 
 async function pretendToBe(page: Page, user: object | null, ways: object = {}): Promise<void> {

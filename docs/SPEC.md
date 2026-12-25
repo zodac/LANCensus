@@ -249,7 +249,8 @@ hides and moves columns, also from the keyboard, and resets them. The device col
 
 "New" means not yet known. Clicking the badge marks the device as known. Ticking rows shows a bar with **Merge** and **Delete**, which
 only ever act on ticked rows that the filters show. The table takes the whole width of the window, and scrolls inside its panel where the columns need
-more. A phone has the same columns and menu, and the page itself never scrolls sideways.
+more. The columns are as wide as all devices need, also those that the search, menus and tabs hide, so filtering never changes the widths. A phone
+has the same columns and menu, and the page itself never scrolls sideways.
 
 ### Device page
 

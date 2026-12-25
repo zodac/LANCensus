@@ -73,6 +73,11 @@
     box-sizing: border-box;
 }
 
+/* Also where a page is too short to scroll, or a filter that leaves few devices would make the table wider */
+html {
+    overflow-y: scroll;
+}
+
 body {
     margin: 0;
     background: var(--page);
@@ -843,6 +848,34 @@ tbody tr.ticked {
 td.device {
     display: flex;
     align-items: center;
+    gap: 12px;
+}
+
+/* Devices that the filters hide. They only keep the columns as wide as all devices need */
+.hidden-rows {
+    visibility: hidden;
+}
+
+.hidden-rows tr {
+    border: 0;
+}
+
+.hidden-rows td {
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.hidden-rows td > div {
+    height: 0;
+    overflow: hidden;
+}
+
+.hidden-rows td.device {
+    display: table-cell;
+}
+
+.hidden-rows td.device > div {
+    display: flex;
     gap: 12px;
 }
 
