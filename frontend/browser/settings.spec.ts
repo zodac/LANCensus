@@ -39,11 +39,11 @@ test("the notification settings can be changed, and tested", async ({ page }) =>
     expect(problems.splice(0)).toHaveLength(1) // the browser logs the refused request
     await page.getByLabel("Apprise address").fill("http://127.0.0.1:1/notify/secret")
     await page.getByRole("button", { name: "Send a test" }).click() // before it is saved
-    await expect(page.getByText("Apprise accepted it.")).toBeVisible()
+    await expect(page.getByText("Notification successfully sent")).toHaveClass("text-online")
     await save.click()
     await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
     await page.getByRole("button", { name: "Send a test" }).click()
-    await expect(page.getByText("Apprise accepted it.")).toBeVisible()
+    await expect(page.getByText("Notification successfully sent")).toBeVisible()
     expect(tested).toEqual([{ tag: "network", url: "http://127.0.0.1:1/notify/secret" }, { tag: "network", url: "http://127.0.0.1:1/notify/secret" }])
 
     await page.reload()

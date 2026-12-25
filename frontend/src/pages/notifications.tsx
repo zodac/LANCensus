@@ -42,7 +42,7 @@ function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
         const body = { url: address(), tag: tag() }
         void run(async () => {
             await change("POST", `${path}/test`, body)
-            return "Apprise accepted it."
+            return "Notification successfully sent"
         })
     }
     return (

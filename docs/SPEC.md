@@ -283,7 +283,7 @@ The logo's slate and sky replace LanLens's indigo. The theme follows the browser
 | Quieter text | `#94a3b8` | `#475569` |
 | Accent: links, selected item | `#38bdf8` | `#0369a1` |
 | Main button | `#38bdf8` with `#0f172a` text | `#0369a1` with white text |
-| Online | `#4ade80` | `#166534` |
+| Online, and what a form did | `#4ade80` | `#166534` |
 | New | `#fbbf24` | `#92400e` |
 | Partly online, in the bars of the last day | `#fbbf24` | `#c08400` |
 | Errors, delete | `#fca5a5` | `#b91c1c` |

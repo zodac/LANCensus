@@ -76,7 +76,7 @@ export function createAction(): Action {
         }
         setBusy(false)
     }
-    return { busy, run, Outcome: () => <><span class="quiet" role="status">{message()}</span><Problem text={problem()} /></> }
+    return { busy, run, Outcome: () => <><span class="text-online" role="status">{message()}</span><Problem text={problem()} /></> }
 }
 
 export interface Option {
