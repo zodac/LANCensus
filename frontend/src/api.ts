@@ -1,4 +1,4 @@
-// The requests of docs/SPEC.md's API section, and what they answer.
+// The requests of .claude/SPEC.md's API section, and what they answer.
 import { createSignal } from "solid-js"
 
 export type Status = "online" | "offline" | "unknown"

@@ -2,7 +2,7 @@
 # ------------------------------------------------------------------------------
 # Script Name:  test_image.sh
 #
-# Description:  Checks a built image: that it keeps to the size limits of docs/SPEC.md, and that it starts the way
+# Description:  Checks a built image: that it keeps to the size limits of .claude/SPEC.md, and that it starts the way
 #               docker-compose.yml runs it (non-root, read-only, no new privileges, no capability but NET_RAW), becomes healthy on the
 #               port it is given, finds another container by scanning, serves the interface, and notices when that one leaves.
 #
@@ -39,7 +39,7 @@ fail() {
 
 check_limit() { # what, value, limit
     echo "${1}: ${2} (limit ${3})"
-    [[ "${2}" -le "${3}" ]] || fail "${1} is over its limit in docs/SPEC.md"
+    [[ "${2}" -le "${3}" ]] || fail "${1} is over its limit in .claude/SPEC.md"
 }
 
 # Unpacked, unlike the size `docker images` gives, which some versions of Docker report compressed

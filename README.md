@@ -271,7 +271,7 @@ npm ci
 npm run dev
 ```
 
-[docs/SPEC.md](docs/SPEC.md) describes how everything works and why.
+[.claude/SPEC.md](.claude/SPEC.md) describes how everything works and why.
 
 The screenshots above aren't in this repository, but in its `readme-assets` release. To see what a change makes of them:
 

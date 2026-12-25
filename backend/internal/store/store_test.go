@@ -172,7 +172,7 @@ func TestAReplyResetsTheCount(t *testing.T) {
 	f.wantPresence(macA, period{0, -1})
 }
 
-// The old app marked every device offline when a scan failed.
+// A failed scan must not mark every device offline.
 func TestFailedScans(t *testing.T) {
 	f := newFixture(t)
 	f.scan(0, lan, see(macA, "192.168.1.10"))
@@ -294,7 +294,7 @@ func TestAddByHand(t *testing.T) {
 	if err != nil || !created {
 		t.Fatalf("created %t, error %v", created, err)
 	}
-	// The old app made a second device for another letter case, and cut names at a slash
+	// Another letter case must not make a second device, nor a slash cut the name short
 	again, created, err := f.AddDevice(t.Context(), macA, "Other", "")
 	if err != nil || created || again != id {
 		t.Errorf("id %d, created %t, error %v", again, created, err)
@@ -485,7 +485,7 @@ func TestNotificationSettingsAreSeededOnce(t *testing.T) {
 	}
 }
 
-// The old app let the environment override what was saved in the app.
+// The environment must not override what was saved in the app.
 func TestScanIntervalIsSeededOnce(t *testing.T) {
 	f := newFixture(t)
 	check := func(want string) {

@@ -16,8 +16,6 @@
 # The AI sandbox's Claude Code state (login, transcripts, memory) - see ai-sandbox/README.md#persistence.
 # Holds OAuth tokens, so must never be committed (the directory also ignores itself).
 .claude-history/
-# The old app, to read while rewriting it
-/reference/
 
 # Build output
 /readme-assets/

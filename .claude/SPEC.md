@@ -3,10 +3,7 @@
 A small self-hosted device inventory for a home network. It scans the network, lets you name and categorise devices and give them owners and rooms,
 joins the several MAC addresses of one device, shows uptime, and signs you in through your own OpenID Connect provider, such as Authelia.
 
-This is a new application. It replaces a fork of [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg, whose behaviour it keeps where
-listed below. During development the fork's code is in `reference/`, which git ignores. **Write everything from scratch:** WatchYourLAN is an
-inspiration for behaviour, and none of its code or design is copied. Only the owner's own build scripts are reused. This document is complete without
-it.
+It is inspired by [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg, but none of its code or design is copied.
 
 **Status words:** *Decided* sections are settled with the owner. Points marked **Proposed** are recommendations that can still change.
 
@@ -23,17 +20,17 @@ Decided.
 - **One container**, on the host's network, beside a PostgreSQL container.
 - **Works with no internet access.** No CDN, remote fonts or remote icons. Only the [update check](#update-check), which is off, needs it.
 
-| Limit | Value | Prototype |
-| ----- | ----- | --------- |
-| Program | 15 MB | 11.5 MB |
-| Image, unpacked | 25 MB | 20 MB |
-| Third-party Go modules | 15 | 9 |
+| Limit | Value |
+| ----- | ----- |
+| Program | 15 MB |
+| Image, unpacked | 25 MB |
+| Third-party Go modules | 15 |
 
-The gate enforces these. They are guidelines: raise one when a feature is worth it. The prototype had a web server, PostgreSQL, OIDC and its own ARP
-scan, and found the same devices as `arp-scan`.
+The gate enforces these. They are guidelines: raise one when a feature is worth it.
 
 **Left out:** agents on other networks, VLAN tags, `nmap`, IPv6 discovery, Home Assistant packaging, merge suggestions, bulk edit, importing from
-WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, selectable themes, translations.
+WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, selectable themes, translations, a topology map, a list of the
+notifications sent, archived devices.
 
 ## Technology
 
@@ -235,12 +232,6 @@ it runs LANCensus.
 
 ## Interface
 
-The look and layout follow [LanLens](https://github.com/AlexRosbach/LanLens) (Decided), cut down to this app's features. Its device list and device
-page are in `reference/docs/ui-reference/`. Those pictures show the style: where they differ from this section, this section wins.
-
-**Take its design, not its code.** LanLens uses React and Tailwind, with 17,000 lines of interface. Ours is SolidJS with a small stylesheet. If any
-of its code or images are ever copied into the app, its MIT notice must go with them.
-
 ### Layout
 
 - **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (categories, owners and
@@ -298,7 +289,7 @@ cookie, which no page can set, and the browser sends it anyway.
 
 ### Colours and type
 
-The logo's slate and sky replace LanLens's indigo. The theme follows the browser's light or dark setting, until the button in
+The colours are the logo's slate and sky. The theme follows the browser's light or dark setting, until the button in
 the top bar switches to the other one (Decided). The browser remembers that. Switching back follows its setting again.
 
 | Use | Dark | Light |
@@ -315,7 +306,7 @@ the top bar switches to the other one (Decided). The browser remembers that. Swi
 | Partly online, in the bars of the last day | `#fbbf24` | `#c08400` |
 | Errors, delete | `#fca5a5` | `#b91c1c` |
 
-- **Proposed:** offline is the quieter text colour, not LanLens's red. A phone or laptop being off is normal at home, so red is kept for problems.
+- **Proposed:** offline is the quieter text colour, not red. A phone or laptop being off is normal at home, so red is kept for problems.
 - Pills are rectangles with slightly rounded corners, always one line, and a label too long for that is cut short. Pills use their colour as text on a
   faint tint of it. The presets are readable in both themes. A custom
   colour keeps its hue, and is drawn lighter in the dark theme or darker in the light one as far as reading it needs. Colour is never the
@@ -324,11 +315,6 @@ the top bar switches to the other one (Decided). The browser remembers that. Swi
   Both are built in: all Latin letters in weights 400 to 700, about 85 KB. Other scripts use the system's font. `generate_fonts.sh` makes the
   files, as the ready-made web versions have no slashed zero.
 - Everything works from the keyboard with a visible focus outline, and text meets WCAG AA contrast.
-
-### Left out of LanLens's interface
-
-Dashboards, topology map, services directory, DHCP monitor, deep scan, notification list, forms for other settings, archived devices, connect buttons,
-and a language switch.
 
 ## API
 
@@ -395,6 +381,7 @@ A port scan answers with a line of JSON for each open port as it is found, then 
     dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` is on: scanning was tested with it on Docker 29.
 12. In `docker-compose.yml` the database is hardened the same way, runs as its own user, with no capabilities, and keeps its data in a named volume.
     The file's format and hardening follow diurnal's.
+13. Without a sign-in, firewall the port or keep the app behind the sign-in of a reverse proxy.
 
 Accepted risks (Decided), after a review in December 2026:
 
@@ -442,12 +429,12 @@ file, and setting both is an error. Unquoted numbers and booleans in a Compose f
 The OIDC names match diurnal's. The app is on the host's network, so it reaches other containers through `127.0.0.1` and a published port, never by
 container name. Document `HOST=127.0.0.1` for use behind a reverse proxy.
 
-## Mistakes not to repeat
+## Regressions to guard against
 
-Each was found in the old app, and each needs a test here.
+Each needs a test.
 
-| Old behaviour | Covered by |
-| ------------- | ---------- |
+| Behaviour | Covered by |
+| --------- | ---------- |
 | A failed scan marked every device offline | Scanning 4 |
 | A rescan started a second loop beside the first, sharing state without locks | Scanning 1 |
 | Editing and deleting were unauthenticated `GET`s | Security 1 and 8 |
@@ -461,15 +448,13 @@ Each was found in the old app, and each needs a test here.
 
 ## Build, test and release
 
-Adapt the workflows and scripts in `reference/.github`, which follow the owner's other projects.
-
 - `VERSION` holds the bare next version. An image built by hand takes its version from there too. `RELEASE_NOTES.md` is optional
   text for the top of the next GitHub release, and is emptied after it.
 - **Releases:** a push to `main` that changes the app is a release. The gate runs, `THIRD_PARTY_NOTICES.txt` is regenerated, the image is built for
   `amd64` and `arm64`, the commit is tagged, a GitHub release is created, and `VERSION` moves to the next patch. A minor or major release is a hand
   edit of `VERSION`.
-- **Before 1.0.0** the GitHub release is a pre-release, and no image is published. From 1.0.0, `zodac/lancensus:<version>` and `latest` go to Docker
-  Hub.
+- **Before 1.0.0**, which the owner calls after a review, the GitHub release is a pre-release, and no image is published. From 1.0.0,
+  `zodac/lancensus:<version>` and `latest` go to Docker Hub.
 - The publish workflow can also be started by hand. It is then a dry run unless told otherwise, and releases nothing.
 - **The gate**, `.github/scripts/lint_and_tests.sh`, runs the same locally and on GitHub: workflows, shell, Go tests with the race detector and
   `golangci-lint`, `govulncheck`, frontend types, lint and tests, licence notices, Dockerfile lint, image scan, size limits, Markdown,
@@ -493,21 +478,3 @@ Adapt the workflows and scripts in `reference/.github`, which follow the owner's
 BSD Zero Clause. LANCensus takes ideas and behaviour from WatchYourLAN (MIT) but none of its code, so its notice isn't needed. The README and the
 About page credit it, and Lucide (ISC and MIT), Chivo (OFL 1.1) and Swagger UI (Apache 2.0) too. The image carries the licence
 texts of everything compiled into the program.
-
-## Build order
-
-In order, each finished and tested before the next. Versions stay at 0.x, as pre-releases, until every step is done.
-Finishing a step raises the minor version.
-
-| Step | Contents | Done when |
-| ---- | -------- | --------- |
-| 1. VLAN trial | A throwaway program that sends ARP requests over a raw socket and reads the replies | **Done.** It found 21 devices on the owner's network, so `arp-scan` isn't needed. Tags worked on a virtual network, but the owner's has none, so VLANs were dropped |
-| 2. Foundation | Repository layout, gate, settings, database and migrations, `/healthz`, Dockerfile | The empty app starts in a `scratch` image as non-root, and the gate passes with the size limits |
-| 3. Core | Scanner, devices, presence and coverage, API, Apprise, network tools | Everything under Behaviour works through the API, except uptime percentages and branding |
-| 4. Interface | Device list, device page, categories, owners, rooms, merge and split, About | It matches the Interface section, and works offline, on a phone, in light and dark. A laptop's Wi-Fi and Ethernet show as one device |
-| 5. Backup | Backup and restore of devices, categories, owners and rooms. It replaces an import from WatchYourLAN, which isn't needed | A fresh system that restores a backup gives the same backup again |
-| 6. Sign-in | OIDC with any provider that sends groups, roles, a password, a README example of the client | The route test passes, against a fake issuer |
-| 7. Uptime | Percentages, timeline, retention, offline notifications | A 30-day figure survives a restart and a scanner outage |
-| 8. Finish | Branding settings, README, screenshots, then the owner's review and tuning | The owner calls it 1.0.0. Until then it stays a pre-release |
-
-Without sign-in enabled, firewall the port or keep the app behind the reverse proxy's own sign-in.

@@ -144,7 +144,7 @@ func waitFor(t *testing.T, what string, condition func() bool) {
 	}
 }
 
-// The old app started a second loop for each rescan.
+// A rescan must not start a second loop beside the first.
 func TestNeverTwoScansAtOnce(t *testing.T) {
 	network := &fakeNetwork{hold: 20 * time.Millisecond}
 	m, _ := newMonitor(t, network, nil)
