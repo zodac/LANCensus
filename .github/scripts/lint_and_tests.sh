@@ -43,14 +43,14 @@ host_gid="$(id -g)"
 
 GO_DOCKER_ARGS=() # more options for in_go_image
 
-# Runs a command in backend/, as the current user, with Go's caches kept between runs
+# Runs a command in backend/, as the current user, with Go's caches kept between runs, and the build tag of the Dockerfile
 in_go_image() {
     local image="${1}"
     shift
     mkdir -p "${CACHE_DIR}"
     docker run --rm -u "${host_uid}:${host_gid}" "${GO_DOCKER_ARGS[@]}" \
         -e HOME=/cache -e GOPATH=/cache/go -e GOCACHE=/cache/go-build -e GOLANGCI_LINT_CACHE=/cache/golangci-lint \
-        -e GOFLAGS=-buildvcs=false \
+        -e GOFLAGS="-buildvcs=false -tags=nopgxregisterdefaulttypes" \
         -v "${CACHE_DIR}:/cache" -v "${PWD}/backend:/src" -w /src "${image}" "${@}"
 }
 

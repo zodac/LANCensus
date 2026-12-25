@@ -38,7 +38,7 @@ WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, 
 | Part | Choice |
 | ---- | ------ |
 | Web server | `net/http` |
-| Database | `jackc/pgx/v5` with plain SQL. Numbered migrations embedded in the program and run at startup |
+| Database | `jackc/pgx/v5` with plain SQL. Numbered migrations embedded in the program and run at startup. Built with the tag `nopgxregisterdefaulttypes`, which saves 1.4 MB (Decided): so never use `QueryExecModeExec` or `QueryExecModeSimpleProtocol`, which need what it leaves out |
 | Sign-in | `coreos/go-oidc` and `golang.org/x/oauth2`. Sign-ins at the same time share one request for the provider's configuration, with `golang.org/x/sync`, which `pgx` needs anyway |
 | Cron schedules | `robfig/cron/v3`, only to read them and find the next time. It has no dependencies |
 | Logging | `log/slog` |

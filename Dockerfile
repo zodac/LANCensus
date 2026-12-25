@@ -26,9 +26,10 @@ COPY VERSION ./
 ARG TARGETOS TARGETARCH
 # Empty: the version in the VERSION file
 ARG VERSION=""
+# The tag leaves out what pgx only needs for query modes that aren't used here: 1.4 MB. The gate tests with the same tag
 # The file capability gives a non-root user raw sockets. It works with `no-new-privileges` too
 RUN CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
-        go build -trimpath -ldflags="-s -w -X main.version=${VERSION:-$(cat VERSION)}" -o /lancensus ./cmd/lancensus \
+        go build -trimpath -tags nopgxregisterdefaulttypes -ldflags="-s -w -X main.version=${VERSION:-$(cat VERSION)}" -o /lancensus ./cmd/lancensus \
     && setcap cap_net_raw+ep /lancensus
 
 
