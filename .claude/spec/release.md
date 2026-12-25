@@ -13,6 +13,10 @@
   and the image in a real browser on a network without internet access.
 - `--quiet` prints one line for each step, and only the end of the log of one that fails. The full logs stay in the cache directory.
 - Independent gate steps run at the same time. Tests that need PostgreSQL start a throwaway container.
+- `.github/scripts/benchmark.sh` measures the speed, memory and processor time with a large home, or compares versions: `HEAD .` shows what uncommitted
+  changes do. Run it for a change to a query, the device list, the limits or PostgreSQL's settings. It isn't in the gate, as its numbers depend on the
+  machine. It uses the limits and settings of `doc/docker-compose-example.yml`.
+- Scripts remove their containers with `docker rm -fv`, as PostgreSQL's image otherwise leaves a volume behind each time.
 - The scanner sits behind an interface so that its rules are tested without a network. Its packets are tested for real between network namespaces
   or containers.
 - Linter settings come from the `code-quality-config` submodule, except Go's (`backend/.golangci.yml`), which it doesn't have. A monthly workflow

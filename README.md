@@ -308,6 +308,13 @@ The screenshots above aren't in this repository, but in its `readme-assets` rele
 .github/scripts/generate_screenshots.sh zodac/lancensus readme-assets
 ```
 
+To see what a change does to the speed and memory use, compare it with the last commit. This invents a home with 250 devices and a year of history,
+and takes a few minutes:
+
+```sh
+.github/scripts/benchmark.sh HEAD .
+```
+
 ## Releases
 
 A push to `main` that changes the app is released on [GitHub](https://github.com/zodac/LANCensus/releases), and as

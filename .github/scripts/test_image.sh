@@ -26,7 +26,7 @@ port=6100 # not the default, so that this also tests PORT
 
 # shellcheck disable=SC2329  # called by the trap
 clean_up() {
-    docker rm -f "${name}" "${name}-db" "${name}-neighbour" >/dev/null 2>&1 || true
+    docker rm -fv "${name}" "${name}-db" "${name}-neighbour" >/dev/null 2>&1 || true
     docker network rm "${name}" >/dev/null 2>&1 || true
     rm -rf "${work_dir}"
 }

@@ -28,7 +28,7 @@ host_gid="$(id -g)"
 
 # shellcheck disable=SC2329  # called by the trap
 clean_up() {
-    docker rm -f "${name}" "${name}-wifi" "${name}-cable" >/dev/null 2>&1 || true
+    docker rm -fv "${name}" "${name}-wifi" "${name}-cable" >/dev/null 2>&1 || true
     docker network rm "${name}" >/dev/null 2>&1 || true
     rm -rf "${work_dir}"
 }

@@ -62,7 +62,7 @@ step_go() {
     # The tests share the database's network, so it is at 127.0.0.1 to them and nothing is published
     local database="lancensus-gate-db-${$}"
     # shellcheck disable=SC2064  # expanded now, as the variable is gone by the time the trap runs
-    trap "docker rm -f '${database}' >/dev/null 2>&1 || true" EXIT
+    trap "docker rm -fv '${database}' >/dev/null 2>&1 || true" EXIT
     docker run -d --rm --name "${database}" --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=gate "${POSTGRES_IMAGE}" >/dev/null
     # Over TCP, as PostgreSQL first starts without it to set itself up
     local ready=false
@@ -92,7 +92,7 @@ step_go() {
 step_network() {
     local name="lancensus-gate-network-${$}" subnet="10.213.78"
     # shellcheck disable=SC2064  # expanded now, as the variable is gone by the time the trap runs
-    trap "docker rm -f '${name}' >/dev/null 2>&1 || true; docker network rm '${name}' >/dev/null 2>&1 || true" EXIT
+    trap "docker rm -fv '${name}' >/dev/null 2>&1 || true; docker network rm '${name}' >/dev/null 2>&1 || true" EXIT
     in_go_image "${GO_IMAGE}" go test -c -o /cache/arp.test ./internal/arp
     docker network create --subnet "${subnet}.0/24" "${name}" >/dev/null
     docker run -d --name "${name}" --network "${name}" --ip "${subnet}.20" "${POSTGRES_IMAGE}" sleep 120 >/dev/null
