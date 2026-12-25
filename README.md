@@ -95,7 +95,7 @@ give the path.
 | `APPRISE_URL` †                                               | Where to send notifications, such as `http://127.0.0.1:8000/notify/lancensus`                    | None: off                   |
 | `APPRISE_TAG`                                                 | Which of Apprise's services to use                                                               | Those without a tag         |
 | `NOTIFY_EVENTS`                                               | What to notify about. See [Notifications](#notifications)                                        | All but `ip-changed`        |
-| `NOTIFY_OFFLINE_HOURS`                                        | How many hours a known device is offline before a notification                                   | `24`                        |
+| `NOTIFY_OFFLINE_HOURS`                                        | Hours a device that isn't new is offline before a notification                                   | `24`                        |
 | `APP_URL`                                                     | How your browser reaches LANCensus, such as `https://lancensus.example.com`                      | Required for OpenID Connect |
 | `APP_TITLE`                                                   | A name of your own for the app                                                                   | `LANCensus`                 |
 | `APP_UPDATE_CHECK_ENABLED`                                    | Check for a newer version at startup. See [Updates](#updates)                                    | `false`                     |
@@ -208,7 +208,7 @@ from 0.8 or earlier. After that, only the Settings page changes them.
 |--------------|-----------------------------------------------------------------------------------------------|
 | `new`        | a new device was found                                                                        |
 | `deleted`    | somebody deleted a device                                                                     |
-| `offline`    | a known device hasn't been seen for `NOTIFY_OFFLINE_HOURS`                                    |
+| `offline`    | a device that isn't new hasn't been seen for `NOTIFY_OFFLINE_HOURS`                           |
 | `returned`   | such a device is back online                                                                  |
 | `scanning`   | a network can't be scanned, or can be again                                                   |
 | `ip-changed` | a listed device has a new IP address. Off by default, as it can happen often                  |

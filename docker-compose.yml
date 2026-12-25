@@ -53,7 +53,7 @@ services:
       APPRISE_TAG: ""  # which of Apprise's services to use. Empty uses those without a tag
       APPRISE_URL: ""  # such as http://127.0.0.1:8000/notify/lancensus. Empty turns them off
       NOTIFY_EVENTS: "new,deleted,offline,returned,scanning"  # or none. There is also ip-changed
-      NOTIFY_OFFLINE_HOURS: "24"  # how long a known device is offline before a notification
+      NOTIFY_OFFLINE_HOURS: "24"  # how long a device that isn't new is offline before a notification
       # Your own name and images. An image must be mounted into the container, and this is its path there
       APP_FAVICON: ""  # empty uses the logo
       APP_LOGO: ""

@@ -7,7 +7,7 @@ import { createAction, Field, Problem } from "../parts"
 const events: Array<{ event: NotificationEvent, label: string }> = [
     { event: "new", label: "A new device is found" },
     { event: "deleted", label: "A device is deleted" },
-    { event: "offline", label: "A known device has been offline for some hours" },
+    { event: "offline", label: "A device that isn't new has been offline for some hours" },
     { event: "returned", label: "A device is back, after a notification that it was offline" },
     { event: "scanning", label: "A network can't be scanned, or works again" },
     { event: "ip-changed", label: "A device that is already listed has a new IP address" },

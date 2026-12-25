@@ -69,18 +69,21 @@ test("a device is edited in its page, and Cancel changes nothing", async ({ page
     const edit = page.getByRole("button", { name: "Edit" })
     await edit.click()
     await expect(page.getByRole("dialog")).toHaveCount(0)
-    await expect(page.getByLabel("Name")).toBeFocused()
+    await expect(page.locator("form.device-header")).toBeFocused() // and no field
     await page.getByLabel("Name").fill("Teapot")
     await page.getByLabel("Notes").fill("Broken")
     await page.getByRole("button", { name: "Cancel" }).click()
     await expect(edit).toBeFocused()
     await expect(page.locator("h1")).toHaveText("Kettle")
-    await expect(page.locator(".notes")).toHaveText("None")
+    await expect(page.getByRole("heading", { name: "Notes" })).toHaveCount(0)
 
     await edit.click()
     await expect(page.getByLabel("Name")).toHaveValue("Kettle")
     await page.getByLabel("Notes").fill("In the kitchen")
     await page.getByLabel("Category").selectOption("Phone")
+    await page.getByLabel("Vendor").fill("Acme")
+    await expect(page.getByLabel("New", { exact: true })).not.toBeChecked()
+    await page.getByLabel("New", { exact: true }).check()
     await page.getByLabel("Name").fill("Teapot")
     await page.route(`**/api/devices/${String(added.id)}`, route => route.fulfill({ status: 500, json: { error: "it broke" } }))
     await page.keyboard.press("Enter")
@@ -91,12 +94,15 @@ test("a device is edited in its page, and Cancel changes nothing", async ({ page
     await page.getByRole("button", { name: "Save" }).click()
     await expect(page.locator("h1")).toHaveText("Teapot")
     await expect(page.locator(".notes")).toHaveText("In the kitchen")
-    await expect(page.locator(".device-header").getByText("Phone")).toBeVisible()
+    await expect(page.locator(".device-header .name-line").nth(1)).toHaveText("Phone") // below the name
+    await expect(page.locator(".facts")).toContainText(/Vendor\s*Acme/)
+    await page.getByRole("button", { name: "New: mark as no longer new" }).click()
+    await expect(page.getByRole("button", { name: /^New/ })).toHaveCount(0)
     await expect(page.getByRole("alert")).toHaveCount(0)
     await request.delete(`/api/devices/${String(added.id)}`)
 })
 
-test("new devices are marked as known, and ticked ones deleted", async ({ page, request }) => {
+test("new devices are marked as no longer new, and ticked ones deleted", async ({ page, request }) => {
     await page.goto("/")
     const row = page.getByRole("row").filter({ has: page.getByRole("button", { name: /^New/ }) }).first()
     const mac = /([0-9A-F]{2}:){5}[0-9A-F]{2}/.exec(await row.innerText())?.[0] ?? "?"
@@ -170,16 +176,19 @@ test("a device's page shows its uptime, and it can be muted", async ({ page, req
     await page.goto(`/devices/${String(wifi?.id)}`)
     await expect(page.locator(".facts")).toContainText(/Uptime, 30 days\s*100%/)
     await expect(page.getByRole("img", { name: "Online in the last 30 days: 100%" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Addresses" })).toHaveCount(0) // it has only one
+    await expect(page.locator("h1 + .pill")).toHaveText("Online")
+    await expect(page.locator(".facts")).toContainText(/Online for\s*(Less than a minute|\d+ minutes?)(?! ago)/)
     await page.getByRole("button", { name: "24 hours" }).click()
+    await expect(page.getByText("Each bar is an hour")).toBeVisible()
+    await page.locator("svg.timeline").hover({ position: { x: 2, y: 5 } })
+    await expect(page.locator("svg.timeline title")).toHaveText(/^Unknown: .* \d\d:00:00 to /) // before it was first seen
     await expect(page.getByRole("img", { name: "Online in the last 24 hours: 100%" })).toBeVisible()
 
     await page.getByRole("button", { name: "Edit" }).click()
     await page.getByLabel("Notifications off").check()
     await page.getByRole("button", { name: "Save" }).click()
     await page.getByRole("button", { name: "Edit" }).click()
-    await expect(page.getByText("Each bar is an hour")).toBeVisible()
-    await page.locator("svg.timeline").hover({ position: { x: 2, y: 5 } })
-    await expect(page.locator("svg.timeline title")).toHaveText(/^Unknown: .* \d\d:00:00 to /) // before it was first seen
     await expect(page.getByLabel("Notifications off")).toBeChecked()
 
     const never = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:06" } })).json() as FoundDevice

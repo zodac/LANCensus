@@ -27,6 +27,7 @@ export interface Device {
     categoryId: number | null
     ownerId: number | null
     roomId: number | null
+    vendorName: string // to show instead of the vendors of its MACs, or empty
     notes: string
     known: boolean
     muted: boolean // no notifications about it

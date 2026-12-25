@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import type { Device, Mac } from "./api"
-import { countDevices, mainMac, narrow, search, sortDevices, targetsOf, type Column, type Filters } from "./devices"
-import { ago } from "./format"
+import { countDevices, hasSeveralAddresses, mainMac, narrow, search, sortDevices, targetsOf, vendorsOf, type Column, type Filters } from "./devices"
+import { ago, lasting } from "./format"
 
 const labels = {
     categories: [{ id: 1, name: "Phone", icon: "phone", colour: "sky" }],
@@ -19,7 +19,7 @@ function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Part
 
 function device(id: number, more: Partial<Device> = {}): Device {
     return {
-        id, name: "", categoryId: null, ownerId: null, roomId: null, notes: "", known: true, muted: false, createdAt: "", status: "online", ip: "",
+        id, name: "", categoryId: null, ownerId: null, roomId: null, vendorName: "", notes: "", known: true, muted: false, createdAt: "", status: "online", ip: "",
         firstSeen: null, lastSeen: null, onlineSince: null, hours: [], hoursUntil: "", macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
     }
 }
@@ -89,6 +89,33 @@ test("the MAC shown is the one with the IP shown", () => {
     expect(targetsOf([laptop])).toEqual(["eth0:10.0.0.0/8", "eth1:10.0.0.0/8"])
 })
 
+test("only several IPs or MACs need a list of addresses", () => {
+    const one = mac("00:00:00:00:00:0a", "10.0.0.5")
+    const address = (target: string, ip: string): Mac["addresses"][number] => ({ target, ip, lastSeen: "" })
+    expect(hasSeveralAddresses(device(1, { macs: [one] }))).toBe(false)
+    expect(hasSeveralAddresses(device(1, { macs: [mac("00:00:00:00:00:0a", "")] }))).toBe(false)
+    expect(hasSeveralAddresses(device(1, { macs: [{ ...one, addresses: [address("a", "10.0.0.5"), address("b", "10.0.0.5")] }] }))).toBe(false)
+    expect(hasSeveralAddresses(device(1, { macs: [{ ...one, addresses: [address("a", "10.0.0.5"), address("b", "10.1.0.5")] }] }))).toBe(true)
+    expect(hasSeveralAddresses(device(1, { macs: [one, mac("00:00:00:00:00:0b", "")] }))).toBe(true)
+})
+
+test("a typed vendor is shown, found and sorted by, instead of those of the MACs", () => {
+    const macs = [
+        mac("00:00:00:00:00:0a", "10.0.0.5", undefined, { vendor: "Intel" }), mac("00:00:00:00:00:0b", "10.0.0.6", undefined, { vendor: "Realtek" }),
+        mac("00:00:00:00:00:0c", "", undefined, { vendor: "Intel" }), mac("00:00:00:00:00:0d", ""),
+    ]
+    const scanned = device(1, { ip: "10.0.0.6", macs })
+    const typed = device(2, { ip: "10.0.0.6", macs, vendorName: "Dell" })
+    expect(vendorsOf(scanned)).toEqual(["Realtek", "Intel"])
+    expect(vendorsOf(typed)).toEqual(["Dell"])
+    expect(vendorsOf({ ...typed, vendorName: " " })).toEqual(["Realtek", "Intel"])
+    expect(vendorsOf(device(3))).toEqual([])
+    const both = [scanned, typed]
+    expect(ids(search(both, "intel", anything, labels))).toEqual([1])
+    expect(ids(search(both, "dell", anything, labels))).toEqual([2])
+    expect(ids(sortDevices(both, { column: "vendor", descending: false }, labels))).toEqual([2, 1])
+})
+
 test("times are relative", () => {
     const now = new Date("2026-03-10T12:00:00Z")
     expect(ago(null, now)).toBe("Never")
@@ -98,6 +125,9 @@ test("times are relative", () => {
     expect(ago("2026-03-10T09:00:00Z", now)).toBe("3 hours ago")
     expect(ago("2026-03-01T09:00:00Z", now)).toBe("1 week ago")
     expect(ago("2024-01-01T00:00:00Z", now)).toBe("2 years ago")
+    expect(lasting("2026-03-10T09:00:00Z", now)).toBe("3 hours")
+    expect(lasting("2026-03-09T09:00:00Z", now)).toBe("1 day")
+    expect(lasting("2026-03-10T11:59:30Z", now)).toBe("Less than a minute")
 })
 
 test("uptime sorts by the share of the scanned hours, and a device without any goes last", () => {

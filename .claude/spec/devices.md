@@ -2,16 +2,18 @@
 
 ## Devices
 
-- **List:** name, category, owner, room, IP (a link to `http://<ip>`), MAC, vendor, last seen or online since, uptime of the last day, known,
+- **List:** name, category, owner, room, IP (a link to `http://<ip>`), MAC, vendor, last seen or online since, uptime of the last day, new,
   online. Refreshes every minute without losing the search, filters, sort or an edit in progress.
-- **Search** by any text shown except times, and by DNS name. Every word must match. **Filter** by category, owner, room, target, known and online, in
+- **Search** by any text shown except times, and by DNS name. Every word must match. **Filter** by category, owner, room, target, new and online, in
   any combination. **Sort** by any column, with IPs in numeric order. Empty cells sort last. The browser remembers filters,
   sort and columns.
 - **Counts** of total, online, offline and new devices, as the tiles in [Device list](interface.md#device-list) describe.
-- **Edit** name, category, owner, room, notes, known and muted. Names may hold any character, `/` included.
-- **Add** a device by hand from its MAC, with an optional name. It starts as known. A MAC that already exists returns the existing device and changes
-  nothing.
-- **Delete** one or several, after a confirmation. A deleted device that is seen again returns as new and unknown.
+- **Edit** name, category, owner, room, vendor, notes, new and muted. The interface calls a device new until a person turns that off (Decided). The
+  database and the API store the opposite, `known`. A typed vendor is shown, searched and sorted by instead of the scanned ones, until it is cleared
+  (Decided). Names may hold any character, `/` included.
+- **Add** a device by hand from its MAC, with an optional name. It doesn't start as new. A MAC that already exists returns the existing device and
+  changes nothing.
+- **Delete** one or several, after a confirmation. A deleted device that is seen again returns as new.
 - **Merge:** choose two or more devices and which to keep. Its details win and it takes the others' MACs. Merged MACs stay merged when next seen.
 - **Split:** detach a MAC into a new device, with its own presence. A device's only MAC can't be detached.
 

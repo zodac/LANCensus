@@ -9,7 +9,7 @@
   | ----- | --------- | ------- |
   | `new` | A scan finds a MAC that isn't in the list | On |
   | `deleted` | Somebody deletes a device, with who did | On |
-  | `offline` | A known device was last seen `NOTIFY_OFFLINE_HOURS` ago or longer | On |
+  | `offline` | A device that isn't new was last seen `NOTIFY_OFFLINE_HOURS` ago or longer | On |
   | `returned` | A device is online again after an `offline` notification was sent. Otherwise its return isn't news | On |
   | `scanning` | A target begins to fail, or works again. Not when only the reason changes. A restart forgets it, so one that still fails is sent again | On |
   | `ip-changed` | A MAC that is in the list already answers from another IP on the same target. It is never a new device | Off |

@@ -42,6 +42,22 @@ export function mainMac(device: Device): Mac | undefined {
     return holders.find(mac => mac.status === "online") ?? holders[0] ?? device.macs[0]
 }
 
+// Whether its addresses need a list. Several MACs always do, even with one IP, as only the list can split them again.
+export function hasSeveralAddresses(device: Device): boolean {
+    return device.macs.length > 1 || new Set(device.macs.flatMap(mac => mac.addresses.map(address => address.ip))).size > 1
+}
+
+// The vendors to show: the one that somebody typed, or otherwise those of its MACs, with the one of the MAC shown first.
+export function vendorsOf(device: Device): string[] {
+    const typed = filled(device.vendorName)
+    return typed === undefined ? scannedVendors(device) : [typed]
+}
+
+export function scannedVendors(device: Device): string[] {
+    const found = [mainMac(device), ...device.macs].map(mac => filled(mac?.vendor)).filter(vendor => vendor !== undefined)
+    return [...new Set(found)]
+}
+
 export function categoryOf(device: Device, categories: Category[]): Category | undefined {
     return categories.find(category => category.id === device.categoryId)
 }
@@ -75,7 +91,8 @@ function matchesSearch(device: Device, words: string[], labels: Labels): boolean
         categoryOf(device, labels.categories)?.name ?? "",
         ownerOf(device, labels.owners)?.name ?? "",
         roomOf(device, labels.rooms)?.name ?? "",
-        ...device.macs.flatMap(mac => [mac.mac, mac.vendor, mac.dnsName, ...mac.addresses.map(address => address.ip)]),
+        ...vendorsOf(device),
+        ...device.macs.flatMap(mac => [mac.mac, mac.dnsName, ...mac.addresses.map(address => address.ip)]),
     ].join("\n").toLowerCase()
     return words.every(word => text.includes(word))
 }
@@ -131,7 +148,7 @@ const sortValues: Record<Column, (device: Device, labels: Labels) => string | nu
     owner: (device, labels) => ownerOf(device, labels.owners)?.name,
     room: (device, labels) => roomOf(device, labels.rooms)?.name,
     ip: device => device.ip === "" ? undefined : ipNumber(device.ip),
-    vendor: device => filled(mainMac(device)?.vendor),
+    vendor: device => vendorsOf(device)[0],
     status: device => statusOrder[device.status],
     // Negative, so that the first click puts the most and the latest at the top
     uptime: device => {

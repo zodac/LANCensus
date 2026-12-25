@@ -28,7 +28,7 @@ export function LabelPill(props: { label: { name: string, colour: string }, titl
 export function NewBadge(props: { label: string, onClick(): void }): JSX.Element {
     return (
         <Show when={mayEdit()} fallback={<span class="pill new">New</span>}>
-            <button type="button" class="pill new" title="Mark as known" aria-label={props.label} onClick={() => { props.onClick() }}>New</button>
+            <button type="button" class="pill new" title="Mark as no longer new" aria-label={props.label} onClick={() => { props.onClick() }}>New</button>
         </Show>
     )
 }

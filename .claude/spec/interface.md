@@ -28,21 +28,24 @@ The home page, from top to bottom:
 Dragging a column's header with a mouse moves the column. A menu at the right end of the header, which stays there while the table scrolls, shows,
 hides and moves columns, also from the keyboard, and resets them. The device column can't be hidden. Hidden columns are still searched.
 
-"New" means not yet known. Clicking the badge marks the device as known. Ticking rows shows a bar with **Merge** and **Delete**, which
-only ever act on ticked rows that the filters show. The table takes the whole width of the window, and scrolls inside its panel where the columns need
-more. The columns are as wide as all devices need, also those that the search, menus and tabs hide, so filtering never changes the widths. A phone
-has the same columns and menu, and the page itself never scrolls sideways.
+"New" means that nobody has confirmed the device yet. Clicking the badge does, and removes it. Ticking rows shows a bar with **Merge** and **Delete**,
+which only ever act on ticked rows that the filters show. The table takes the whole width of the window, and scrolls inside its panel where the
+columns need more. The columns are as wide as all devices need, also those that the search, menus and tabs hide, so filtering never changes the
+widths. A phone has the same columns and menu, and the page itself never scrolls sideways.
 
 ## Device page
 
 It opens with a short animation, except where the browser asks for reduced motion.
 
-1. A header panel: icon, name, category, owner, room and status, with small boxes for IP, MAC, last seen or online since, and 30-day uptime.
-2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the timeline below them, and the same times as a
-   list), **Addresses** (each MAC with its IP on each target, vendor, DNS name if it has one, first and last seen, and **Split**), **Notes**, and
-   **Network tools** (Wake-on-LAN and port scan).
-3. **Edit**, in the header, turns the details into fields where they are, without a dialog (Decided): name, category, owner, room, known and
-   notifications off in the header, and the notes in their panel. **Edit** and **Delete** become **Save**, in the main button's colour, and
+1. A header panel: icon, name with status and "New" beside it, and category, owner and room below it (Decided), with small boxes for IP, MAC, vendor,
+   last seen or how long it is online, and 30-day uptime. The status is left out while editing. The vendor is the typed one, or otherwise each
+   different one of its MACs, and its box is left out if there is none.
+2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the bars below them), **Addresses** (each MAC with
+   its IP on each target, DNS name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could
+   otherwise not be split (Decided)), **Notes** (only if there are any, or while editing), and **Network tools** (Wake-on-LAN and port scan).
+3. **Edit**, in the header, turns the details into fields where they are, without a dialog (Decided): name, category, owner, room, vendor, new
+   and notifications off in the header, and the notes in their panel. No field is selected at first (Decided). The empty vendor field shows
+   the scanned one. **Edit** and **Delete** become **Save**, in the main button's colour, and
    **Cancel**. A MAC can't be split off meanwhile.
 4. **Delete**, next to it, asks without a dialog (Decided): **Edit** and **Delete** become **Confirm**, in the colour of **Delete**, and **Cancel**.
    **Cancel** is exactly where **Delete** was, so that a double click deletes nothing. **Confirm** then returns to the list.
@@ -64,13 +67,13 @@ can set, and the browser sends it anyway.
 - **About** has the version, and credits with links to WatchYourLAN, Lucide, Chivo and Swagger UI.
 - Neither ever shows an address or secret of PostgreSQL or OIDC. The Settings page shows the Apprise address, as it is typed there.
 
-## Colours and type
-
-The colours are the logo's slate and sky. The theme follows the browser's light or dark setting, until the button in
 ## Times
 
 Exact times follow the browser's language, but always with 24 hours (Decided).
 
+## Colours and type
+
+The colours are the logo's slate and sky. The theme follows the browser's light or dark setting, until the button in
 the top bar switches to the other one (Decided). The browser remembers that. Switching back follows its setting again.
 
 | Use | Dark | Light |

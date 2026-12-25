@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show, type JSX } from "solid-js"
 import { change, post, type Device } from "../api"
-import { categoryOf, countDevices, displayName, mainMac, narrow, ownerOf, roomOf, search, sortDevices, targetsOf, type Column, type Labels, type Tab } from "../devices"
+import { categoryOf, countDevices, displayName, mainMac, narrow, ownerOf, roomOf, search, sortDevices, targetsOf, vendorsOf, type Column, type Labels, type Tab } from "../devices"
 import { count, exact, macText } from "../format"
 import { Icon } from "../icons"
 import { AddressLink, Ago, CategoryIcon, Choice, Field, FormDialog, labelOptions, LabelPill, NewBadge, StatusPill } from "../parts"
@@ -109,7 +109,7 @@ function Cell(props: { device: Device, column: Column }): JSX.Element {
                     <div class="name-line">
                         <Link to={pageOf(props.device)} class={props.device.name.trim() === "" ? "name quiet" : "name"}>{displayName(props.device)}</Link>
                         <Show when={!props.device.known}>
-                            <NewBadge label={`New: mark ${displayName(props.device)} as known`} onClick={markKnown} />
+                            <NewBadge label={`New: mark ${displayName(props.device)} as no longer new`} onClick={markKnown} />
                         </Show>
                     </div>
                     <div class="name-line">
@@ -124,7 +124,7 @@ function Cell(props: { device: Device, column: Column }): JSX.Element {
         owner: () => <Show when={ownerOf(props.device, state.owners)}>{found => <LabelPill label={found()} />}</Show>,
         room: () => <Show when={roomOf(props.device, state.rooms)}>{found => <LabelPill label={found()} />}</Show>,
         ip: () => <Show when={props.device.ip !== ""}><AddressLink ip={props.device.ip} /></Show>,
-        vendor: () => <>{mainMac(props.device)?.vendor}</>,
+        vendor: () => <>{vendorsOf(props.device)[0]}</>,
         status: () => <StatusPill status={props.device.status} />,
         uptime: () => <Hours hours={props.device.hours} until={props.device.hoursUntil} />,
         lastSeen: () => <span class="quiet"><Ago time={props.device.lastSeen} title={seen()} /></span>,

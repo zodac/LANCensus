@@ -111,7 +111,8 @@ a:hover {
     outline-offset: 2px;
 }
 
-main:focus {
+main:focus,
+.device-header:focus {
     outline: none;
 }
 
@@ -962,7 +963,7 @@ td .mono {
     height: 48px;
 }
 
-/* On a phone the status and buttons go below the name, and don't squeeze it */
+/* On a phone the buttons go below the name, and don't squeeze it */
 .device-header .grow {
     flex-basis: 150px;
 }
@@ -983,10 +984,6 @@ td .mono {
     align-items: flex-start;
 }
 
-.device-header.editing > .pill {
-    margin-top: 7px;
-}
-
 .header-fields {
     display: flex;
     flex-wrap: wrap;
@@ -1003,6 +1000,11 @@ td .mono {
     min-width: 0;
     font-size: 18px;
     font-weight: 600;
+}
+
+.vendor-input {
+    flex: 0 1 240px;
+    min-width: 0;
 }
 
 textarea.notes {
@@ -1117,9 +1119,9 @@ td.uptime {
 .timeline .partial,
 .swatch-partial {
     fill: var(--partial);
+    background: var(--partial);
 }
 
-    background: var(--partial);
 .timeline .offline,
 .swatch-offline {
     fill: var(--quiet);
@@ -1152,12 +1154,12 @@ td.uptime {
 }
 
 /* As low as in the timeline */
-.legend .swatch-offline {
-    height: 5px;
 .legend .swatch-partial {
     height: 9px;
 }
 
+.legend .swatch-offline {
+    height: 5px;
 }
 
 .legend .swatch-unknown {
