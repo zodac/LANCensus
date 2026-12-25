@@ -216,7 +216,8 @@ the settings, gets the next preset.
 
 - **Settings** has a form for the notifications, with the test; one for the scan interval, as a number with a unit or as a cron schedule, above the
   scan targets with the state of the last scan; and **Export** and **Import** for a backup. It has no explanations, and doesn't name the environment
-  variables (Decided). Without an Apprise address the other notification settings are disabled. Only an administrator sees this page.
+  variables (Decided). Without an Apprise address the other notification settings are disabled. Each **Save** is disabled until something
+  differs from what is saved (Decided). Only an administrator sees this page.
 - **About** has the version, and credits with links to WatchYourLAN, Lucide and Chivo.
 - Neither ever shows an address or secret of PostgreSQL or OIDC. The Settings page shows the Apprise address, as it is typed there.
 

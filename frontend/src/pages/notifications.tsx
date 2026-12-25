@@ -17,11 +17,14 @@ const path = "/api/notifications"
 
 // "initial": what is being typed is only replaced by saving it.
 function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
+    const [saved, setSaved] = createSignal(props.initial)
     const [chosen, setChosen] = createSignal(props.initial.events)
     const [hours, setHours] = createSignal(props.initial.offlineHours)
     const [tag, setTag] = createSignal(props.initial.tag)
     const [address, setAddress] = createSignal(props.initial.url)
     const off = (): boolean => address().trim() === ""
+    const changed = (): boolean => address().trim() !== saved().url || tag().trim() !== saved().tag || hours() !== saved().offlineHours
+        || events.some(({ event }) => chosen().includes(event) !== saved().events.includes(event))
     const { busy, run, Outcome } = createAction()
 
     const choose = (event: NotificationEvent, wanted: boolean): void => {
@@ -31,9 +34,10 @@ function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
         event.preventDefault()
         const body = { events: chosen(), offlineHours: hours(), url: address(), tag: tag() }
         void run(async () => {
-            const saved = await patch<NotificationSettings>(path, body)
-            setTag(saved.tag)
-            setAddress(saved.url)
+            const now = await patch<NotificationSettings>(path, body)
+            setSaved(now)
+            setTag(now.tag)
+            setAddress(now.url)
             return "Saved."
         })
     }
@@ -76,7 +80,7 @@ function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
                 </Field>
             </fieldset>
             <div class="tool">
-                <button type="submit" class="main" disabled={busy()}>Save</button>
+                <button type="submit" class="main" disabled={busy() || !changed()}>Save</button>
                 <Show when={!off()}>
                     <button type="button" disabled={busy()} onClick={test}>Send a test</button>
                 </Show>

@@ -59,6 +59,35 @@ test("the notification settings can be changed, and tested", async ({ page }) =>
     await expect(deleted).toBeDisabled()
 })
 
+test("the notification settings can only be saved when one differs", async ({ page, request }) => {
+    const url = "http://127.0.0.1:1/notify/secret"
+    await request.patch("/api/notifications", { data: { url, tag: "network", offlineHours: 48 } })
+    await page.goto("/settings")
+    const save = page.locator(".panel", { hasText: "Apprise address" }).getByRole("button", { name: "Save" })
+    await expect(save).toBeDisabled()
+    const fields = [["Apprise address", url, "http://127.0.0.1:2"], ["Apprise tag", "network", ""], ["Hours offline", "48", "24"]] as const
+    for (const [label, saved, other] of fields) {
+        await page.getByLabel(label).fill(other)
+        await expect(save, label).toBeEnabled()
+        await page.getByLabel(label).fill(saved)
+        await expect(save, label).toBeDisabled()
+    }
+    const event = page.getByLabel("A new device is found")
+    await event.click()
+    await expect(save).toBeEnabled()
+    await event.click()
+    await expect(save).toBeDisabled()
+    await event.click()
+    await save.click()
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+    await expect(save).toBeDisabled()
+    await event.click()
+    await expect(save).toBeEnabled()
+    await save.click()
+    await expect(save).toBeDisabled()
+    await request.patch("/api/notifications", { data: { url: "" } })
+})
+
 test("the scan interval can be changed, also to a cron schedule", async ({ page, request }) => {
     const save = page.locator(".panel", { hasText: "Last scan" }).getByRole("button", { name: "Save" })
     const interval = page.getByLabel("Scan interval")
@@ -66,6 +95,11 @@ test("the scan interval can be changed, also to a cron schedule", async ({ page,
     await page.goto("/settings")
     await expect(interval).toHaveValue("5")
     await expect(unit).toHaveValue("s")
+    await expect(save).toBeDisabled()
+    await interval.fill("6")
+    await expect(save).toBeEnabled()
+    await interval.fill("5")
+    await expect(save).toBeDisabled()
     await unit.selectOption("cron schedule")
     await interval.fill("sometimes")
     await save.click()
@@ -84,5 +118,13 @@ test("the scan interval can be changed, also to a cron schedule", async ({ page,
     await page.reload()
     await expect(interval).toHaveValue("7")
     await expect(unit).toHaveValue("m")
+    await expect(save).toBeDisabled()
+    await unit.selectOption("seconds")
+    await interval.fill("120")
+    await save.click()
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+    await expect(interval).toHaveValue("2")
+    await expect(unit).toHaveValue("m")
+    await expect(save).toBeDisabled()
     await request.patch("/api/scanning", { data: { interval: "5s" } }) // as the other tests expect
 })

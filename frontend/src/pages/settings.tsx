@@ -17,12 +17,21 @@ function IntervalForm(props: { initial: string }): JSX.Element {
     const [amount, setAmount] = createSignal(initial?.amount ?? 5)
     const [unit, setUnit] = createSignal(initial?.unit ?? CRON)
     const [cron, setCron] = createSignal(initial ? "" : props.initial)
+    const typed = (): string => unit() === CRON ? cron().trim() : `${String(amount())}${unit()}`
     const { busy, run, Outcome } = createAction()
     const save = (event: SubmitEvent): void => {
         event.preventDefault()
-        const interval = unit() === CRON ? cron() : `${String(amount())}${unit()}`
+        const body = { interval: typed() }
         void run(async () => {
-            await patch("/api/scanning", { interval })
+            const { interval } = await patch<{ interval: string }>("/api/scanning", body)
+            // As the server writes it: 60 seconds are 1 minute
+            const length = lengthOfTime(interval)
+            if (length) {
+                setAmount(length.amount)
+                setUnit(length.unit)
+            } else {
+                setCron(interval)
+            }
             await refresh()
             return "Saved."
         })
@@ -37,7 +46,7 @@ function IntervalForm(props: { initial: string }): JSX.Element {
                 <input id="interval" class="mono" maxlength="200" autocomplete="off" spellcheck={false} required placeholder="*/15 * * * *" value={cron()} onInput={event => setCron(event.currentTarget.value)} />
             </Show>
             <Choice label="Unit" value={unit()} options={units} onChange={setUnit} />
-            <button type="submit" class="main" disabled={busy()}>Save</button>
+            <button type="submit" class="main" disabled={busy() || typed() === props.initial}>Save</button>
             <Outcome />
         </form>
     )
