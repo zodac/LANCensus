@@ -36,7 +36,8 @@ const (
 	Room  LabelKind = "room"
 )
 
-const defaultIcon = "cpu"
+// DefaultIcon is what a category without an icon gets.
+const DefaultIcon = "cpu"
 
 // Seed fills a new database with the categories, owners and rooms from the settings, and tells whether it did. It does so only once:
 // from then on they are edited in the app, and one that was deleted there doesn't come back.
@@ -132,7 +133,7 @@ func (s *Store) AddCategory(ctx context.Context, name, icon, colour string) (Cat
 		return Category{}, err
 	}
 	if icon == "" {
-		icon = defaultIcon
+		icon = DefaultIcon
 	}
 	if colour == "" {
 		if colour, err = nextColour(ctx, s.pool, "category"); err != nil {

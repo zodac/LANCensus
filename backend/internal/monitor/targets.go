@@ -59,72 +59,73 @@ func longest(targets []arp.Target) time.Duration {
 	return most
 }
 
+// targetList collects the targets of one round of scans, with their states.
+type targetList struct {
+	before  []TargetState // of the last round
+	targets []arp.Target
+	states  []TargetState
+}
+
+// add adds a target with its earlier state, unless it is there already. One that can't be scanned comes with its error.
+func (l *targetList) add(t arp.Target, configured bool, err error) {
+	name := t.String()
+	same := func(s TargetState) bool { return s.Target == name }
+	if slices.ContainsFunc(l.states, same) {
+		return
+	}
+	state := TargetState{Target: name, Interface: t.Interface, configured: configured}
+	if i := slices.IndexFunc(l.before, same); i >= 0 {
+		state = l.before[i]
+		state.Error = ""
+	}
+	if err != nil {
+		state.report(0, err)
+	}
+	l.targets, l.states = append(l.targets, t), append(l.states, state)
+}
+
+// addFailed keeps reporting on what was scanned before on an interface that can't be used now, or on every one if the name is empty. If
+// that is nothing, it reports on the other name instead.
+func (l *targetList) addFailed(interfaceName, instead string, err error) {
+	found := false
+	for _, s := range l.before {
+		if !s.configured && (interfaceName == "" || s.Interface == interfaceName) {
+			l.add(parseTarget(s), false, err)
+			found = true
+		}
+	}
+	if !found {
+		l.add(arp.Target{Interface: instead}, false, err)
+	}
+}
+
 // resolve lists the targets of this round with their earlier states. Interfaces can come, go and change their address at any
 // time, so it is done again for each round. A target that can't be scanned has its error set already.
-func (m *Monitor) resolve() ([]arp.Target, []TargetState) {
-	var (
-		targets []arp.Target
-		states  []TargetState
-	)
-	before := m.State().Targets
-	add := func(t arp.Target, configured bool, err error) {
-		name := t.String()
-		if slices.ContainsFunc(states, func(s TargetState) bool { return s.Target == name }) {
-			return
-		}
-		state := TargetState{Target: name, Interface: t.Interface, configured: configured}
-		if i := slices.IndexFunc(before, func(s TargetState) bool { return s.Target == name }); i >= 0 {
-			state = before[i]
-			state.Error = ""
-		}
-		if err != nil {
-			state.report(0, err)
-		}
-		targets, states = append(targets, t), append(states, state)
-	}
-
+func (m *Monitor) resolve(before []TargetState) ([]arp.Target, []TargetState) {
+	l := targetList{before: before}
 	interfaces := m.options.Interfaces
 	if len(interfaces) == 0 {
 		name, err := m.network.DefaultInterface()
 		if err != nil {
-			// Keep reporting on what was scanned before
-			previous := false
-			for _, s := range before {
-				if !s.configured {
-					add(parseTarget(s), false, err)
-					previous = true
-				}
-			}
-			if !previous {
-				add(arp.Target{Interface: "default route"}, false, err)
-			}
+			l.addFailed("", "default route", err)
 		} else {
 			interfaces = []string{name}
 		}
 	}
 	for _, name := range interfaces {
 		subnets, err := m.network.Subnets(name)
-		for _, subnet := range subnets {
-			add(arp.Target{Interface: name, Subnet: subnet}, false, nil)
-		}
-		if err == nil {
+		if err != nil {
+			l.addFailed(name, name, err)
 			continue
 		}
-		previous := false
-		for _, s := range before {
-			if !s.configured && s.Interface == name {
-				add(parseTarget(s), false, err)
-				previous = true
-			}
-		}
-		if !previous {
-			add(arp.Target{Interface: name}, false, err)
+		for _, subnet := range subnets {
+			l.add(arp.Target{Interface: name, Subnet: subnet}, false, nil)
 		}
 	}
 	for _, s := range m.options.Scans {
-		add(arp.Target{Interface: s.Interface, Subnet: s.Subnet}, true, nil)
+		l.add(arp.Target{Interface: s.Interface, Subnet: s.Subnet}, true, nil)
 	}
-	return targets, states
+	return l.targets, l.states
 }
 
 func parseTarget(s TargetState) arp.Target {

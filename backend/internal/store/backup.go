@@ -1,8 +1,8 @@
 package store
 
 import (
+	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"net/netip"
 	"slices"
@@ -95,7 +95,7 @@ func CheckBackup(format string, version int) error {
 
 // Backup returns the categories, owners, rooms and devices.
 func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
-	b := Backup{Format: backupFormat, Version: backupVersion, CreatedAt: now.UTC().Truncate(time.Second), Devices: []BackupDevice{}}
+	b := Backup{Format: backupFormat, Version: backupVersion, CreatedAt: now.UTC().Truncate(time.Second)}
 	options := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	err := pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, "SELECT name, icon, colour FROM category ORDER BY lower(name), id")
@@ -111,48 +111,7 @@ func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 		if b.Rooms, err = backupLabels(ctx, tx, Room); err != nil {
 			return err
 		}
-
-		addresses := map[string][]BackupAddress{}
-		if rows, err = tx.Query(ctx, "SELECT mac::text, target, host(ip), last_seen FROM mac_address ORDER BY mac, target"); err != nil {
-			return err
-		}
-		var (
-			mac string
-			a   BackupAddress
-		)
-		if _, err = pgx.ForEachRow(rows, []any{&mac, &a.Target, &a.IP, &a.LastSeen}, func() error {
-			addresses[mac] = append(addresses[mac], a)
-			return nil
-		}); err != nil {
-			return err
-		}
-
-		if rows, err = tx.Query(ctx, `
-			SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), coalesce(r.name, ''), d.vendor_name, d.notes, d.known, d.muted,
-				m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
-			FROM device d JOIN device_mac m ON m.device_id = d.id
-			LEFT JOIN category c ON c.id = d.category_id LEFT JOIN owner o ON o.id = d.owner_id
-			LEFT JOIN room r ON r.id = d.room_id
-			ORDER BY d.id, m.mac`); err != nil {
-			return err
-		}
-		var (
-			id, before int64
-			d          BackupDevice
-			m          BackupMAC
-		)
-		into := []any{&id, &d.Name, &d.Category, &d.Owner, &d.Room, &d.VendorName, &d.Notes, &d.Known, &d.Muted, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen}
-		_, err = pgx.ForEachRow(rows, into, func() error {
-			if id != before {
-				before = id
-				b.Devices = append(b.Devices, d)
-			}
-			last := &b.Devices[len(b.Devices)-1]
-			one := m
-			one.Addresses = append([]BackupAddress{}, addresses[m.MAC]...) // never null in the file
-			last.MACs = append(last.MACs, one)
-			return nil
-		})
+		b.Devices, err = backupDevices(ctx, tx)
 		return err
 	})
 	if err != nil {
@@ -169,6 +128,60 @@ func backupLabels(ctx context.Context, tx pgx.Tx, kind LabelKind) ([]BackupLabel
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[BackupLabel])
 }
 
+// backupAddresses returns the addresses of each MAC.
+func backupAddresses(ctx context.Context, tx pgx.Tx) (map[string][]BackupAddress, error) {
+	rows, err := tx.Query(ctx, "SELECT mac::text, target, host(ip), last_seen FROM mac_address ORDER BY mac, target")
+	if err != nil {
+		return nil, err
+	}
+	addresses := map[string][]BackupAddress{}
+	var (
+		mac string
+		a   BackupAddress
+	)
+	_, err = pgx.ForEachRow(rows, []any{&mac, &a.Target, &a.IP, &a.LastSeen}, func() error {
+		addresses[mac] = append(addresses[mac], a)
+		return nil
+	})
+	return addresses, err
+}
+
+func backupDevices(ctx context.Context, tx pgx.Tx) ([]BackupDevice, error) {
+	addresses, err := backupAddresses(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), coalesce(r.name, ''), d.vendor_name, d.notes, d.known, d.muted,
+			m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
+		FROM device d JOIN device_mac m ON m.device_id = d.id
+		LEFT JOIN category c ON c.id = d.category_id LEFT JOIN owner o ON o.id = d.owner_id
+		LEFT JOIN room r ON r.id = d.room_id
+		ORDER BY d.id, m.mac`)
+	if err != nil {
+		return nil, err
+	}
+	devices := []BackupDevice{} // never null in the file
+	var (
+		id, before int64
+		d          BackupDevice
+		m          BackupMAC
+	)
+	into := []any{&id, &d.Name, &d.Category, &d.Owner, &d.Room, &d.VendorName, &d.Notes, &d.Known, &d.Muted, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen}
+	_, err = pgx.ForEachRow(rows, into, func() error {
+		if id != before {
+			before = id
+			devices = append(devices, d)
+		}
+		last := &devices[len(devices)-1]
+		one := m
+		one.Addresses = append([]BackupAddress{}, addresses[m.MAC]...) // never null either
+		last.MACs = append(last.MACs, one)
+		return nil
+	})
+	return devices, err
+}
+
 // check refuses a backup that was damaged or edited wrongly, before anything is stored. It also puts the MACs in their usual form.
 func (b *Backup) check() error {
 	if err := CheckBackup(b.Format, b.Version); err != nil {
@@ -177,8 +190,8 @@ func (b *Backup) check() error {
 	categories, macs := map[string]bool{"": true}, map[string]bool{}
 	for i := range b.Categories {
 		c := &b.Categories[i]
-		if err := errors.Join(plainLabel(c.Name), validLook(c.Icon, c.Colour)); err != nil {
-			return InvalidError(fmt.Sprintf("category %q: %s", c.Name, firstLine(err)))
+		if err := cmp.Or(plainLabel(c.Name), validLook(c.Icon, c.Colour)); err != nil {
+			return InvalidError(fmt.Sprintf("category %q: %s", c.Name, err))
 		}
 		categories[c.Name] = true
 	}
@@ -193,7 +206,7 @@ func (b *Backup) check() error {
 	for i := range b.Devices {
 		d := &b.Devices[i]
 		if err := d.check(categories, owners, rooms, macs); err != nil {
-			return InvalidError(fmt.Sprintf("device %d, %q: %s", i+1, d.Name, firstLine(err)))
+			return InvalidError(fmt.Sprintf("device %d, %q: %s", i+1, d.Name, err))
 		}
 	}
 	return nil
@@ -205,19 +218,14 @@ func checkLabels(kind LabelKind, labels []BackupLabel, version int) (map[string]
 	for _, l := range labels {
 		err := plainLabel(l.Name)
 		if l.Colour != "" || version >= 4 {
-			err = errors.Join(err, validColour(l.Colour))
+			err = cmp.Or(err, validColour(l.Colour))
 		}
 		if err != nil {
-			return nil, InvalidError(fmt.Sprintf("%s %q: %s", kind, l.Name, firstLine(err)))
+			return nil, InvalidError(fmt.Sprintf("%s %q: %s", kind, l.Name, err))
 		}
 		names[l.Name] = true
 	}
 	return names, nil
-}
-
-func firstLine(err error) string {
-	line, _, _ := strings.Cut(err.Error(), "\n")
-	return line
 }
 
 // plainLabel refuses a name that would be stored differently from how the devices refer to it.
@@ -230,7 +238,7 @@ func plainLabel(name string) error {
 }
 
 func (d *BackupDevice) check(categories, owners, rooms, macs map[string]bool) error {
-	if err := errors.Join(validText("name", d.Name, longestName), validText("notes", d.Notes, longestNotes)); err != nil {
+	if err := cmp.Or(validText("name", d.Name, longestName), validText("notes", d.Notes, longestNotes)); err != nil {
 		return err
 	}
 	if d.VendorName != nil {
@@ -253,7 +261,7 @@ func (d *BackupDevice) check(categories, owners, rooms, macs map[string]bool) er
 	for i := range d.MACs {
 		m := &d.MACs[i]
 		mac, err := ParseMAC(m.MAC)
-		if err = errors.Join(err, validText("vendor", m.Vendor, longestName), validText("DNS name", m.DNSName, longestName)); err != nil {
+		if err = cmp.Or(err, validText("vendor", m.Vendor, longestName), validText("DNS name", m.DNSName, longestName)); err != nil {
 			return err
 		}
 		if macs[mac] {

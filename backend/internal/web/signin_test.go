@@ -187,6 +187,28 @@ func TestPasswordAPI(t *testing.T) {
 	}
 }
 
+// A change is logged even if the device can't be read afterwards.
+func TestChangesAreLoggedBeforeAFailure(t *testing.T) {
+	s := newSite(t)
+	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a"}`, http.StatusCreated)
+	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0b"}`, http.StatusCreated)
+	var logged strings.Builder
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	defer slog.SetDefault(before)
+	// Reading a device needs this column, and changing one doesn't
+	if _, err := s.pool.Exec(t.Context(), "ALTER TABLE device_mac RENAME COLUMN tracked_from TO gone"); err != nil {
+		t.Fatal(err)
+	}
+	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0c"}`, http.StatusInternalServerError)
+	s.ask("PATCH", "/api/devices/1", `{"name":"TV"}`, http.StatusInternalServerError)
+	for _, want := range []string{`msg="Added a device" id=3`, `msg="Edited a device" id=1`} {
+		if !strings.Contains(logged.String(), want) {
+			t.Errorf("%s isn't in the log: %s", want, logged.String())
+		}
+	}
+}
+
 func TestActionsAreLogged(t *testing.T) {
 	s := newSite(t)
 	s.api.Auth = auth.New(config.OIDC{Enabled: true, IssuerURL: testIssuer}, config.Password{}, "http://app.example", time.Hour, s.api.Store)

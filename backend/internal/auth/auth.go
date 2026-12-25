@@ -264,15 +264,19 @@ func (a *Auth) cookieName(name string) string {
 
 // setCookie stores a cookie, or deletes it if its length is negative.
 func (a *Auth) setCookie(w http.ResponseWriter, name, value string, length time.Duration) {
+	http.SetCookie(w, newCookie(a.cookieName(name), value, length, a.secure))
+}
+
+// newCookie returns a cookie that only this app's own pages send, or one that deletes it if its length is negative.
+func newCookie(name, value string, length time.Duration, secure bool) *http.Cookie {
 	seconds := int(length.Seconds())
 	if length < 0 {
 		seconds = -1
 	}
 	// #nosec G124 -- Secure can't be set where the app is used over http
-	http.SetCookie(w, &http.Cookie{
-		Name: a.cookieName(name), Value: value, Path: "/", MaxAge: seconds,
-		HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteLaxMode,
-	})
+	return &http.Cookie{
+		Name: name, Value: value, Path: "/", MaxAge: seconds, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode,
+	}
 }
 
 func hash(value string) []byte {

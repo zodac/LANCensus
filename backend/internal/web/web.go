@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -37,16 +38,7 @@ func Handler(database Pinger, api *API, ui fs.FS) http.Handler {
 
 func newHandler(database Pinger, api *API, ui fs.FS) (http.Handler, *routes) {
 	mux := &routes{ServeMux: http.NewServeMux()}
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), healthTimeout)
-		defer cancel()
-		if err := database.Ping(ctx); err != nil {
-			slog.Error("The health check failed", "error", err)
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-	})
+	mux.HandleFunc("GET /healthz", checkDatabase(database))
 	api.register(mux)
 	registerUI(mux, ui, api.Brand, api.Icons)
 	api.registerSignIn(mux)
@@ -75,6 +67,28 @@ func newHandler(database Pinger, api *API, ui fs.FS) (http.Handler, *routes) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		protected.ServeHTTP(w, r)
 	})), mux
+}
+
+// checkDatabase answers the health check. It logs when the database stops answering and when it answers again, and not each time.
+func checkDatabase(database Pinger) http.HandlerFunc {
+	var failing atomic.Bool
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), healthTimeout)
+		defer cancel()
+		err := database.Ping(ctx)
+		switch {
+		case r.Context().Err() != nil: // whoever asked has gone, which says nothing about the database
+		case err == nil && failing.Swap(false):
+			slog.Info("The health check works again")
+		case err != nil && !failing.Swap(true):
+			slog.Error("The health check failed", "error", err)
+		}
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}
 }
 
 // localHost tells whether a request's Host is an IP address, a name that only a local network can have, or APP_URL's. Any
@@ -154,10 +168,15 @@ func Serve(ctx context.Context, address string, handler http.Handler) error {
 	}
 
 	slog.Info("Shutting down")
-	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	return shutDown(context.WithoutCancel(ctx), server, shutdownTimeout)
+}
+
+// shutDown lets the requests in progress finish, and cuts off those that take too long, as they would keep the database open.
+func shutDown(ctx context.Context, server *http.Server, patience time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, patience)
 	defer cancel()
-	if err = server.Shutdown(stopCtx); err != nil {
-		return fmt.Errorf("stop: %w", err)
+	if err := server.Shutdown(ctx); err != nil {
+		return fmt.Errorf("stop: %w", errors.Join(err, server.Close()))
 	}
 	return nil
 }

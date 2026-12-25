@@ -3,7 +3,7 @@ package monitor
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -77,6 +77,8 @@ type Monitor struct {
 	pruned  time.Time      // only the scan loop uses it
 	named   time.Time      // when the missing names were last looked up. Only the scan loop uses it
 
+	failures failures // of the database
+
 	lock     sync.Mutex // for the rest
 	interval schedule.Schedule
 	earlier  *schedule.Schedule // the interval at the end of the last round, if it has changed since
@@ -104,13 +106,15 @@ func (m *Monitor) Run(ctx context.Context) {
 // wait returns when it is time for the next scan, with why. A new interval counts from when it was set.
 func (m *Monitor) wait(ctx context.Context) string {
 	for {
+		next := m.Interval().Next(time.Now())
+		slog.Debug("Waiting for the next scan", "at", next)
 		select {
 		case <-ctx.Done():
 			return ""
 		case <-m.wake:
 			return manualScan
 		case <-m.changed:
-		case <-time.After(time.Until(m.Interval().Next(time.Now()))):
+		case <-time.After(time.Until(next)):
 			return scheduledScan
 		}
 	}
@@ -190,7 +194,7 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	began := time.Now()
 	kind = m.begin(kind)
 	before := m.State().Targets
-	targets, states := m.resolve()
+	targets, states := m.resolve(before)
 	m.logTargets(states)
 	m.lock.Lock()
 	m.duration = longest(targets)
@@ -200,20 +204,18 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	if ctx.Err() != nil {
 		return
 	}
-	recorded := store.Recorded{}
-	from := map[string]string{} // the interface that each new MAC was seen on
-	for i, result := range results {
-		recorded.New, recorded.Moved = append(recorded.New, result.New...), append(recorded.Moved, result.Moved...)
-		recorded.Readdressed = append(recorded.Readdressed, result.Readdressed...)
-		for _, one := range result.New {
-			from[one.MAC] = targets[i].Interface
+	failed := 0
+	for _, s := range states {
+		if s.Error != "" {
+			failed++
 		}
 	}
-	if slices.ContainsFunc(states, func(s TargetState) bool { return s.Error != "" }) {
-		if err := m.store.Settle(ctx, time.Now(), m.Rules()); err != nil {
-			slog.Error("Couldn't update the devices of a failed scan", "error", err)
-		}
+	var err error
+	if failed > 0 {
+		err = m.store.Settle(ctx, time.Now(), m.Rules())
 	}
+	m.failures.report("Couldn't update the devices of a failed scan", err)
+	recorded, from := combine(results, targets)
 	alerts, offlineHours := m.alerts(ctx)
 	m.prune(ctx)
 
@@ -221,12 +223,6 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	m.lock.Lock()
 	m.scanning, m.lastScan, m.states, m.earlier = false, &now, states, nil
 	m.lock.Unlock()
-	failed := 0
-	for _, s := range states {
-		if s.Error != "" {
-			failed++
-		}
-	}
 	slog.Info("Finished a scan", "type", kind, "devices", answered, "new", len(recorded.New), "failedTargets", failed,
 		"took", now.Sub(began).Round(time.Millisecond))
 	if len(recorded.Moved) > 0 {
@@ -235,27 +231,39 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	if answered > 0 {
 		m.retryNames(ctx, recorded.Moved)
 	}
-	messages := alertMessages(alerts, offlineHours)
-	messages = append(messages, readdressedMessages(recorded.Readdressed)...)
-	messages = append(messages, scanningMessages(before, states)...)
-	for _, one := range messages {
+	m.send(ctx, alertMessages(alerts, offlineHours), readdressedMessages(recorded.Readdressed), scanningMessages(before, states))
+}
+
+// combine joins what the scan of each target changed, and tells which interface each new MAC was seen on.
+func combine(results []store.Recorded, targets []arp.Target) (store.Recorded, map[string]string) {
+	all, from := store.Recorded{}, map[string]string{}
+	for i, result := range results {
+		all.New, all.Moved = append(all.New, result.New...), append(all.Moved, result.Moved...)
+		all.Readdressed = append(all.Readdressed, result.Readdressed...)
+		for _, one := range result.New {
+			from[one.MAC] = targets[i].Interface
+		}
+	}
+	return all, from
+}
+
+// send passes messages on beside the scan loop, as Apprise can be slow.
+func (m *Monitor) send(ctx context.Context, messages ...[]eventMessage) {
+	for _, one := range slices.Concat(messages...) {
 		m.group.Go(func() { m.options.Notifier.Notify(ctx, one.event, one.message) })
 	}
 }
 
 // alerts returns the devices to tell about as they are offline or returned, and after how many hours offline that is.
 func (m *Monitor) alerts(ctx context.Context) ([]store.Alert, int) {
+	var alerts []store.Alert
 	settings, err := m.store.Notifications(ctx)
-	if err != nil {
-		slog.Error("Couldn't check which devices are offline or returned", "error", err)
-		return nil, 0
+	if err == nil {
+		alerts, err = m.store.Alerts(ctx, time.Now(), store.OfflineRules{
+			Rules: m.Rules(), After: time.Duration(settings.OfflineHours) * time.Hour, Tell: settings.Wants(config.EventOffline),
+		})
 	}
-	alerts, err := m.store.Alerts(ctx, time.Now(), store.OfflineRules{
-		Rules: m.Rules(), After: time.Duration(settings.OfflineHours) * time.Hour, Tell: settings.Wants(config.EventOffline),
-	})
-	if err != nil {
-		slog.Error("Couldn't check which devices are offline or returned", "error", err)
-	}
+	m.failures.report("Couldn't check which devices are offline or returned", err)
 	return alerts, settings.OfflineHours
 }
 
@@ -294,8 +302,9 @@ func (m *Monitor) prune(ctx context.Context) {
 	if m.options.Retention == 0 || now.Sub(m.pruned) < pruneEvery {
 		return
 	}
-	if err := m.store.Prune(ctx, now.Add(-m.options.Retention)); err != nil {
-		slog.Error("Couldn't delete old uptime data", "error", err)
+	err := m.store.Prune(ctx, now.Add(-m.options.Retention))
+	m.failures.report("Couldn't delete old uptime data", err)
+	if err != nil {
 		return
 	}
 	m.pruned = now
@@ -312,9 +321,9 @@ func (m *Monitor) scan(ctx context.Context, target arp.Target) ([]store.Sighting
 	}
 	seen := m.sightings(replies)
 	recorded, err := m.store.Record(ctx, target.String(), time.Now(), seen, m.Rules())
+	m.failures.reportFor(target.String(), "Couldn't store a scan", err)
 	if err != nil {
-		slog.Error("Couldn't store a scan", "target", target.String(), "error", err)
-		return nil, store.Recorded{}, fmt.Errorf("the scan worked, but its result couldn't be stored")
+		return nil, store.Recorded{}, errors.New("the scan worked, but its result couldn't be stored")
 	}
 	slog.Debug("Scanned", "target", target.String(), "found", len(seen), "took", took)
 	return seen, recorded, nil

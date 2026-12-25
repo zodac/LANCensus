@@ -16,6 +16,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/zodac/LANCensus/internal/config"
 	"github.com/zodac/LANCensus/internal/database"
 	"github.com/zodac/LANCensus/internal/monitor"
@@ -59,6 +61,7 @@ type site struct {
 	t        *testing.T
 	server   *httptest.Server
 	api      *API
+	pool     *pgxpool.Pool
 	woken    []string
 	notifier *fakeNotifier
 }
@@ -69,7 +72,7 @@ func newSite(t *testing.T) *site {
 	if err := database.Migrate(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
-	s := &site{t: t, notifier: &fakeNotifier{}}
+	s := &site{t: t, pool: pool, notifier: &fakeNotifier{}}
 	s.api = &API{
 		Version: "1.2.3", Newer: func() string { return "1.3.0" }, AppURL: testAppURL, Store: store.New(pool), Scans: &fakeScans{interval: schedule.Every(5 * time.Minute)}, Ports: portscan.New(t.Context()),
 		Notifier: s.notifier,

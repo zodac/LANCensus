@@ -89,63 +89,28 @@ func (s *Store) Device(ctx context.Context, id int64, now time.Time, rules Rules
 }
 
 func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int64) ([]Device, error) {
-	devices := []Device{}
+	var devices []Device
+	limit := now.Add(-rules.Grace)
 	// One snapshot, so that a scan or an edit between the queries can't be half seen
 	options := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	err := pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
-		index := map[int64]int{}
-		rows, err := tx.Query(ctx, `
-			SELECT id, name, category_id, owner_id, room_id, vendor_name, notes, known, muted, created_at FROM device
-			WHERE $1::bigint IS NULL OR id = $1 ORDER BY id`, id)
+		var err error
+		if devices, err = readDevices(ctx, tx, id); err != nil {
+			return err
+		}
+		macs, err := readMACs(ctx, tx, id, limit)
 		if err != nil {
 			return err
 		}
-		var d Device
-		if _, err = pgx.ForEachRow(rows, []any{&d.ID, &d.Name, &d.CategoryID, &d.OwnerID, &d.RoomID, &d.VendorName, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt}, func() error {
-			index[d.ID] = len(devices)
-			devices = append(devices, d)
-			return nil
-		}); err != nil {
-			return err
-		}
-
-		addresses, err := readAddresses(ctx, tx, id, now.Add(-rules.Grace))
+		hours, err := readHours(ctx, tx, id, now, limit)
 		if err != nil {
 			return err
 		}
-		rows, err = tx.Query(ctx, `
-			SELECT m.device_id, m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen, p.online_from
-			FROM device_mac m LEFT JOIN presence p ON p.mac = m.mac AND p.online_until IS NULL
-			WHERE $1::bigint IS NULL OR m.device_id = $1 ORDER BY m.mac`, id)
-		if err != nil {
-			return err
-		}
-		var (
-			m        MAC
-			deviceID int64
-		)
-		_, err = pgx.ForEachRow(rows, []any{&deviceID, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen, &m.OnlineSince}, func() error {
-			one := m
-			one.Addresses = addresses[m.MAC]
-			if one.Addresses == nil {
-				one.Addresses = []Address{}
-			}
-			one.Status = macStatus(one.OnlineSince != nil, one.Addresses)
-			if one.Status != Online {
-				one.OnlineSince = nil
-			}
-			device := &devices[index[deviceID]]
-			device.MACs = append(device.MACs, one)
-			return nil
-		})
-		if err != nil {
-			return err
-		}
-		hours, err := readHours(ctx, tx, id, now, now.Add(-rules.Grace))
 		for i := range devices {
-			devices[i].Hours, devices[i].HoursUntil = hours.of(devices[i].ID), wholeHour(now)
+			d := &devices[i]
+			d.MACs, d.Hours, d.HoursUntil = macs[d.ID], hours.of(d.ID), wholeHour(now)
 		}
-		return err
+		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("read the devices: %w", err)
@@ -154,6 +119,58 @@ func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int
 		devices[i].summarise()
 	}
 	return devices, nil
+}
+
+// readDevices returns the devices without their MACs. Nil reads all of them, here and in the functions below.
+func readDevices(ctx context.Context, tx pgx.Tx, id *int64) ([]Device, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT id, name, category_id, owner_id, room_id, vendor_name, notes, known, muted, created_at FROM device
+		WHERE $1::bigint IS NULL OR id = $1 ORDER BY id`, id)
+	if err != nil {
+		return nil, err
+	}
+	devices := []Device{}
+	var d Device
+	into := []any{&d.ID, &d.Name, &d.CategoryID, &d.OwnerID, &d.RoomID, &d.VendorName, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt}
+	_, err = pgx.ForEachRow(rows, into, func() error {
+		devices = append(devices, d)
+		return nil
+	})
+	return devices, err
+}
+
+// readMACs returns the MACs of each device, by its ID.
+func readMACs(ctx context.Context, tx pgx.Tx, id *int64, limit time.Time) (map[int64][]MAC, error) {
+	addresses, err := readAddresses(ctx, tx, id, limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT m.device_id, m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen, p.online_from
+		FROM device_mac m LEFT JOIN presence p ON p.mac = m.mac AND p.online_until IS NULL
+		WHERE $1::bigint IS NULL OR m.device_id = $1 ORDER BY m.mac`, id)
+	if err != nil {
+		return nil, err
+	}
+	macs := map[int64][]MAC{}
+	var (
+		m        MAC
+		deviceID int64
+	)
+	_, err = pgx.ForEachRow(rows, []any{&deviceID, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen, &m.OnlineSince}, func() error {
+		one := m
+		one.Addresses = addresses[m.MAC]
+		if one.Addresses == nil {
+			one.Addresses = []Address{}
+		}
+		one.Status = macStatus(one.OnlineSince != nil, one.Addresses)
+		if one.Status != Online {
+			one.OnlineSince = nil
+		}
+		macs[deviceID] = append(macs[deviceID], one)
+		return nil
+	})
+	return macs, err
 }
 
 func readAddresses(ctx context.Context, tx pgx.Tx, id *int64, limit time.Time) (map[string][]Address, error) {

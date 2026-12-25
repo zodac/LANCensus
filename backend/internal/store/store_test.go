@@ -512,3 +512,16 @@ func TestScanIntervalIsSeededOnce(t *testing.T) {
 	seed(2*time.Minute, false)
 	check("@hourly")
 }
+
+// A device list whose last query failed ended in a panic.
+func TestFailedQueriesAreErrors(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"))
+	// Only the query for the hours reads this column
+	if _, err := f.pool.Exec(t.Context(), "ALTER TABLE device_mac RENAME COLUMN tracked_from TO gone"); err != nil {
+		t.Fatal(err)
+	}
+	if devices, err := f.Devices(t.Context(), start, rules); err == nil {
+		t.Errorf("got %+v without an error", devices)
+	}
+}

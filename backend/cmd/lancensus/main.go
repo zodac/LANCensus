@@ -13,6 +13,8 @@ import (
 	"time"
 	_ "time/tzdata" // the image has no time zone files
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/zodac/LANCensus/internal/arp"
 	"github.com/zodac/LANCensus/internal/auth"
 	"github.com/zodac/LANCensus/internal/config"
@@ -69,27 +71,13 @@ func run(ctx context.Context) error {
 		slog.Warn("There is no sign-in: everybody who can reach this address is an administrator", "address", settings.Listen)
 	}
 
-	pool, err := database.Open(ctx, settings.Database, databasePatience)
+	pool, err := openDatabase(ctx, settings.Database)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	if err = database.Migrate(ctx, pool); err != nil {
-		return fmt.Errorf("update the database: %w", err)
-	}
 	devices := store.New(pool)
-	seeded, err := devices.Seed(ctx, settings.Categories, settings.Owners, settings.Rooms)
-	if err != nil {
-		return fmt.Errorf("store the categories, owners and rooms: %w", err)
-	}
-	if seeded {
-		slog.Info("The database is new, and was filled from the settings",
-			"categories", len(settings.Categories), "owners", len(settings.Owners), "rooms", len(settings.Rooms))
-	}
-	if err = seedNotifications(ctx, devices, settings.Notifications); err != nil {
-		return err
-	}
-	interval, err := seedScanInterval(ctx, devices, settings.ScanInterval)
+	seeded, interval, err := seed(ctx, devices, settings)
 	if err != nil {
 		return err
 	}
@@ -106,10 +94,8 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, category := range settings.Categories {
-		if _, ok := icons[category.Icon]; !ok && len(icons) > 0 && seeded {
-			slog.Warn("CATEGORIES names an icon that doesn't exist, so a plain one is drawn", "category", category.Name, "icon", category.Icon)
-		}
+	if seeded {
+		warnOfUnknownIcons(settings.Categories, icons)
 	}
 
 	// Either the scans or the web server ending ends the other, and everything finishes before the database closes
@@ -148,6 +134,46 @@ func run(ctx context.Context) error {
 	}
 	group.Go(func() { scans.Run(ctx) })
 	return web.Serve(ctx, settings.Listen, web.Handler(devices, api, ui))
+}
+
+// openDatabase connects to the database and brings its tables up to date.
+func openDatabase(ctx context.Context, settings *pgxpool.Config) (*pgxpool.Pool, error) {
+	pool, err := database.Open(ctx, settings, databasePatience)
+	if err != nil {
+		return nil, err
+	}
+	if err = database.Migrate(ctx, pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("update the database: %w", err)
+	}
+	return pool, nil
+}
+
+// seed stores the settings that only a new instance takes from the environment. It tells whether the labels were among them, and
+// returns the scan interval in use.
+func seed(ctx context.Context, devices *store.Store, settings config.Config) (bool, schedule.Schedule, error) {
+	seeded, err := devices.Seed(ctx, settings.Categories, settings.Owners, settings.Rooms)
+	if err != nil {
+		return false, schedule.Schedule{}, fmt.Errorf("store the categories, owners and rooms: %w", err)
+	}
+	if seeded {
+		slog.Info("The database is new, and was filled from the settings",
+			"categories", len(settings.Categories), "owners", len(settings.Owners), "rooms", len(settings.Rooms))
+	}
+	if err = seedNotifications(ctx, devices, settings.Notifications); err != nil {
+		return false, schedule.Schedule{}, err
+	}
+	interval, err := seedScanInterval(ctx, devices, settings.ScanInterval)
+	return seeded, interval, err
+}
+
+// warnOfUnknownIcons does nothing without the interface, which has the icons.
+func warnOfUnknownIcons(categories []config.Category, icons web.Icons) {
+	for _, category := range categories {
+		if _, ok := icons[category.Icon]; !ok && len(icons) > 0 {
+			slog.Warn("CATEGORIES names an icon that doesn't exist, so a plain one is drawn", "category", category.Name, "icon", category.Icon)
+		}
+	}
 }
 
 // seedScanInterval stores the interval of a new instance, and returns and logs the one in use.

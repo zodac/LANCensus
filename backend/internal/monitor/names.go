@@ -3,6 +3,7 @@ package monitor
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -31,8 +32,8 @@ func (m *Monitor) retryNames(ctx context.Context, moved []store.Sighting) {
 		return
 	}
 	nameless, err := m.store.Nameless(ctx)
+	m.failures.report("Couldn't find the devices without a DNS name", err)
 	if err != nil {
-		slog.Error("Couldn't find the devices without a DNS name", "error", err)
 		return
 	}
 	m.named = now
@@ -65,6 +66,8 @@ func (m *Monitor) lookUp(ctx context.Context, sightings []store.Sighting) []stri
 		})
 	}
 	group.Wait()
+	found := len(slices.DeleteFunc(slices.Clone(names), func(name string) bool { return name == "" }))
+	slog.Debug("Asked DNS for names", "addresses", len(sightings), "found", found)
 	return names
 }
 
@@ -97,6 +100,9 @@ func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, from ma
 // LookupName asks DNS for the name of an address.
 func LookupName(ctx context.Context, ip netip.Addr) string {
 	names, err := net.DefaultResolver.LookupAddr(ctx, ip.String())
+	if failure, ok := errors.AsType[*net.DNSError](err); err != nil && (!ok || !failure.IsNotFound) { // most addresses just have no name
+		slog.Debug("DNS didn't answer", "ip", ip, "error", err)
+	}
 	if err != nil || len(names) == 0 {
 		return ""
 	}

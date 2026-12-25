@@ -235,3 +235,22 @@ func TestEndlessAnswers(t *testing.T) {
 		t.Errorf("it didn't stop by itself: %v", err)
 	}
 }
+
+func TestUnreadableAddressesAreAnError(t *testing.T) {
+	if own, err := addresses(nil); err == nil {
+		t.Errorf("got %v without an error", own)
+	}
+}
+
+// FuzzReply feeds the parser what anybody on the network could send.
+func FuzzReply(f *testing.F) {
+	f.Add([]byte{})
+	f.Add(answer(theirs, ip2, ours))
+	f.Add(request(theirs, ip2, ip1))
+	f.Add(answer(theirs, ip2, ours)[:headerLength+arpLength-1])
+	f.Fuzz(func(t *testing.T, frame []byte) {
+		if r, ok := reply(frame, ours); ok && (!ValidMAC(r.MAC) || !r.IP.Is4()) {
+			t.Errorf("accepted %v from %x", r, frame)
+		}
+	})
+}

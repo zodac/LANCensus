@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -42,6 +44,66 @@ func TestHealth(t *testing.T) {
 		if test.path == "/healthz" && test.method == http.MethodGet && recorder.Body.Len() != 0 {
 			t.Errorf("the answer gives details: %q", recorder.Body)
 		}
+	}
+}
+
+func TestDatabaseOutageIsLoggedOnce(t *testing.T) {
+	var logged strings.Builder
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	defer slog.SetDefault(before)
+	database := &fakeDatabase{}
+	check := checkDatabase(database)
+	ask := func(ctx context.Context) {
+		check(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/healthz", http.NoBody))
+	}
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	ask(t.Context())
+	database.err = errors.New("down")
+	ask(gone) // tells nothing
+	if logged.Len() != 0 {
+		t.Errorf("logged before the outage: %s", logged.String())
+	}
+	for range 3 {
+		ask(t.Context())
+	}
+	database.err = nil
+	for range 3 {
+		ask(t.Context())
+	}
+	if text := logged.String(); strings.Count(text, "msg=") != 2 || !strings.Contains(text, "The health check failed") ||
+		!strings.Contains(text, "The health check works again") {
+		t.Errorf("got %s", text)
+	}
+}
+
+// A request that never ends is cut off, as it would otherwise hold on to the database.
+func TestShutdownCutsOffSlowRequests(t *testing.T) {
+	began, ended := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(began)
+		<-r.Context().Done()
+		close(ended)
+	}))
+	defer server.Close()
+	go func() {
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, http.NoBody)
+		if err != nil {
+			return
+		}
+		if response, err := server.Client().Do(request); err == nil {
+			_ = response.Body.Close()
+		}
+	}()
+	<-began
+	if err := shutDown(t.Context(), server.Config, 50*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("got %v", err)
+	}
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request goes on")
 	}
 }
 

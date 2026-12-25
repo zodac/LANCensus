@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -121,6 +123,9 @@ func (p *provider) finish(ctx context.Context, code string, begun attempt) (Sess
 	case p.settings.UserGroup != "" && slices.Contains(groups, p.settings.UserGroup):
 		session.Role = Viewer
 	default:
+		// The usual mistakes when setting this up: another claim, or a group that is spelt differently
+		slog.Debug("None of a user's groups is a configured one", "subject", session.Subject, "claim", p.settings.GroupsClaim,
+			"groups", shorten(strings.Join(groups, ", ")), "claims", shorten(strings.Join(slices.Sorted(maps.Keys(claims)), ", ")))
 		return session, errDenied
 	}
 	return session, nil

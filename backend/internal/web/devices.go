@@ -85,7 +85,7 @@ func (a *API) addDevice(r *http.Request) (int, any, error) {
 		status = http.StatusCreated
 	}
 	device, err := a.device(r, id)
-	if err == nil && created {
+	if created { // also if it can't be read again, as here and below, since it was changed
 		logAction(r, "Added a device", "id", id, "name", device.Name, "macs", macsOf(device))
 	}
 	return status, device, err
@@ -112,10 +112,10 @@ func (a *API) editDevice(r *http.Request, id int64) (int, any, error) {
 		return 0, nil, err
 	}
 	device, err := a.device(r, id)
+	logAction(r, "Edited a device", "id", id, "name", device.Name, "macs", macsOf(device))
 	if err != nil {
 		return 0, nil, err
 	}
-	logAction(r, "Edited a device", "id", id, "name", device.Name, "macs", macsOf(device))
 	return a.withUptime(r, device)
 }
 
@@ -135,14 +135,14 @@ func (a *API) mergeDevices(r *http.Request, id int64) (int, any, error) {
 		return 0, nil, err
 	}
 	device, err := a.device(r, id)
-	if err != nil {
-		return 0, nil, err
-	}
 	names := make([]string, len(others))
 	for i, d := range others {
 		names[i] = d.Name
 	}
 	logAction(r, "Merged devices", "id", id, "name", device.Name, "merged", strings.Join(names, ", "), "mergedMACs", macsOf(others...))
+	if err != nil {
+		return 0, nil, err
+	}
 	return a.withUptime(r, device)
 }
 
@@ -158,8 +158,6 @@ func (a *API) splitDevice(r *http.Request, id int64) (int, any, error) {
 		return 0, nil, err
 	}
 	device, err := a.device(r, created)
-	if err == nil {
-		logAction(r, "Split a device", "id", id, "newID", created, "name", device.Name, "macs", macsOf(device))
-	}
+	logAction(r, "Split a device", "id", id, "newID", created, "name", device.Name, "macs", macsOf(device))
 	return http.StatusCreated, device, err
 }

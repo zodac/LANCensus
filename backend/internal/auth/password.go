@@ -47,7 +47,8 @@ func newPassword(settings config.Password) *password {
 		return nil
 	}
 	key, err := pbkdf2.Key(sha256.New, settings.Password, []byte("LANCensus session of "+settings.Username), keyRounds, keyLength)
-	if err != nil { // only where the machine's rules forbid it. Sessions then end at a restart
+	if err != nil { // only where the machine's rules forbid it
+		slog.Warn("Sign-ins with the password will end when the app restarts, as their key couldn't be made", "error", err)
 		key = []byte(rand.Text())
 	}
 	return &password{account: accountHash(settings.Username, settings.Password), issuer: "password:" + hex.EncodeToString(key)}
@@ -113,13 +114,5 @@ func (a *Auth) passwordSession(r *http.Request) (Session, error) {
 // setPasswordCookie goes by how the browser reached the app this time, and not by APP_URL, which may not be set. It also lets
 // somebody in at the machine's own address when the reverse proxy is down.
 func setPasswordCookie(w http.ResponseWriter, r *http.Request, value string, length time.Duration) {
-	seconds := int(length.Seconds())
-	if length < 0 {
-		seconds = -1
-	}
-	// #nosec G124 -- see above
-	http.SetCookie(w, &http.Cookie{
-		Name: passwordCookie, Value: value, Path: "/", MaxAge: seconds,
-		HttpOnly: true, Secure: strings.HasPrefix(r.Header.Get("Origin"), "https://"), SameSite: http.SameSiteLaxMode,
-	})
+	http.SetCookie(w, newCookie(passwordCookie, value, length, strings.HasPrefix(r.Header.Get("Origin"), "https://")))
 }

@@ -9,10 +9,9 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
-)
 
-// defaultIcon is drawn for a name that isn't an icon's.
-const defaultIcon = "cpu"
+	"github.com/zodac/LANCensus/internal/store"
+)
 
 // Icons holds what is drawn for each of Lucide's icons, by name. The frontend's build collects them (frontend/vite.config.ts).
 type Icons map[string]string
@@ -41,7 +40,7 @@ func LoadIcons(files fs.FS) (Icons, error) {
 func (i Icons) serve(w http.ResponseWriter, r *http.Request) {
 	drawing, ok := i[strings.TrimSuffix(r.PathValue("name"), ".svg")]
 	if !ok {
-		drawing = i[defaultIcon]
+		drawing = i[store.DefaultIcon]
 	}
 	w.Header().Set("Cache-Control", "public, max-age=86400, stale-while-revalidate=2592000") // an update can redraw one
 	w.Header().Set("Content-Type", "image/svg+xml")

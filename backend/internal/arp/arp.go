@@ -89,8 +89,12 @@ func (Scanner) Subnets(interfaceName string) ([]netip.Prefix, error) {
 	if err != nil {
 		return nil, err
 	}
+	owned, err := addresses(ifi)
+	if err != nil {
+		return nil, err
+	}
 	subnets := []netip.Prefix{}
-	for _, own := range addresses(ifi) {
+	for _, own := range owned {
 		subnet := own.Masked()
 		if own.Addr().IsLinkLocalUnicast() || slices.Contains(subnets, subnet) {
 			continue
@@ -122,18 +126,19 @@ func usable(name string) (*net.Interface, error) {
 	return ifi, nil
 }
 
-func addresses(ifi *net.Interface) []netip.Prefix {
-	prefixes := []netip.Prefix{}
+// addresses returns an interface's own IPv4 addresses.
+func addresses(ifi *net.Interface) ([]netip.Prefix, error) {
 	all, err := ifi.Addrs()
 	if err != nil {
-		return prefixes
+		return nil, fmt.Errorf("read this machine's addresses: %w", err)
 	}
+	prefixes := []netip.Prefix{}
 	for _, address := range all {
 		if p, err := netip.ParsePrefix(address.String()); err == nil && p.Addr().Is4() {
 			prefixes = append(prefixes, p)
 		}
 	}
-	return prefixes
+	return prefixes, nil
 }
 
 // sender is the machine's own address in the subnet. Without one it is 0.0.0.0, as some devices ignore a sender from outside
@@ -176,6 +181,10 @@ func (Scanner) Scan(ctx context.Context, target Target) ([]Reply, error) {
 	if err != nil {
 		return nil, err
 	}
+	own, err := addresses(ifi) // without them, this machine would seem to have missed the scan
+	if err != nil {
+		return nil, err
+	}
 	fd, address, err := open(ifi, etherARP)
 	if err != nil {
 		return nil, err
@@ -183,7 +192,6 @@ func (Scanner) Scan(ctx context.Context, target Target) ([]Reply, error) {
 	defer func() { _ = syscall.Close(fd) }()
 
 	s := newSession(fd, ifi.HardwareAddr, target.Subnet)
-	own := addresses(ifi)
 	from := sender(own, target.Subnet)
 	for range rounds {
 		for _, ip := range hosts(target.Subnet) {
