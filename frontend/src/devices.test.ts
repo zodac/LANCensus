@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Device, Mac } from "./api"
-import { countDevices, hasSeveralAddresses, mainMac, narrow, search, sortDevices, targetsOf, vendorsOf, type Column, type Filters } from "./devices"
+import { countDevices, hasSeveralAddresses, mainMac, narrow, pageOf, search, sortDevices, targetsOf, vendorsOf, widest, type Column, type Filters } from "./devices"
 import { ago, lasting } from "./format"
 
 const labels = {
@@ -78,6 +78,39 @@ test("sorting puts IPs in numeric order, and empty cells last both ways", () => 
     expect(sorted("owner", true)).toEqual([2, 1, 3])
     expect(sorted("room", true)).toEqual([1, 2, 3])
     expect(sorted("vendor", false)).toEqual([1, 2, 3])
+})
+
+test("a page has its share of the devices, and the last one stands in for those beyond it", () => {
+    const many = Array.from({ length: 23 }, (_, index) => device(index + 1))
+    const summary = (number: number, list = many): number[] => {
+        const page = pageOf(list, number, 10)
+        return [page.number, page.count, page.first, page.devices.length, page.devices[0]?.id ?? 0]
+    }
+    expect(summary(1)).toEqual([1, 3, 1, 10, 1])
+    expect(summary(3)).toEqual([3, 3, 21, 3, 21])
+    expect(summary(9)).toEqual([3, 3, 21, 3, 21])
+    expect(summary(2, many.slice(0, 10))).toEqual([1, 1, 1, 10, 1])
+    expect(summary(2, [])).toEqual([1, 1, 1, 0, 0])
+})
+
+test("a few devices decide a column's width: those with its longest texts and words", () => {
+    const now = new Date("2026-03-10T12:00:00Z")
+    const many = Array.from({ length: 1000 }, (_, index) => device(index + 1, { name: `TV ${String(index)}` }))
+    const special = [
+        device(2001, { name: "A name of many short words" }), device(2002, { name: "Averyveryverylongword" }), device(2003, { vendorName: "The longest vendor of all" }),
+        device(2004, { ip: "192.168.100.200" }), device(2005, { categoryId: 1 }), device(2006, { ownerId: 5 }), device(2007, { roomId: 7 }),
+    ]
+    const found = (column: Column): number[] => ids(widest([...many, ...special], column, labels, now))
+    expect(found("device")).toEqual(expect.arrayContaining([2001, 2002, 2005]))
+    expect(found("device").length).toBeLessThanOrEqual(18)
+    expect(found("vendor")).toContain(2003)
+    expect(found("ip")).toContain(2004)
+    expect(found("owner")).toContain(2006)
+    expect(found("room")).toContain(2007)
+    // One is enough where every text is the same
+    expect(found("uptime")).toHaveLength(1)
+    expect(found("status")).toHaveLength(1)
+    expect(widest([], "device", labels, now)).toEqual([])
 })
 
 test("the MAC shown is the one with the IP shown", () => {

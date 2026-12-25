@@ -282,7 +282,7 @@ test("the columns keep their widths, whatever the filters hide", async ({ page, 
     await page.getByLabel("Search devices").fill("no such device")
     await expect(page.getByText("No device matches.")).toBeVisible()
     expect(await widths()).toEqual(all)
-    expect((await page.locator(".hidden-rows").boundingBox())?.height).toBe(0)
+    expect((await page.locator(".hidden-row").boundingBox())?.height).toBe(0)
     await request.delete(`/api/devices/${String(added.id)}`)
     await request.delete(`/api/owners/${String(owner.id)}`)
 })

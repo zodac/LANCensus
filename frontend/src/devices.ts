@@ -1,5 +1,6 @@
 // Searching, filtering, sorting and counting the list of devices. Nothing here touches the page.
 import type { Category, Device, Label, Mac, Status } from "./api"
+import { ago, macText } from "./format"
 
 export type Tab = "all" | "online" | "offline" | "new"
 export type Column = "device" | "owner" | "room" | "ip" | "vendor" | "status" | "uptime" | "lastSeen"
@@ -122,6 +123,69 @@ export function countDevices(devices: Device[]): Counts {
         unknown: having("unknown"),
         new: devices.filter(device => !device.known).length,
     }
+}
+
+export const pageSizes = [10, 25, 50, 100]
+export const usualPageSize = 25
+
+export interface Page {
+    devices: Device[]
+    number: number // from 1
+    count: number
+    first: number // the place of its first device among all of them, from 1
+}
+
+// One page of the devices. There can be fewer pages than there were, and then it is the last one.
+export function pageOf(devices: Device[], number: number, size: number): Page {
+    const count = Math.max(1, Math.ceil(devices.length / size))
+    const usable = Math.min(Math.max(1, number), count)
+    const start = (usable - 1) * size
+    return { devices: devices.slice(start, start + size), number: usable, count, first: start + 1 }
+}
+
+const WIDEST = 3 // texts by each measure, as the longest isn't always the widest
+
+// The texts in each column, one for each part that stays on a line of its own. The hours are as wide for every device.
+const columnTexts: Record<Column, (device: Device, labels: Labels, now: Date) => string[]> = {
+    device: (device, labels) => {
+        const category = nameOf(categoryOf(device, labels.categories))
+        const more = device.macs.length > 1 ? ` +${String(device.macs.length - 1)}` : ""
+        return [displayName(device) + (device.known ? "" : " New"), category, `${macText(mainMac(device)?.mac)}${more} ${category}`]
+    },
+    owner: (device, labels) => [nameOf(ownerOf(device, labels.owners))],
+    room: (device, labels) => [nameOf(roomOf(device, labels.rooms))],
+    ip: device => [device.ip],
+    vendor: device => [vendorsOf(device)[0] ?? ""],
+    status: device => [device.status],
+    uptime: () => [""],
+    lastSeen: (device, _, now) => [ago(device.lastSeen, now)],
+}
+
+function nameOf(label: Label | undefined): string {
+    return label?.name ?? ""
+}
+
+function longestWord(text: string): number {
+    return Math.max(...text.split(/\s+/).map(word => word.length))
+}
+
+// The few devices that decide how wide a column is, so that not all of them have to be drawn for that. It is at least as wide as its longest
+// word, and at best as its longest text.
+export function widest(devices: Device[], column: Column, labels: Labels, now: Date): Device[] {
+    const parts: Array<Map<string, Device>> = [] // for each, a device with each different text
+    for (const device of devices) {
+        columnTexts[column](device, labels, now).forEach((text, part) => {
+            (parts[part] ??= new Map<string, Device>()).set(text, device)
+        })
+    }
+    const found = new Set<Device>()
+    for (const texts of parts) {
+        for (const measure of [(text: string): number => text.length, longestWord]) {
+            const longest = [...texts].map(([text, device]) => ({ device, length: measure(text) })).sort((a, b) => b.length - a.length)
+            longest.slice(0, WIDEST).forEach(({ device }) => found.add(device))
+        }
+    }
+    return [...found]
 }
 
 const words = new Intl.Collator("en", { sensitivity: "base", numeric: true })

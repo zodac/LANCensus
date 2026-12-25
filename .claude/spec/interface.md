@@ -25,13 +25,19 @@ The home page, from top to bottom:
    the last 24 hours, and last seen as relative time, with the exact time
    on hover. Clicking a row opens the device, and clicking an IP opens it in the browser.
 
+4. Below it, if there are more than 10 devices: how many a page has (10, 25, 50 or 100, and 25 at first), which ones these are, and buttons for the
+   pages before and after (Decided). The browser remembers the size, like the filters, the sorting and the columns. Another search, filter,
+   sorting or size starts at the first page. The server still sends every device, as the search, tiles and sorting need them all: pages only
+   limit what the browser draws.
+
 Dragging a column's header with a mouse moves the column. A menu at the right end of the header, which stays there while the table scrolls, shows,
 hides and moves columns, also from the keyboard, and resets them. The device column can't be hidden. Hidden columns are still searched.
 
-"New" means that nobody has confirmed the device yet. Clicking the badge does, and removes it. Ticking rows shows a bar with **Merge** and **Delete**,
-which only ever act on ticked rows that the filters show. The table takes the whole width of the window, and scrolls inside its panel where the
-columns need more. The columns are as wide as all devices need, also those that the search, menus and tabs hide, so filtering never changes the
-widths. A phone has the same columns and menu, and the page itself never scrolls sideways.
+"New" means that nobody has confirmed the device yet. Clicking the badge does, and removes it. Ticking rows shows a bar with **Merge** and
+**Delete**, which only ever act on ticked rows that the filters show. These can be on other pages too, which the bar counts. The box in the header
+ticks one page. The table takes the whole width of the window, and scrolls inside its panel where the columns need more. The columns are as wide as
+all devices need, also those that are filtered out or on another page, so neither changes the widths. One invisible row does
+that, whose cells have the few longest texts of their column. A phone has the same columns and menu, and the page itself never scrolls sideways.
 
 ## Device page
 

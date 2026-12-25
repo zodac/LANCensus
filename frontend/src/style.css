@@ -863,32 +863,59 @@ td.device {
     gap: 12px;
 }
 
-/* Devices that the filters hide. They only keep the columns as wide as all devices need */
-.hidden-rows {
+/* Devices that the filters hide, or on other pages. They only keep the columns as wide as all devices need */
+.hidden-row {
     visibility: hidden;
 }
 
-.hidden-rows tr {
+.hidden-row tr {
     border: 0;
 }
 
-.hidden-rows td {
+.hidden-row td {
     padding-top: 0;
     padding-bottom: 0;
 }
 
-.hidden-rows td > div {
+.hidden-row td > div {
     height: 0;
     overflow: hidden;
 }
 
-.hidden-rows td.device {
+.hidden-row td.device {
     display: table-cell;
 }
 
-.hidden-rows td.device > div {
+.hidden-row td.device > div {
     display: flex;
     gap: 12px;
+}
+
+.pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* Each stays on one line, also where a phone has no room for both */
+.pager label,
+.pager-turn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.pager button {
+    display: grid;
+    place-items: center;
+}
+
+.pager [aria-disabled="true"] {
+    opacity: 0.3;
+    cursor: default;
 }
 
 .device-icon {

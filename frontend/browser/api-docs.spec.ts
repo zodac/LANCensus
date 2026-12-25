@@ -1,10 +1,12 @@
 // The API page, whose frame has Swagger UI, in a real browser.
 import { expect, test } from "@playwright/test"
-import { sidewaysScroll, watchForProblems } from "./app"
+import { devices, sidewaysScroll, watchForProblems } from "./app"
 
 watchForProblems()
 
-test("the API page describes the API inside the app, and sends requests", async ({ page }) => {
+test("the API page describes the API inside the app, and sends requests", async ({ page, request }) => {
+    // This is the first test, and a page that is opened before the first scan ends shows its devices only a minute later
+    await expect.poll(async () => (await devices(request)).length, { timeout: 15_000 }).toBeGreaterThan(0)
     await page.goto("/")
     await page.getByRole("navigation").getByRole("link", { name: "API" }).click()
     await expect(page).toHaveURL("/api-docs")

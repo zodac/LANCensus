@@ -3,7 +3,7 @@ import { batch, createMemo, createRoot, createSignal } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { get, post, setSignedOut, SignedOutError, type AppStatus, type Category, type Device, type Label, type Me } from "./api"
 import { arrange, usualColumns, type ColumnChoice } from "./columns"
-import type { Column, Filters, Sort } from "./devices"
+import { pageSizes, usualPageSize, type Column, type Filters, type Sort } from "./devices"
 import { messageOf } from "./format"
 
 // APP_TITLE: the server puts it into the page
@@ -135,7 +135,7 @@ export async function scanNow(): Promise<void> {
     setScanning(false)
 }
 
-// ── The list's search, filters, sort and columns. They outlive a visit to another page, and all but the search a visit to the app ──
+// ── The list's search, filters, sort, columns and pages. They outlive a visit to another page, and all but the search and the page a visit to the app ──
 
 const VIEW_KEY = "lancensus.view"
 
@@ -143,22 +143,34 @@ interface View {
     filters: Filters
     sort: Sort
     columns: ColumnChoice[]
+    pageSize: number
 }
 
 export const anyFilters: Filters = { tab: "all", category: "", owner: "", room: "", target: "" }
 
 function rememberedView(): View {
-    const view: View = { filters: anyFilters, sort: { column: "ip", descending: false }, columns: usualColumns }
+    const view: View = { filters: anyFilters, sort: { column: "ip", descending: false }, columns: usualColumns, pageSize: usualPageSize }
     try {
         const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}") as Partial<View>
-        return { filters: { ...view.filters, ...saved.filters }, sort: { ...view.sort, ...saved.sort }, columns: arrange(saved.columns) }
+        return {
+            filters: { ...view.filters, ...saved.filters }, sort: { ...view.sort, ...saved.sort }, columns: arrange(saved.columns),
+            pageSize: pageSizes.find(size => size === saved.pageSize) ?? usualPageSize,
+        }
     } catch {
         return view // storage can be blocked, or hold nonsense
     }
 }
 
 const [view, setView] = createSignal(rememberedView())
-export const [query, setQuery] = createSignal("")
+export const [query, changeQuery] = createSignal("")
+export const [page, setPage] = createSignal(1)
+
+export function setQuery(text: string): void {
+    batch(() => {
+        changeQuery(text)
+        setPage(1)
+    })
+}
 
 export function filters(): Filters {
     return view().filters
@@ -172,11 +184,22 @@ export function columns(): ColumnChoice[] {
     return view().columns
 }
 
+export function pageSize(): number {
+    return view().pageSize
+}
+
 export const shownColumns = createRoot(() => createMemo((): Column[] => columns().filter(one => one.shown).map(one => one.column)))
 
-export function changeView(change: { filters?: Partial<Filters>, sort?: Sort, columns?: ColumnChoice[] }): void {
-    const next = { filters: { ...filters(), ...change.filters }, sort: change.sort ?? sort(), columns: change.columns ?? columns() }
-    setView(next)
+export function changeView(change: { filters?: Partial<Filters>, sort?: Sort, columns?: ColumnChoice[], pageSize?: number }): void {
+    const next = {
+        filters: { ...filters(), ...change.filters }, sort: change.sort ?? sort(), columns: change.columns ?? columns(), pageSize: change.pageSize ?? pageSize(),
+    }
+    batch(() => {
+        setView(next)
+        if (!change.columns) {
+            setPage(1) // the devices are in other places now
+        }
+    })
     try {
         localStorage.setItem(VIEW_KEY, JSON.stringify(next))
     } catch {

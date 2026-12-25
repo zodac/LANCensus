@@ -1,11 +1,11 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show, type JSX } from "solid-js"
 import { change, post, type Device } from "../api"
-import { categoryOf, countDevices, displayName, mainMac, narrow, ownerOf, roomOf, search, sortDevices, targetsOf, vendorsOf, type Column, type Labels, type Tab } from "../devices"
+import { categoryOf, countDevices, displayName, mainMac, narrow, ownerOf, pageOf, pageSizes, roomOf, search, sortDevices, targetsOf, vendorsOf, widest, type Column, type Labels, type Page, type Tab } from "../devices"
 import { count, exact, macText } from "../format"
 import { Icon } from "../icons"
 import { AddressLink, Ago, CategoryIcon, Choice, Field, FormDialog, labelOptions, LabelPill, NewBadge, StatusPill } from "../parts"
 import { Link, navigate } from "../router"
-import { act, changeView, filters, mayEdit, query, refresh, setQuery, shownColumns, sort, state } from "../state"
+import { act, changeView, filters, mayEdit, page, pageSize, query, refresh, setPage, setQuery, shownColumns, sort, state } from "../state"
 import { DeleteDialog, describe } from "./delete-dialog"
 import { Hours } from "./uptime"
 import { ColumnHeaders, ColumnMenu } from "./table-header"
@@ -90,7 +90,7 @@ function Controls(props: { active: number, onAdd(): void }): JSX.Element {
     )
 }
 
-const pageOf = (device: Device): string => `/devices/${String(device.id)}`
+const addressOf = (device: Device): string => `/devices/${String(device.id)}`
 
 function Cell(props: { device: Device, column: Column }): JSX.Element {
     const category = (): ReturnType<typeof categoryOf> => categoryOf(props.device, state.categories)
@@ -107,7 +107,7 @@ function Cell(props: { device: Device, column: Column }): JSX.Element {
                 <CategoryIcon category={category()} />
                 <div>
                     <div class="name-line">
-                        <Link to={pageOf(props.device)} class={props.device.name.trim() === "" ? "name quiet" : "name"}>{displayName(props.device)}</Link>
+                        <Link to={addressOf(props.device)} class={props.device.name.trim() === "" ? "name quiet" : "name"}>{displayName(props.device)}</Link>
                         <Show when={!props.device.known}>
                             <NewBadge label={`New: mark ${displayName(props.device)} as no longer new`} onClick={markKnown} />
                         </Show>
@@ -136,7 +136,7 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
     const open = (event: MouseEvent): void => {
         const onControl = (event.target as Element).closest("a, button, input, label") !== null
         if (!onControl && getSelection()?.isCollapsed !== false) {
-            navigate(pageOf(props.device))
+            navigate(addressOf(props.device))
         }
     }
     return (
@@ -152,21 +152,57 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
     )
 }
 
-// The devices that the filters hide, as rows without any height. The browser makes the columns wide enough for these too, so that they don't
-// change with the filters. `visibility: collapse` is meant for this, but Firefox leaves such rows out of the widths.
-function HiddenRows(props: { devices: Device[] }): JSX.Element {
+// One row without any height, for the devices that the filters hide or that are on other pages. Each of its cells has the widest of theirs, so
+// that the columns' widths don't change with the filters and pages. `visibility: collapse` is meant for this, but Firefox leaves such a row out
+// of the widths.
+function HiddenRow(props: { devices: Device[], labels: Labels }): JSX.Element {
     return (
-        <tbody class="hidden-rows" aria-hidden="true">
-            <For each={props.devices}>
-                {device => (
-                    <tr>
-                        <td />
-                        <For each={shownColumns()}>{column => <td class={column}><div><Cell device={device} column={column} /></div></td>}</For>
-                        <td />
-                    </tr>
-                )}
-            </For>
+        <tbody class="hidden-row" aria-hidden="true">
+            <tr>
+                <td />
+                <For each={shownColumns()}>
+                    {column => {
+                        const drawn = createMemo(() => widest(props.devices, column, props.labels, state.now))
+                        return <td class={column}><For each={drawn()}>{device => <div><Cell device={device} column={column} /></div>}</For></td>
+                    }}
+                </For>
+                <td />
+            </tr>
         </tbody>
+    )
+}
+
+// Below the list, unless it always fits on the smallest page
+function Pager(props: { page: Page, total: number }): JSX.Element {
+    const turn = (by: -1 | 1): void => {
+        const to = props.page.number + by
+        if (to >= 1 && to <= props.page.count) {
+            setPage(to)
+            scrollTo(0, 0)
+        }
+    }
+    return (
+        <nav class="pager" aria-label="Pages of the list">
+            <label class="quiet">
+                Per page
+                <Choice
+                    label="Devices per page" value={String(pageSize())} options={pageSizes.map(size => ({ value: String(size), label: String(size) }))}
+                    onChange={size => { changeView({ pageSize: Number(size) }) }}
+                />
+            </label>
+            <div class="pager-turn">
+                <span class="quiet" role="status">
+                    {props.total === 0 ? "0" : `${String(props.page.first)}–${String(props.page.first + props.page.devices.length - 1)}`} of {props.total}
+                </span>
+                {/* Not disabled at the ends, which would take the focus away */}
+                <button type="button" title="Previous page" aria-label="Previous page" aria-disabled={props.page.number === 1} onClick={() => { turn(-1) }}>
+                    <Icon name="chevron-left" />
+                </button>
+                <button type="button" title="Next page" aria-label="Next page" aria-disabled={props.page.number === props.page.count} onClick={() => { turn(1) }}>
+                    <Icon name="chevron-right" />
+                </button>
+            </div>
+        </nav>
     )
 }
 
@@ -237,11 +273,12 @@ export function DeviceList(): JSX.Element {
     const active = (): number => [query().trim(), usable().category, usable().owner, usable().room, usable().target].filter(one => one !== "").length
     const found = createMemo(() => search(state.devices, query(), usable(), labels()))
     const shown = createMemo(() => sortDevices(narrow(found(), usable()), sort(), labels()))
+    const current = createMemo(() => pageOf(shown(), page(), pageSize()))
     const hidden = createMemo(() => {
-        const visible = new Set(shown())
+        const visible = new Set(current().devices)
         return state.devices.filter(device => !visible.has(device))
     })
-    // Only those on the screen, so that nothing hidden is ever deleted
+    // Only those that the filters show, so that nothing they hide is ever deleted. They can be on several pages, to merge two that are far apart
     const selected = createMemo(() => shown().filter(device => ticked().has(device.id)))
 
     const tick = (id: number, on: boolean): void => {
@@ -254,10 +291,16 @@ export function DeviceList(): JSX.Element {
         setTicked(next)
     }
     let tickAll: HTMLInputElement | undefined
-    const allTicked = (): boolean => shown().length > 0 && selected().length === shown().length
+    const tickedHere = (): number => current().devices.filter(device => ticked().has(device.id)).length
+    const elsewhere = (): number => selected().length - tickedHere()
+    const allTicked = (): boolean => tickedHere() > 0 && tickedHere() === current().devices.length
+    const tickPage = (on: boolean): void => {
+        const here = current().devices.map(device => device.id)
+        setTicked(on ? new Set([...ticked(), ...here]) : new Set([...ticked()].filter(id => !here.includes(id))))
+    }
     createEffect(() => {
         if (tickAll) {
-            tickAll.indeterminate = selected().length > 0 && !allTicked()
+            tickAll.indeterminate = tickedHere() > 0 && !allTicked()
         }
     })
     const close = (): void => {
@@ -273,7 +316,7 @@ export function DeviceList(): JSX.Element {
             <Controls active={active()} onAdd={() => setDialog("add")} />
             <Show when={selected().length > 0}>
                 <div class="panel selection" role="group" aria-label="Selected devices">
-                    <span>{selected().length} selected</span>
+                    <span>{selected().length} selected<Show when={elsewhere() > 0}>, {elsewhere()} on other pages</Show></span>
                     <button type="button" disabled={selected().length < 2} onClick={() => setDialog("merge")}>Merge</button>
                     <button type="button" class="danger" onClick={() => setDialog("delete")}>Delete</button>
                     <button type="button" class="plain" onClick={clear}>Clear</button>
@@ -287,8 +330,8 @@ export function DeviceList(): JSX.Element {
                                 <Show when={mayEdit()}>
                                     <label>
                                         <input
-                                            ref={tickAll} type="checkbox" aria-label="Select all" checked={allTicked()}
-                                            onChange={event => setTicked(new Set(event.currentTarget.checked ? shown().map(device => device.id) : []))}
+                                            ref={tickAll} type="checkbox" aria-label="Select all on this page" checked={allTicked()}
+                                            onChange={event => { tickPage(event.currentTarget.checked) }}
                                         />
                                     </label>
                                 </Show>
@@ -298,16 +341,17 @@ export function DeviceList(): JSX.Element {
                         </tr>
                     </thead>
                     <tbody>
-                        <For each={shown()}>
+                        <For each={current().devices}>
                             {device => <Row device={device} ticked={ticked().has(device.id)} onTick={on => { tick(device.id, on) }} />}
                         </For>
                     </tbody>
-                    <HiddenRows devices={hidden()} />
+                    <HiddenRow devices={hidden()} labels={labels()} />
                 </table>
                 <Show when={shown().length === 0}>
                     <p class="empty quiet">{state.devices.length === 0 ? "No devices yet. They appear here when a scan finds them." : "No device matches."}</p>
                 </Show>
             </div>
+            <Show when={state.devices.length > Math.min(...pageSizes)}><Pager page={current()} total={shown().length} /></Show>
             <Show when={dialog() === "add"}><AddDialog onClose={close} /></Show>
             <Show when={dialog() === "merge"}><MergeDialog devices={selected()} onDone={clear} onClose={close} /></Show>
             <Show when={dialog() === "delete"}><DeleteDialog devices={selected()} onDone={clear} onClose={close} /></Show>
