@@ -7,7 +7,7 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 
 | Table | Columns |
 | ----- | ------- |
-| `device` | `id`, `name`, `category_id`, `owner_id`, `room_id`, `notes`, `known`, `muted`, `offline_alert` (`sent` or `skipped` while it is offline for long, otherwise `none`), `created_at` |
+| `device` | `id`, `name`, `category_id`, `owner_id`, `room_id`, `vendor_name` (shown instead of its MACs' vendors, or empty), `notes`, `known`, `muted`, `offline_alert` (`sent` or `skipped` while it is offline for long, otherwise `none`), `created_at` |
 | `device_mac` | `mac` (primary key), `device_id`, `vendor`, `dns_name`, `first_seen`, `last_seen`, `tracked_from` (when the scans here first saw it) |
 | `mac_address` | `mac` and `target` (primary key together), `ip`, `last_seen`, `missed` (successful scans in a row without an answer) |
 | `presence` | `mac`, `online_from`, `online_until` (null while online) |
@@ -49,7 +49,8 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 8. A new MAC creates a device with `known` false, named from reverse DNS if there is a name, and otherwise with an empty name. Reverse DNS has a
    short timeout and never delays the scan loop. A MAC is looked up when it is new or has another address. Online MACs without a DNS name are also
    looked up again at the first scan that finds a device after a start, and then once a day.
-9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow. Subnets larger than a
+9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow, and each scan writes it again.
+   A person can give a device another one to show, which no scan touches (Decided). Subnets larger than a
    `/16` are refused.
 10. An interface that is down or has its cable out is a failed target, as a scan on it would hear nothing and make every device look offline.
 11. The machine that runs LANCensus never answers its own requests, so each successful scan adds its MAC and address on that interface and subnet.

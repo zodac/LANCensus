@@ -33,6 +33,7 @@ type Device struct {
 	CategoryID  *int64     `json:"categoryId"`
 	OwnerID     *int64     `json:"ownerId"`
 	RoomID      *int64     `json:"roomId"`
+	VendorName  string     `json:"vendorName"` // to show instead of the vendors of its MACs, or empty
 	Notes       string     `json:"notes"`
 	Known       bool       `json:"known"`
 	Muted       bool       `json:"muted"` // send no notifications about it
@@ -94,13 +95,13 @@ func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int
 	err := pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
 		index := map[int64]int{}
 		rows, err := tx.Query(ctx, `
-			SELECT id, name, category_id, owner_id, room_id, notes, known, muted, created_at FROM device
+			SELECT id, name, category_id, owner_id, room_id, vendor_name, notes, known, muted, created_at FROM device
 			WHERE $1::bigint IS NULL OR id = $1 ORDER BY id`, id)
 		if err != nil {
 			return err
 		}
 		var d Device
-		if _, err = pgx.ForEachRow(rows, []any{&d.ID, &d.Name, &d.CategoryID, &d.OwnerID, &d.RoomID, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt}, func() error {
+		if _, err = pgx.ForEachRow(rows, []any{&d.ID, &d.Name, &d.CategoryID, &d.OwnerID, &d.RoomID, &d.VendorName, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt}, func() error {
 			index[d.ID] = len(devices)
 			devices = append(devices, d)
 			return nil
@@ -276,6 +277,7 @@ func (o *Optional[T]) UnmarshalJSON(content []byte) error {
 // Changes holds the new values of a device's details. One that is nil or not set is left alone.
 type Changes struct {
 	Name       *string
+	VendorName *string // empty: show the vendors of its MACs
 	Notes      *string
 	Known      *bool
 	Muted      *bool
@@ -291,6 +293,11 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, c Changes) error {
 			return err
 		}
 	}
+	if c.VendorName != nil {
+		if err := validText("vendor", *c.VendorName, longestName); err != nil {
+			return err
+		}
+	}
 	if c.Notes != nil {
 		if err := validText("notes", *c.Notes, longestNotes); err != nil {
 			return err
@@ -301,9 +308,9 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, c Changes) error {
 			category_id = CASE WHEN @set_category THEN @category ELSE category_id END,
 			owner_id = CASE WHEN @set_owner THEN @owner ELSE owner_id END,
 			room_id = CASE WHEN @set_room THEN @room ELSE room_id END,
-			muted = coalesce(@muted, muted)
+			muted = coalesce(@muted, muted), vendor_name = coalesce(@vendor_name, vendor_name)
 		WHERE id = @id`, pgx.StrictNamedArgs{
-		"id": id, "name": c.Name, "notes": c.Notes, "known": c.Known, "muted": c.Muted,
+		"id": id, "name": c.Name, "notes": c.Notes, "known": c.Known, "muted": c.Muted, "vendor_name": c.VendorName,
 		"set_category": c.CategoryID.Set, "category": c.CategoryID.Value,
 		"set_owner": c.OwnerID.Set, "owner": c.OwnerID.Value,
 		"set_room": c.RoomID.Set, "room": c.RoomID.Value,

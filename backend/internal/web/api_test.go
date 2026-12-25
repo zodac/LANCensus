@@ -150,9 +150,9 @@ func TestDevicesAPI(t *testing.T) {
 	path := fmt.Sprintf("/api/devices/%d", added.ID)
 
 	category := decode[store.Category](t, s.ask("POST", "/api/categories", `{"name":"TV"}`, 201))
-	s.ask("PATCH", path, fmt.Sprintf(`{"categoryId":%d,"notes":"<b>"}`, category.ID), 200)
+	s.ask("PATCH", path, fmt.Sprintf(`{"categoryId":%d,"notes":"<b>","vendorName":"Acme"}`, category.ID), 200)
 	edited := decode[store.Device](t, s.ask("PATCH", path, `{"known":false}`, 200)) // leaves the rest alone
-	if edited.CategoryID == nil || edited.Notes != "<b>" || edited.Known || edited.Name != "TV / lounge" {
+	if edited.CategoryID == nil || edited.Notes != "<b>" || edited.VendorName != "Acme" || edited.MACs[0].Vendor != "Maker" || edited.Known || edited.Name != "TV / lounge" {
 		t.Errorf("got %+v", edited)
 	}
 	room := decode[store.Label](t, s.ask("POST", "/api/rooms", `{"name":"Lounge"}`, 201))

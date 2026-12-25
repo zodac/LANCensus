@@ -165,6 +165,11 @@
                     "type": "string",
                     "maxLength": 200
                   },
+                  "vendorName": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "To show instead of the vendors of its MACs. Empty: show those"
+                  },
                   "notes": {
                     "type": "string",
                     "maxLength": 10000
@@ -1448,6 +1453,7 @@
           "categoryId",
           "ownerId",
           "roomId",
+          "vendorName",
           "notes",
           "known",
           "muted",
@@ -1485,6 +1491,10 @@
               "integer",
               "null"
             ]
+          },
+          "vendorName": {
+            "type": "string",
+            "description": "To show instead of the vendors of its MACs. Empty: show those"
           },
           "notes": {
             "type": "string"
@@ -1969,6 +1979,12 @@
                     "null"
                   ],
                   "description": "Its name, or empty"
+                },
+                "vendorName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "notes": {
                   "type": "string"

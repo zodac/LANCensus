@@ -35,12 +35,13 @@ the settings, gets the next preset.
 ## Backup and restore
 
 - **Backup** is one JSON file, exported on the Settings page: categories, owners, rooms, and devices with every detail that a person entered (name,
-  category, owner, room, notes, known, muted) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target. A detail that
-  becomes editable later, such as the vendor, goes in it too.
+  category, owner, room, vendor, notes, known, muted) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target.
+  A detail that becomes editable later goes in it too.
 - The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
 - It leaves out presence, coverage, the scan interval and the notification settings. PostgreSQL's own `pg_dump` keeps everything.
 - **Restore** works on a system that has scanned already. Devices are matched by MAC, and the backup wins: its details, and which MACs are one
   device. Devices that it doesn't hold stay, and so does whatever a scan saw more recently.
 - A backup is checked completely first, and then stored completely or not at all. Restoring it twice changes nothing.
 - The file has a format version. A newer one than the program knows is refused. One from before there were rooms leaves them alone, and
-  one from before owners and rooms had colours leaves those alone. The alerts that devices had before they could be muted are ignored.
+  one from before owners and rooms had colours leaves those alone. So does one from before a vendor could
+  be typed. The alerts that devices had before they could be muted are ignored.

@@ -68,9 +68,9 @@ func fill(f fixture) Backup {
 	if err = f.Merge(t.Context(), laptop.ID, []int64{f.deviceOf(0, macB).ID}); err != nil {
 		t.Fatal(err)
 	}
-	name, notes, on := `AC/DC "laptop"`, "one\ntwo", true
+	name, vendor, notes, on := `AC/DC "laptop"`, "Tom & Jerry", "one\ntwo", true
 	if err = f.UpdateDevice(t.Context(), laptop.ID, Changes{
-		Name: &name, Notes: &notes, Known: &on, Muted: &on, CategoryID: to(&category.ID), OwnerID: to(&owner.ID), RoomID: to(&room.ID),
+		Name: &name, VendorName: &vendor, Notes: &notes, Known: &on, Muted: &on, CategoryID: to(&category.ID), OwnerID: to(&owner.ID), RoomID: to(&room.ID),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestRestoreAfterAScan(t *testing.T) {
 		t.Errorf("got %+v", done)
 	}
 	laptop := f.deviceOf(11, macA)
-	if laptop.Name != `AC/DC "laptop"` || !laptop.Known || laptop.Notes != "one\ntwo" || len(laptop.MACs) != 2 || laptop.OwnerID == nil || laptop.RoomID == nil {
+	if laptop.Name != `AC/DC "laptop"` || !laptop.Known || laptop.VendorName != "Tom & Jerry" || laptop.Notes != "one\ntwo" || len(laptop.MACs) != 2 || laptop.OwnerID == nil || laptop.RoomID == nil {
 		t.Errorf("got %+v", laptop)
 	}
 	if laptop.Status != Online || laptop.IP != "192.168.1.50" || !laptop.FirstSeen.Equal(at(0)) || !laptop.LastSeen.Equal(at(10)) {
@@ -167,23 +167,25 @@ func TestRestoreAfterAScan(t *testing.T) {
 	}
 }
 
-// Version 1 had neither rooms nor muted devices, and versions 2 to 4 had alerts instead: restoring one leaves both alone.
+// Version 1 had no rooms, muted devices or vendor names, and versions 2 to 4 had alerts instead: restoring one leaves all of them alone.
 func TestRestoreAnOldBackup(t *testing.T) {
 	f := newFixture(t)
 	f.scan(0, lan, see(macA, "192.168.1.5"))
 	b := f.backup()
 	off, on := false, true
 	b.Version, b.Rooms, b.Devices[0].Muted, b.Devices[0].Alerts, b.Devices[0].Room = 1, nil, nil, &off, nil
+	b.Devices[0].VendorName = nil
+	vendor := "Mine"
 	room, err := f.AddLabel(t.Context(), Room, "Kitchen", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = f.UpdateDevice(t.Context(), f.deviceOf(0, macA).ID, Changes{RoomID: to(&room.ID), Muted: &on}); err != nil {
+	if err = f.UpdateDevice(t.Context(), f.deviceOf(0, macA).ID, Changes{RoomID: to(&room.ID), VendorName: &vendor, Muted: &on}); err != nil {
 		t.Fatal(err)
 	}
 	f.restore(b, at(1))
-	if d := f.deviceOf(1, macA); !d.Muted || d.RoomID == nil {
-		t.Errorf("the mute or the room was lost: %+v", d)
+	if d := f.deviceOf(1, macA); !d.Muted || d.RoomID == nil || d.VendorName != vendor {
+		t.Errorf("the mute, the room or the vendor was lost: %+v", d)
 	}
 }
 

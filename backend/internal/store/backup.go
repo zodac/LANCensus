@@ -13,7 +13,7 @@ import (
 
 const (
 	backupFormat  = "lancensus-backup"
-	backupVersion = 5 // 2 added alerts, 3 the rooms, 4 the colours of owners and rooms, and 5 replaced the alerts by muted
+	backupVersion = 6 // 2 added alerts, 3 the rooms, 4 the colours of owners and rooms, 5 replaced the alerts by muted, and 6 added vendorName
 )
 
 // Backup is everything about the devices except when each was online. It has their last addresses too, as after a loss not every
@@ -46,15 +46,16 @@ type BackupLabel struct {
 
 // BackupDevice is a device in a backup.
 type BackupDevice struct {
-	Name     string      `json:"name"`
-	Category string      `json:"category"` // empty: none
-	Owner    string      `json:"owner"`    // empty: none
-	Room     *string     `json:"room"`     // empty: none. Null before version 3, which had none
-	Notes    string      `json:"notes"`
-	Known    bool        `json:"known"`
-	Muted    *bool       `json:"muted"`            // null before version 5, which had none
-	Alerts   *bool       `json:"alerts,omitempty"` // only in versions 2 to 4, and ignored
-	MACs     []BackupMAC `json:"macs"`
+	Name       string      `json:"name"`
+	Category   string      `json:"category"`   // empty: none
+	Owner      string      `json:"owner"`      // empty: none
+	Room       *string     `json:"room"`       // empty: none. Null before version 3, which had none
+	VendorName *string     `json:"vendorName"` // null before version 6, which had none
+	Notes      string      `json:"notes"`
+	Known      bool        `json:"known"`
+	Muted      *bool       `json:"muted"`            // null before version 5, which had none
+	Alerts     *bool       `json:"alerts,omitempty"` // only in versions 2 to 4, and ignored
+	MACs       []BackupMAC `json:"macs"`
 }
 
 // BackupMAC is one of the network cards of a device in a backup.
@@ -126,7 +127,8 @@ func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 		}
 
 		if rows, err = tx.Query(ctx, `
-			SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), coalesce(r.name, ''), d.notes, d.known, d.muted, m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
+			SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), coalesce(r.name, ''), d.vendor_name, d.notes, d.known, d.muted,
+				m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
 			FROM device d JOIN device_mac m ON m.device_id = d.id
 			LEFT JOIN category c ON c.id = d.category_id LEFT JOIN owner o ON o.id = d.owner_id
 			LEFT JOIN room r ON r.id = d.room_id
@@ -138,7 +140,7 @@ func (s *Store) Backup(ctx context.Context, now time.Time) (Backup, error) {
 			d          BackupDevice
 			m          BackupMAC
 		)
-		into := []any{&id, &d.Name, &d.Category, &d.Owner, &d.Room, &d.Notes, &d.Known, &d.Muted, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen}
+		into := []any{&id, &d.Name, &d.Category, &d.Owner, &d.Room, &d.VendorName, &d.Notes, &d.Known, &d.Muted, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen}
 		_, err = pgx.ForEachRow(rows, into, func() error {
 			if id != before {
 				before = id
@@ -229,6 +231,11 @@ func plainLabel(name string) error {
 func (d *BackupDevice) check(categories, owners, rooms, macs map[string]bool) error {
 	if err := errors.Join(validText("name", d.Name, longestName), validText("notes", d.Notes, longestNotes)); err != nil {
 		return err
+	}
+	if d.VendorName != nil {
+		if err := validText("vendor", *d.VendorName, longestName); err != nil {
+			return err
+		}
 	}
 	if !categories[d.Category] {
 		return InvalidError(fmt.Sprintf("its category %q isn't in the backup", d.Category))
@@ -371,9 +378,9 @@ func restoreDevice(
 	}
 	if _, err = tx.Exec(ctx, `
 		UPDATE device SET name = $2, category_id = $3, owner_id = $4, notes = $5, known = $6, muted = coalesce($7, muted),
-			room_id = CASE WHEN $8 THEN $9 ELSE room_id END
+			room_id = CASE WHEN $8 THEN $9 ELSE room_id END, vendor_name = coalesce($10, vendor_name)
 		WHERE id = $1`,
-		id, d.Name, labels.categories[d.Category], labels.owners[d.Owner], d.Notes, d.Known, d.Muted, d.Room != nil, room); err != nil {
+		id, d.Name, labels.categories[d.Category], labels.owners[d.Owner], d.Notes, d.Known, d.Muted, d.Room != nil, room, d.VendorName); err != nil {
 		return 0, false, err
 	}
 	for _, m := range d.MACs {
