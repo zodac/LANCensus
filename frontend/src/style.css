@@ -146,6 +146,10 @@ button {
     white-space: nowrap;
 }
 
+select:enabled {
+    cursor: pointer;
+}
+
 button:hover {
     border-color: var(--quiet);
 }

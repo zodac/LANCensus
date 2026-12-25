@@ -82,7 +82,7 @@ function Controls(props: { active: number, onAdd(): void }): JSX.Element {
                 />
             </div>
             <Show when={mayEdit()}>
-                <button type="button" class="add-button" aria-label="Add device" title="Add device" onClick={() => { props.onAdd() }}>
+                <button type="button" class="main add-button" aria-label="Add device" title="Add device" onClick={() => { props.onAdd() }}>
                     <Icon name="plus" /><span class="wide">Add device</span>
                 </button>
             </Show>
