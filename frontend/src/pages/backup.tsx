@@ -1,6 +1,6 @@
 import { createSignal, Show, type JSX } from "solid-js"
 import { post } from "../api"
-import { count } from "../format"
+import { count, exact } from "../format"
 import { FormDialog, Problem } from "../parts"
 import { refresh } from "../state"
 
@@ -44,7 +44,7 @@ function RestoreDialog(props: { file: BackupFile, onDone(done: Restored): void, 
     }
     return (
         <FormDialog title="Import this backup?" submit="Import" onSubmit={restore} onClose={() => { props.onClose() }}>
-            <p>It is from {new Date(props.file.createdAt).toLocaleString()}, and holds {contents()}.</p>
+            <p>It is from {exact(props.file.createdAt)}, and holds {contents()}.</p>
             <p class="quiet">Devices with the same MAC addresses get the backup's details. Everything else you have stays.</p>
         </FormDialog>
     )

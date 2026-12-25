@@ -1,11 +1,19 @@
 import { expect, test } from "vitest"
-import { lengthOfTime, macText } from "./format"
+import { clock, exact, lengthOfTime, macText } from "./format"
 
 test("a scan lengthOfTime is a number and a unit, and a cron schedule isn't", () => {
     expect(lengthOfTime("30s")).toEqual({ amount: 30, unit: "s" })
     expect(lengthOfTime("24h")).toEqual({ amount: 24, unit: "h" })
     expect(lengthOfTime("@hourly")).toBeUndefined()
     expect(lengthOfTime("*/15 * * * *")).toBeUndefined()
+})
+
+test("times have 24 hours, also around midnight", () => {
+    const at = (hour: number): Date => new Date(2026, 2, 10, hour, 5, 9)
+    expect(exact(at(15).toISOString())).toContain("15:05:09")
+    expect(exact(at(0).toISOString())).toContain("00:05:09")
+    expect(clock.format(at(15))).toBe("15:05")
+    expect(clock.format(at(0))).toBe("00:05")
 })
 
 test("a MAC address is shown in capitals", () => {

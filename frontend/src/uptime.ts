@@ -1,14 +1,15 @@
 // What the device page shows of a device's uptime. Nothing here touches the page.
 import type { Hour, Period } from "./api"
 
-const DAY = 86_400_000
-const SHORTEST_GAP = 60_000
+const HOUR = 3_600_000
+const SHORTEST_GAP = 60_000 // as in the server's hours: how long a device must be offline to spoil a bar
 
+// hours: how long a bar is. It divides a day, so that the bars begin at the same times each day.
 export const windows = [
-    { days: 1, name: "24 hours" },
-    { days: 7, name: "7 days" },
-    { days: 30, name: "30 days" },
-    { days: 90, name: "90 days" },
+    { days: 1, name: "24 hours", hours: 1, bar: "an hour" },
+    { days: 7, name: "7 days", hours: 2, bar: "2 hours" },
+    { days: 30, name: "30 days", hours: 6, bar: "6 hours" },
+    { days: 90, name: "90 days", hours: 24, bar: "a day" },
 ]
 
 // Rounded away from 0% and 100%, which mean never and always.
@@ -20,42 +21,46 @@ export function percentText(percent: number | null | undefined): string {
     return `${String(tenths / 10)}%`
 }
 
-export interface Span {
-    status: Period["status"]
+export interface Block {
+    status: Hour
     from: number // milliseconds
     until: number
 }
 
-// The last days as periods without a gap: the time that the server left out is unknown.
-export function spans(timeline: Period[], days: number, now: Date): Span[] {
-    const all: Span[] = []
-    const end = now.getTime()
-    let at = end - days * DAY
-    for (const period of timeline) {
-        const from = Math.max(new Date(period.from).getTime(), at)
-        const until = Math.min(new Date(period.until).getTime(), end)
-        if (until <= from) {
-            continue
+// The last days in blocks of some hours of the browser's clock. The last block is the current one, up to now.
+export function blocks(timeline: Period[], days: number, hours: number, now: Date): Block[] {
+    const periods = timeline.map(({ status, from, until }) => ({ status, from: new Date(from).getTime(), until: new Date(until).getTime() }))
+    const end = new Date(now)
+    end.setHours((Math.floor(now.getHours() / hours) + 1) * hours, 0, 0, 0)
+    const count = days * 24 / hours
+    const edge = (back: number): number => {
+        if (hours === 1) {
+            return end.getTime() - back * HOUR // each lasts an hour, also when the clock changes
         }
-        if (from - at >= SHORTEST_GAP) {
-            all.push({ status: "unknown", from: at, until: from })
-        }
-        all.push({ status: period.status, from, until })
-        at = until
+        const at = new Date(end)
+        at.setHours(at.getHours() - back * hours)
+        return at.getTime()
     }
-    if (end - at >= SHORTEST_GAP) {
-        all.push({ status: "unknown", from: at, until: end })
-    }
-    return all
+    return Array.from({ length: count }, (_, index) => {
+        const from = edge(count - index)
+        const until = Math.min(edge(count - index - 1), now.getTime())
+        const total = (status: Period["status"]): number => periods
+            .filter(period => period.status === status)
+            .reduce((sum, period) => sum + Math.max(Math.min(period.until, until) - Math.max(period.from, from), 0), 0)
+        const online = total("online")
+        const offline = total("offline")
+        const status = online > 0 ? offline >= SHORTEST_GAP ? "partial" : "online" : offline > 0 ? "offline" : "unknown"
+        return { status, from, until }
+    })
 }
 
-export const BAR = 6 // the width of an hour in the device list, with the gap after it
+export const BAR = 6 // the width of a bar, with the gap after it
 
 const shapes: Record<Hour, [top: number, height: number]> = { online: [0, 20], partial: [6, 14], offline: [13, 7], unknown: [0, 20] }
 
-// The outline of the hours that have a status. It differs in height as well as in colour.
-export function bars(hours: Hour[], status: Hour): string {
+// The outline of the bars that have a status. It differs in height as well as in colour.
+export function bars(all: Hour[], status: Hour): string {
     const [top, height] = shapes[status]
     const shape = `${String(top)}h${String(BAR - 1)}v${String(height)}`
-    return hours.map((hour, index) => hour === status ? `M${String(index * BAR)} ${shape}h-${String(BAR - 1)}z` : "").join("")
+    return all.map((one, index) => one === status ? `M${String(index * BAR)} ${shape}h-${String(BAR - 1)}z` : "").join("")
 }

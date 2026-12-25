@@ -172,14 +172,14 @@ test("a device's page shows its uptime, and it can be muted", async ({ page, req
     await expect(page.getByRole("img", { name: "Online in the last 30 days: 100%" })).toBeVisible()
     await page.getByRole("button", { name: "24 hours" }).click()
     await expect(page.getByRole("img", { name: "Online in the last 24 hours: 100%" })).toBeVisible()
-    await page.getByText("Show the times").click()
-    await expect(page.locator(".times li").first()).toContainText("Online:")
-    await expect(page.locator(".times li").last()).toContainText("Unknown:") // before it was first seen
 
     await page.getByRole("button", { name: "Edit" }).click()
     await page.getByLabel("Notifications off").check()
     await page.getByRole("button", { name: "Save" }).click()
     await page.getByRole("button", { name: "Edit" }).click()
+    await expect(page.getByText("Each bar is an hour")).toBeVisible()
+    await page.locator("svg.timeline").hover({ position: { x: 2, y: 5 } })
+    await expect(page.locator("svg.timeline title")).toHaveText(/^Unknown: .* \d\d:00:00 to /) // before it was first seen
     await expect(page.getByLabel("Notifications off")).toBeChecked()
 
     const never = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:06" } })).json() as FoundDevice
@@ -412,7 +412,7 @@ test("the list shows each device's last day, and fills the window", async ({ pag
     // The last bar, which says its hour under the mouse
     await expect(day.locator("path.online")).toHaveAttribute("d", "M138 0h5v20h-5z")
     await day.hover({ position: { x: ((await day.boundingBox())?.width ?? 0) - 3, y: 5 } })
-    await expect(day.locator("title")).toHaveText(/^Online: 4:00.AM to 5:00.AM$/)
+    await expect(day.locator("title")).toHaveText("Online: 04:00 to 05:00")
     for (const width of [820, 1024, 1280, 1920, 2560]) {
         await page.setViewportSize({ width, height: 800 })
         const panel = await page.locator(".table").boundingBox()

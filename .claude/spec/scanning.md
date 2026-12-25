@@ -70,6 +70,7 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
   `OFFLINE_AFTER_MISSED_SCANS` don't show. Sorting counts a partly online hour as half. It comes from the same presence and coverage, so nothing
   more is stored.
 - PostgreSQL multiranges (`range_agg`, `*`) work out the online and offline periods in the query, and the percentages are sums of them.
-- The device page has a timeline with online, offline and unknown time.
+- The device page has the same bars, by the same rules, for the chosen period (Decided). A bar is an hour for 24 hours, 2 hours for 7 days, 6 hours
+  for 30 days and a day for 90 days. They follow the browser's clock, and the last one is the current one, up to now.
 - Presence and coverage older than `PRESENCE_RETENTION_DAYS` are deleted daily. A presence that is still open is kept, and
   coverage that goes on is cut there, as without presence it would count as offline.

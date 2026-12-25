@@ -1,7 +1,6 @@
 // Dates as text.
 
-const relative = new Intl.RelativeTimeFormat("en")
-const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+const units: Array<[string, number]> = [
     ["year", 365 * 86_400],
     ["month", 30 * 86_400],
     ["week", 7 * 86_400],
@@ -10,22 +9,32 @@ const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
     ["minute", 60],
 ]
 
-// "3 hours ago". A time slightly in the future, from a clock that differs, is "just now" too.
+// "3 hours", or undefined for less than a minute. So is a time slightly in the future, from a clock that differs.
+function lengthSince(time: string, now: Date): string | undefined {
+    const seconds = (now.getTime() - new Date(time).getTime()) / 1000
+    const [unit, length] = units.find(one => seconds >= one[1]) ?? []
+    return unit === undefined || length === undefined ? undefined : count(Math.floor(seconds / length), unit)
+}
+
+// "3 hours ago"
 export function ago(time: string | null, now: Date): string {
     if (time === null) {
         return "Never"
     }
-    const seconds = (now.getTime() - new Date(time).getTime()) / 1000
-    for (const [unit, length] of units) {
-        if (seconds >= length) {
-            return relative.format(-Math.floor(seconds / length), unit)
-        }
-    }
-    return "Just now"
+    const length = lengthSince(time, now)
+    return length === undefined ? "Just now" : `${length} ago`
+}
+
+// "3 hours", for what still goes on
+export function lasting(since: string, now: Date): string {
+    return lengthSince(since, now) ?? "Less than a minute"
 }
 
 // Made once, as that takes far longer than using it
-const full = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" })
+const full = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium", hourCycle: "h23" })
+
+// The time alone. The browser's language chooses the format, but always with 24 hours.
+export const clock = new Intl.DateTimeFormat(undefined, { timeStyle: "short", hourCycle: "h23" })
 
 export function exact(time: string | null): string {
     return time === null ? "Never" : full.format(new Date(time))

@@ -67,6 +67,10 @@ can set, and the browser sends it anyway.
 ## Colours and type
 
 The colours are the logo's slate and sky. The theme follows the browser's light or dark setting, until the button in
+## Times
+
+Exact times follow the browser's language, but always with 24 hours (Decided).
+
 the top bar switches to the other one (Decided). The browser remembers that. Switching back follows its setting again.
 
 | Use | Dark | Light |
