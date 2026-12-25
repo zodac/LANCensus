@@ -247,6 +247,23 @@ func TestIssuerOverHTTP(t *testing.T) {
 	}
 }
 
+func TestAppURLOverHTTP(t *testing.T) {
+	for address, valid := range map[string]bool{
+		"https://lan.example.com": true, "HTTPS://192.168.1.5": true,
+		"http://lan.example.com": false, "HTTP://192.168.1.5:8282": false, "http://localhost:8282": false,
+	} {
+		_, err := loadWith("OIDC_ENABLED", "true", "OIDC_ISSUER_URL", "https://auth.example.com", "OIDC_CLIENT_ID", "lancensus",
+			"OIDC_CLIENT_SECRET", "hunter2", "OIDC_ADMIN_GROUP", "admins", "APP_URL", address)
+		if (err == nil) != valid || (err != nil && !strings.Contains(err.Error(), "APP_URL must start with https://")) {
+			t.Errorf("%s: %v", address, err)
+		}
+		// Without OIDC, either will do
+		if _, err := loadWith("APP_URL", address); err != nil {
+			t.Errorf("%s without OIDC: %v", address, err)
+		}
+	}
+}
+
 func TestSessionLength(t *testing.T) {
 	for value, want := range map[string]time.Duration{
 		"": 7 * 24 * time.Hour, "5m": 5 * time.Minute, "12h": 12 * time.Hour, "365d": 365 * 24 * time.Hour,

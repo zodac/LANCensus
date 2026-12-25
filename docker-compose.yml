@@ -32,7 +32,7 @@ services:
       DB_PORT: "5432"
       DB_USER: "lancensus"
       # Application configuration
-      APP_URL: ""      # how your browser reaches LANCensus, such as https://lancensus.example.com. OIDC needs it
+      APP_URL: ""      # how your browser reaches LANCensus, such as https://lancensus.example.com. OIDC needs it, with https
       HOST: "0.0.0.0"  # 127.0.0.1 if a reverse proxy on this machine is the only way in
       LOG_LEVEL: "info"  # debug, info, warn or error
       PORT: "8282"

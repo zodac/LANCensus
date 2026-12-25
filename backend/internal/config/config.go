@@ -161,6 +161,9 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	if c.OIDC.Enabled && r.text("APP_URL", "") == "" {
 		r.problem("APP_URL", "is required when OIDC_ENABLED is true")
 	}
+	if address, err := url.Parse(c.AppURL); c.OIDC.Enabled && err == nil && address.Scheme == "http" { // address refuses all but http and https
+		r.problem("APP_URL", "must start with https:// when OIDC_ENABLED is true: over http, others could read the sign-in cookie")
+	}
 	if len(r.problems) > 0 {
 		return Config{}, errors.Join(r.problems...)
 	}

@@ -1,0 +1,1 @@
+- `APP_URL` must start with `https://` if OIDC is enabled, so LANCensus must be behind a reverse proxy or similar. LANCensus otherwise doesn't start.

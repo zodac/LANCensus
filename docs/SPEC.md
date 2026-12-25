@@ -299,13 +299,14 @@ A port scan answers with a line of JSON for each open port as it is found, then 
    access. Groups are the only way in (Decided), so a provider without them, such as Google, can't be used. They are read from the ID token or the
    user info, in the claim `OIDC_GROUPS_CLAIM`.
 4. **It fails closed.** With OIDC enabled and the provider unreachable, nobody new signs in, and it is tried again at each sign-in. A missing OIDC
-   setting stops startup. So does an issuer over http, even on this machine (Decided), as its answers could be forged.
+   setting stops startup. So does an issuer over http, even on this machine (Decided), as its answers could be forged, and an `APP_URL` over http
+   (Decided), as others could read the session cookie. The app serves only http, so OIDC needs a reverse proxy or similar in front of it.
 5. **A password** can be used instead of OIDC, or beside it: `PASSWORD_AUTH_ENABLED` lets the one administrator in the settings in. Beside OIDC it
    is also the way in when the provider is down, so it works over plain http at the machine's own address too, as the reverse proxy may be down as
    well. After 10 wrong passwords in a minute, everybody waits. Changing the username or password ends its sessions.
 6. The login page offers what is enabled. With only OIDC it goes straight to the provider, except after a failure or logging out. With neither
-   enabled, everybody who can reach the port is an administrator, and each startup warns of it. Each startup also warns if there is a sign-in and
-   `APP_URL` isn't `https`.
+   enabled, everybody who can reach the port is an administrator, and each startup warns of it. Each startup also warns if there is only a password
+   and `APP_URL` isn't `https`.
    When a session ends while the app is open, a dialog that can't be dismissed covers it, with a link to log in again.
 7. The session cookie is random, `HttpOnly`, `SameSite=Lax`, and `Secure` when `APP_URL` is `https`. Only its hash is stored.
    A session lasts `SESSION_LENGTH`, and a changed group counts from the next sign-in. The provider can't set it, as OpenID Connect has no field
@@ -359,7 +360,7 @@ file, and setting both is an error. Unquoted numbers and booleans in a Compose f
 | `PASSWORD_AUTH_ENABLED` | Let an administrator log in with a password, with or without OIDC | `false` |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` † | That administrator. The password has at least 12 characters | Required with it |
 | `SESSION_LENGTH` | How long a login lasts, from `5m` to `365d`: a number with `m`, `h` or `d` | `7d` |
-| `APP_URL` | Public address, for the OIDC callback and links in notifications. Without a sign-in, also the only public name that the app answers to | Required with OIDC |
+| `APP_URL` | Public address, for the OIDC callback and links in notifications. Without a sign-in, also the only public name that the app answers to | Required with OIDC, and then `https` |
 | `APP_TITLE`, `APP_LOGO`, `APP_FAVICON` | Branding. The images are mounted files of at most 1 MB, read at startup, and not remote addresses. Without a favicon the logo is used for both | Built in |
 
 The OIDC names match diurnal's. The app is on the host's network, so it reaches other containers through `127.0.0.1` and a published port, never by

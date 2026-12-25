@@ -138,9 +138,9 @@ address, such as `http://192.168.1.5:8282`. With `HOST: 127.0.0.1` that works on
 ### With OpenID Connect
 
 Any provider works that sends the groups somebody is in, such as Authelia, Authentik or Keycloak. Register LANCensus there as a confidential client,
-with `https://YOUR_ADDRESS/auth/callback` as its redirect address. The provider's own address must be `https` too, even
-on the same machine. Then set `OIDC_ENABLED: "true"`, `APP_URL` and the other `OIDC_` settings in `docker-compose.yml`, and the client's secret in
-`.env`:
+with `https://YOUR_ADDRESS/auth/callback` as its redirect address. Both `APP_URL` and the provider's own address must be `https`, even on the same
+machine. LANCensus itself serves only `http`, so put a reverse proxy that has a certificate in front of it. Then set
+`OIDC_ENABLED: "true"`, `APP_URL` and the other `OIDC_` settings in `docker-compose.yml`, and the client's secret in `.env`:
 
 ```sh
 OIDC_CLIENT_SECRET='a-long-secret'
