@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/zodac/LANCensus/internal/arp"
 	"github.com/zodac/LANCensus/internal/config"
 	"github.com/zodac/LANCensus/internal/database"
@@ -116,7 +118,11 @@ func answers(mac byte, ips ...string) []arp.Reply {
 
 func newMonitor(t *testing.T, network Network, change func(*Options)) (*Monitor, *store.Store) {
 	t.Helper()
-	pool := testdb.Empty(t)
+	return newMonitorOn(t, testdb.Empty(t), network, change)
+}
+
+func newMonitorOn(t *testing.T, pool *pgxpool.Pool, network Network, change func(*Options)) (*Monitor, *store.Store) {
+	t.Helper()
 	if err := database.Migrate(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
@@ -293,6 +299,40 @@ func TestInterfacesAtTheSameTime(t *testing.T) {
 	if want := 2 * (arp.Target{Subnet: lan}).Duration(); m.duration != want {
 		t.Errorf("a round takes %s, want %s", m.duration, want)
 	}
+}
+
+// A database that hangs stopped the scans for as long as it did.
+func TestAHangingDatabaseDoesntStopTheScans(t *testing.T) {
+	network := &fakeNetwork{replies: answers(1, "192.168.1.2")}
+	pool := testdb.Empty(t)
+	m, _ := newMonitorOn(t, pool, network, nil)
+	m.patience = 200 * time.Millisecond
+	hang, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = hang.Exec(t.Context(), "LOCK TABLE device, notification, presence"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { m.scanAll(t.Context(), scheduledScan); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Error("the scan still waits for the database")
+	}
+	if err = hang.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if target := m.State().Targets[0]; target.Error == "" {
+		t.Error("the target isn't shown as failed")
+	}
+	m.scanAll(t.Context(), scheduledScan)
+	if target := m.State().Targets[0]; target.Error != "" || target.Found != 1 {
+		t.Errorf("it didn't recover: %+v", target)
+	}
+	m.group.Wait()
 }
 
 func TestLowestAddressWins(t *testing.T) {

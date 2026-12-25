@@ -20,6 +20,10 @@ import (
 
 const (
 	pruneEvery = 24 * time.Hour
+
+	// storeTimeout is for each thing that a scan asks of the database. One that hangs without closing the connection would otherwise
+	// stop the scans for as long as it does.
+	storeTimeout = 30 * time.Second
 )
 
 // Why a scan runs, for the log.
@@ -77,7 +81,8 @@ type Monitor struct {
 	pruned  time.Time      // only the scan loop uses it
 	named   time.Time      // when the missing names were last looked up. Only the scan loop uses it
 
-	failures failures // of the database
+	failures failures      // of the database
+	patience time.Duration // with the database
 
 	lock     sync.Mutex // for the rest
 	interval schedule.Schedule
@@ -90,7 +95,7 @@ type Monitor struct {
 
 // New returns a Monitor. Run starts it.
 func New(s *store.Store, network Network, options Options) *Monitor {
-	return &Monitor{store: s, network: network, options: options, interval: options.Interval, wake: make(chan struct{}, 1), changed: make(chan struct{}, 1), states: []TargetState{}}
+	return &Monitor{store: s, network: network, options: options, patience: storeTimeout, interval: options.Interval, wake: make(chan struct{}, 1), changed: make(chan struct{}, 1), states: []TargetState{}}
 }
 
 // Run scans until the context ends.
@@ -212,7 +217,7 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	}
 	var err error
 	if failed > 0 {
-		err = m.store.Settle(ctx, time.Now(), m.Rules())
+		err = m.limited(ctx, func(ctx context.Context) error { return m.store.Settle(ctx, time.Now(), m.Rules()) })
 	}
 	m.failures.report("Couldn't update the devices of a failed scan", err)
 	recorded, from := combine(results, targets)
@@ -232,6 +237,13 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 		m.retryNames(ctx, recorded.Moved)
 	}
 	m.send(ctx, alertMessages(alerts, offlineHours), readdressedMessages(recorded.Readdressed), scanningMessages(before, states))
+}
+
+// limited asks something of the database, and gives up after a while.
+func (m *Monitor) limited(ctx context.Context, ask func(ctx context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, m.patience)
+	defer cancel()
+	return ask(ctx)
 }
 
 // combine joins what the scan of each target changed, and tells which interface each new MAC was seen on.
@@ -256,13 +268,19 @@ func (m *Monitor) send(ctx context.Context, messages ...[]eventMessage) {
 
 // alerts returns the devices to tell about as they are offline or returned, and after how many hours offline that is.
 func (m *Monitor) alerts(ctx context.Context) ([]store.Alert, int) {
-	var alerts []store.Alert
-	settings, err := m.store.Notifications(ctx)
-	if err == nil {
+	var (
+		alerts   []store.Alert
+		settings config.Notifications
+	)
+	err := m.limited(ctx, func(ctx context.Context) (err error) {
+		if settings, err = m.store.Notifications(ctx); err != nil {
+			return err
+		}
 		alerts, err = m.store.Alerts(ctx, time.Now(), store.OfflineRules{
 			Rules: m.Rules(), After: time.Duration(settings.OfflineHours) * time.Hour, Tell: settings.Wants(config.EventOffline),
 		})
-	}
+		return err
+	})
 	m.failures.report("Couldn't check which devices are offline or returned", err)
 	return alerts, settings.OfflineHours
 }
@@ -302,7 +320,7 @@ func (m *Monitor) prune(ctx context.Context) {
 	if m.options.Retention == 0 || now.Sub(m.pruned) < pruneEvery {
 		return
 	}
-	err := m.store.Prune(ctx, now.Add(-m.options.Retention))
+	err := m.limited(ctx, func(ctx context.Context) error { return m.store.Prune(ctx, now.Add(-m.options.Retention)) })
 	m.failures.report("Couldn't delete old uptime data", err)
 	if err != nil {
 		return
@@ -320,7 +338,11 @@ func (m *Monitor) scan(ctx context.Context, target arp.Target) ([]store.Sighting
 		return nil, store.Recorded{}, err
 	}
 	seen := m.sightings(replies)
-	recorded, err := m.store.Record(ctx, target.String(), time.Now(), seen, m.Rules())
+	var recorded store.Recorded
+	err = m.limited(ctx, func(ctx context.Context) (err error) {
+		recorded, err = m.store.Record(ctx, target.String(), time.Now(), seen, m.Rules())
+		return err
+	})
 	m.failures.reportFor(target.String(), "Couldn't store a scan", err)
 	if err != nil {
 		return nil, store.Recorded{}, errors.New("the scan worked, but its result couldn't be stored")

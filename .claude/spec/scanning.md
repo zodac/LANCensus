@@ -56,7 +56,9 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 11. The machine that runs LANCensus never answers its own requests, so each successful scan adds its MAC and address on that interface and subnet.
 12. **False answers** fail the target, and nothing of that scan is stored: more than 4 MACs that claim one address, or more MACs than the subnet has
     addresses (at least 16). One device that makes up answers could otherwise fill the memory and the database.
-13. A target that is no longer scanned can't keep a device online. A device is "Unknown" only if none of its targets is being scanned.
+13. Each thing that a scan asks of the database has 30 seconds. If it takes longer, the target has failed, and the next scan tries again. A database
+    that hangs without closing the connection would otherwise stop the scans.
+14. A target that is no longer scanned can't keep a device online. A device is "Unknown" only if none of its targets is being scanned.
 
 ## Uptime
 

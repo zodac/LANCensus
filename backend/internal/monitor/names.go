@@ -31,7 +31,11 @@ func (m *Monitor) retryNames(ctx context.Context, moved []store.Sighting) {
 	if now.Sub(m.named) < nameEvery {
 		return
 	}
-	nameless, err := m.store.Nameless(ctx)
+	var nameless []store.Sighting
+	err := m.limited(ctx, func(ctx context.Context) (err error) {
+		nameless, err = m.store.Nameless(ctx)
+		return err
+	})
 	m.failures.report("Couldn't find the devices without a DNS name", err)
 	if err != nil {
 		return
@@ -60,7 +64,7 @@ func (m *Monitor) lookUp(ctx context.Context, sightings []store.Sighting) []stri
 			if names[i] == "" {
 				return
 			}
-			if err := m.store.SetDNSName(ctx, one.MAC, names[i]); err != nil {
+			if err := m.limited(ctx, func(ctx context.Context) error { return m.store.SetDNSName(ctx, one.MAC, names[i]) }); err != nil {
 				slog.Error("Couldn't store a name from DNS", "error", err)
 			}
 		})
