@@ -461,10 +461,36 @@ progress::-moz-progress-bar {
 }
 
 .version {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     margin-top: auto;
     padding: 16px;
-    color: var(--quiet);
     font-size: 12px;
+}
+
+.version a {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--quiet);
+    white-space: pre;
+}
+
+.version a:hover {
+    color: var(--text);
+}
+
+.version .logo,
+.version .icon {
+    width: 16px;
+    height: 16px;
+    fill: currentcolor;
+}
+
+.version .update,
+.version .update:hover {
+    color: var(--accent);
 }
 
 .top-bar {

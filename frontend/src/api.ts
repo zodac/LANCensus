@@ -85,6 +85,7 @@ export interface Me {
 
 export interface AppStatus {
     version: string
+    newerVersion: string // of a newer release, for administrators, or ""
     scanInterval: string // a time such as 5m, or a cron schedule
     scanning: boolean
     lastScan: string | null

@@ -21,7 +21,7 @@ Decided.
   variables, and there is no config file.
 - **Go and PostgreSQL.** No other database, no cache, no metrics export.
 - **One container**, on the host's network, beside a PostgreSQL container.
-- **Works with no internet access.** No CDN, remote fonts or remote icons.
+- **Works with no internet access.** No CDN, remote fonts or remote icons. Only the [update check](#update-check), which is off, needs it.
 
 | Limit | Value | Prototype |
 | ----- | ----- | --------- |
@@ -47,7 +47,7 @@ WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, 
 | Scanner | ARP over a raw `AF_PACKET` socket. Written from the protocol, not from `arp-scan`'s code, which is GPL |
 | Frontend | SolidJS 1.9 (the stable Vite plugin doesn't support 2 yet), TypeScript 6 (nor does its linter 7) and Vite, built in the Dockerfile and embedded in the program, with scripts and styles compressed. The build output is never committed |
 | Styling | One small stylesheet of our own (see [Interface](#interface)) |
-| Icons | [Lucide](https://lucide.dev/icons), from its `lucide-static` package: all of them, about 1 MB with their search words, or 0.2 MB as they are kept, compressed. Built in, as the app works with no internet access. The server hands out one at a time from `/icons/`, so a browser fetches only those it draws. The search words load with the category form |
+| Icons | [Lucide](https://lucide.dev/icons), from its `lucide-static` package: all of them, about 1 MB with their search words, or 0.2 MB as they are kept, compressed. Built in, as the app works with no internet access. The server hands out one at a time from `/icons/`, so a browser fetches only those it draws. The search words load with the category form. GitHub's logo, which Lucide lacks, is from Simple Icons (CC0) |
 
 Go lives in `backend/` (module `github.com/zodac/LANCensus`, program `lancensus`), the UI in `frontend/`.
 
@@ -212,6 +212,16 @@ the settings, gets the next preset.
   cause. Ordinary requests aren't logged.
 - No password, secret or notification address is ever logged.
 
+### Update check
+
+Off by default (Decided), as in diurnal, and turned on with `APP_UPDATE_CHECK_ENABLED`, since GitHub then learns the machine's public address and that
+it runs LANCensus.
+
+- One anonymous request to GitHub's list of releases at each start, in the background and with a timeout. It is never repeated, so what it found can
+  be out of date. A failure is one warning in the log, and nothing is shown.
+- The highest version among the newest 30 releases counts, pre-releases included. Tags that aren't a version, such as `readme-assets`, don't.
+- The server tells only administrators of a newer version. Without a sign-in, that is everybody.
+
 ### Settings and About pages
 
 - **Settings** has a form for the notifications, with the test; one for the scan interval, as a number with a unit or as a cron schedule, above the
@@ -232,7 +242,9 @@ of its code or images are ever copied into the app, its MIT notice must go with 
 ### Layout
 
 - **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (categories, owners and
-  rooms), **Settings** and **About**. The logo and title lead to the devices. The version is at the bottom. Its edge can be dragged, or moved with the
+  rooms), **Settings** and **About**. The logo and title lead to the devices. The version is at the bottom, with
+  GitHub's logo, and leads to the repository. After it, only for administrators, an arrow leads to a newer release, if the
+  [update check](#update-check) found one. The sidebar's edge can be dragged, or moved with the
   arrow keys, to make it wider or narrower, and the browser remembers that. On a phone it is hidden behind a menu button.
 - **Top bar:** devices online out of the total, a "new" count, **Scan now**, a button for dark or light mode, and the signed-in user with a
   sign-out menu. On a narrow phone **Scan now** is only its icon. A failed scan shows here on every page.
@@ -326,7 +338,7 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 | `POST /api/devices/{id}/split` | Detach the MAC in the body |
 | `POST /api/devices/{id}/wake`, `POST /api/devices/{id}/port-scan` | Network tools |
 | `GET`, `POST /api/categories`; `PATCH`, `DELETE /api/categories/{id}` | The same four exist for `/api/owners` and `/api/rooms` |
-| `GET /api/status`, `POST /api/scan` | Version, scan interval, targets and last scan; scan now |
+| `GET /api/status`, `POST /api/scan` | Version, a newer one (only for administrators), scan interval, targets and last scan; scan now |
 | `PATCH /api/scanning` | Change the scan interval |
 | `GET`, `PATCH /api/notifications` | The notification settings, with the address; change some of them. Only for administrators |
 | `GET /api/backup`, `POST /api/restore` | Download a backup, only for administrators; restore the one in the body, and count the devices added and updated |
@@ -409,6 +421,7 @@ file, and setting both is an error. Unquoted numbers and booleans in a Compose f
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` † | That administrator. The password has at least 12 characters | Required with it |
 | `SESSION_LENGTH` | How long a login lasts, from `5m` to `365d`: a number with `m`, `h` or `d` | `7d` |
 | `APP_URL` | Public address, for the OIDC callback and links in notifications. Without a sign-in, also the only public name that the app answers to | Required with OIDC, and then `https` |
+| `APP_UPDATE_CHECK_ENABLED` | Ask GitHub at each start whether there is a newer version, with the name diurnal uses | `false` |
 | `APP_TITLE`, `APP_LOGO`, `APP_FAVICON` | Branding. The images are mounted files of at most 1 MB, read at startup, and not remote addresses. Without a favicon the logo is used for both | Built in |
 
 The OIDC names match diurnal's. The app is on the host's network, so it reaches other containers through `127.0.0.1` and a published port, never by

@@ -73,6 +73,12 @@ func actor(r *http.Request) string {
 	return session.Name
 }
 
+// isAdmin tells whether an administrator sent a request, where there is a sign-in.
+func isAdmin(r *http.Request) bool {
+	session, _ := r.Context().Value(sessionKey{}).(auth.Session)
+	return session.Role == auth.Admin
+}
+
 // allowed tells whether a request may go on, and otherwise answers it. Viewers may only read, and not everything. The request
 // that it returns knows who sent it.
 func allowed(w http.ResponseWriter, r *http.Request, a *auth.Auth, mux *routes) (*http.Request, bool) {

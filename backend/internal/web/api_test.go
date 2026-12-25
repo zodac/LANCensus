@@ -71,7 +71,7 @@ func newSite(t *testing.T) *site {
 	}
 	s := &site{t: t, notifier: &fakeNotifier{}}
 	s.api = &API{
-		Version: "1.2.3", AppURL: testAppURL, Store: store.New(pool), Scans: &fakeScans{interval: schedule.Every(5 * time.Minute)}, Ports: portscan.New(t.Context()),
+		Version: "1.2.3", Newer: func() string { return "1.3.0" }, AppURL: testAppURL, Store: store.New(pool), Scans: &fakeScans{interval: schedule.Every(5 * time.Minute)}, Ports: portscan.New(t.Context()),
 		Notifier: s.notifier,
 		Vendor:   func(net.HardwareAddr) string { return "Maker" },
 		Wake: func(name string, mac net.HardwareAddr) error {
@@ -265,7 +265,7 @@ func TestOtherSitesAreRefused(t *testing.T) {
 
 func TestStatusAndNotifications(t *testing.T) {
 	s := newSite(t)
-	if got := s.ask("GET", "/api/status", "", 200); !strings.Contains(got, `"version":"1.2.3","scanInterval":"5m","scanning":false`) {
+	if got := s.ask("GET", "/api/status", "", 200); !strings.Contains(got, `"version":"1.2.3","newerVersion":"1.3.0","scanInterval":"5m","scanning":false`) {
 		t.Errorf("got %s", got)
 	}
 	s.ask("POST", "/api/scan", "", 202)

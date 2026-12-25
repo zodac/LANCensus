@@ -32,6 +32,7 @@ services:
       DB_PORT: "5432"
       DB_USER: "lancensus"
       # Application configuration
+      APP_UPDATE_CHECK_ENABLED: "true"  # ask GitHub once at each start whether there is a newer version, and show it to administrators
       APP_URL: ""      # how your browser reaches LANCensus, such as https://lancensus.example.com. OIDC needs it, with https
       HOST: "0.0.0.0"  # 127.0.0.1 if a reverse proxy on this machine is the only way in
       LOG_LEVEL: "info"  # debug, info, warn or error
@@ -109,15 +110,7 @@ services:
       TZ: "UTC"
     healthcheck:
       # Over TCP, as the temporary server of the first start listens on the socket alone
-      test:
-        - CMD
-        - pg_isready
-        - -h
-        - 127.0.0.1
-        - -U
-        - lancensus
-        - -d
-        - lancensus
+      test: [ "CMD-SHELL", "pg_isready -h 127.0.0.1 -U lancensus -d lancensus" ]
       interval: 30s
       timeout: 5s
       retries: 5

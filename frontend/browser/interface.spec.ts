@@ -382,8 +382,20 @@ test("the app has the title from its settings, and a logo", async ({ page }) => 
     await page.goto("/")
     await expect(page.locator(".brand")).toHaveText("Tom & Jerry")
     await expect(page).toHaveTitle(/^Tom & Jerry/)
-    await expect(page.locator(".version")).toHaveText(/^LANCensus v\d+\.\d+\.\d+$/)
+    const version = page.locator(".version").getByRole("link")
+    await expect(version).toHaveText(/^LANCensus v\d+\.\d+\.\d+$/) // and no other link, as the update check is off
+    await expect(version).toHaveAttribute("href", "https://github.com/zodac/LANCensus")
     await expect.poll(() => page.locator(".brand img").evaluate((logo: HTMLImageElement) => logo.naturalWidth)).toBeGreaterThan(0)
+})
+
+test("a newer version is offered beside the version", async ({ page }) => {
+    await page.route("**/api/status", async route => {
+        const response = await route.fetch()
+        await route.fulfill({ json: { ...await response.json() as object, newerVersion: "99.1.0" } })
+    })
+    await page.goto("/")
+    const update = page.locator(".version").getByRole("link", { name: "Update available: v99.1.0" })
+    await expect(update).toHaveAttribute("href", "https://github.com/zodac/LANCensus/releases/tag/99.1.0")
 })
 
 test("the list shows each device's last day, and fills the window", async ({ page }) => {

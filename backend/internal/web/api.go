@@ -53,7 +53,8 @@ type Notifier interface {
 // API answers the requests under /api.
 type API struct {
 	Version  string
-	AppURL   string // APP_URL
+	Newer    func() string // the version of a newer release, or nothing
+	AppURL   string        // APP_URL
 	Brand    Brand
 	Icons    Icons
 	Store    *store.Store
@@ -623,12 +624,17 @@ func (a *API) restore(r *http.Request) (int, any, error) {
 	return http.StatusOK, done, err
 }
 
-func (a *API) status(*http.Request) (int, any, error) {
+func (a *API) status(r *http.Request) (int, any, error) {
+	newer := ""
+	if a.Auth == nil || isAdmin(r) {
+		newer = a.Newer()
+	}
 	return http.StatusOK, struct {
 		Version      string `json:"version"`
+		NewerVersion string `json:"newerVersion"` // only for administrators
 		ScanInterval string `json:"scanInterval"`
 		monitor.State
-	}{a.Version, a.Scans.Interval().String(), a.Scans.State()}, nil
+	}{a.Version, newer, a.Scans.Interval().String(), a.Scans.State()}, nil
 }
 
 func (a *API) scanNow(*http.Request) (int, any, error) {

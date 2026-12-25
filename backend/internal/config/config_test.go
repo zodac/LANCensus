@@ -44,7 +44,7 @@ func TestDefaults(t *testing.T) {
 	if c.ScanInterval != schedule.Every(5*time.Minute) || c.OfflineAfterMissedScans != 3 || c.PresenceRetentionDays != 365 {
 		t.Errorf("interval %v, missed scans %d, retention %d", c.ScanInterval, c.OfflineAfterMissedScans, c.PresenceRetentionDays)
 	}
-	if len(c.Interfaces) != 0 || len(c.Scans) != 0 || len(c.Owners) != 0 || len(c.Rooms) != 0 || len(c.Categories) == 0 || c.Title != "LANCensus" {
+	if len(c.Interfaces) != 0 || len(c.Scans) != 0 || len(c.Owners) != 0 || len(c.Rooms) != 0 || len(c.Categories) == 0 || c.Title != "LANCensus" || c.UpdateCheck {
 		t.Errorf("unexpected defaults: %+v", c)
 	}
 	if want := []string{"openid", "email", "groups", "profile"}; !slices.Equal(c.OIDC.Scopes, want) {
@@ -57,7 +57,7 @@ func TestValues(t *testing.T) {
 		"HOST", "127.0.0.1", "PORT", "9000", "TZ", "Europe/Berlin", "LOG_LEVEL", "DEBUG", "SCAN_INTERVAL", " 30s ",
 		"IFACES", "eth0  wlan0", "SCANS", "eth0:192.168.5.0/24, br-lan:10.0.0.0/16",
 		"CATEGORIES", "Phone:phone, Smart home:home", "OWNERS", "Ann, Bob", "ROOMS", "Kitchen, Living room",
-		"APP_URL", "https://lan.example.com/",
+		"APP_URL", "https://lan.example.com/", "APP_UPDATE_CHECK_ENABLED", "true",
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +76,9 @@ func TestValues(t *testing.T) {
 	}
 	if want := []Category{{"Phone", "phone"}, {"Smart home", "home"}}; !slices.Equal(c.Categories, want) {
 		t.Errorf("categories %v, want %v", c.Categories, want)
+	}
+	if !c.UpdateCheck {
+		t.Error("the update check is off")
 	}
 	if c.AppURL != "https://lan.example.com" {
 		t.Errorf("app URL %q", c.AppURL)

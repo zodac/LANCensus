@@ -94,6 +94,26 @@ func TestEveryRouteIsProtected(t *testing.T) {
 	}
 }
 
+func TestOnlyAdministratorsHearOfANewerVersion(t *testing.T) {
+	s := newSite(t)
+	s.api.Auth = auth.New(config.OIDC{Enabled: true, IssuerURL: testIssuer}, config.Password{}, "http://app.example", time.Hour, s.api.Store)
+	handler := Handler(s.api.Store, s.api, fstest.MapFS{})
+	for role, want := range map[auth.Role]string{auth.Viewer: `"newerVersion":""`, auth.Admin: `"newerVersion":"1.3.0"`} {
+		id := sha256.Sum256([]byte(role))
+		session := auth.Session{Issuer: testIssuer, Role: role, ExpiresAt: time.Now().Add(time.Hour)}
+		if err := s.api.Store.SaveSession(t.Context(), id[:], session, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/status", http.NoBody)
+		request.AddCookie(&http.Cookie{Name: "lancensus-session", Value: string(role)})
+		handler.ServeHTTP(recorder, request)
+		if got := recorder.Body.String(); !strings.Contains(got, want) {
+			t.Errorf("as %s got %s", role, got)
+		}
+	}
+}
+
 func TestMe(t *testing.T) {
 	s := newSite(t)
 	if got := s.ask("GET", "/api/me", "", 200); strings.TrimSpace(got) != `{"signIn":false,"oidc":false,"provider":"","password":false,"user":null}` {

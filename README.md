@@ -92,6 +92,7 @@ give the path.
 | `NOTIFY_OFFLINE_HOURS`                                        | How many hours a known device is offline before a notification                                   | `24`                        |
 | `APP_URL`                                                     | How your browser reaches LANCensus, such as `https://lancensus.example.com`                      | Required for OpenID Connect |
 | `APP_TITLE`                                                   | A name of your own for the app                                                                   | `LANCensus`                 |
+| `APP_UPDATE_CHECK_ENABLED`                                    | Check for a newer version at startup. See [Updates](#updates)                                    | `false`                     |
 | `APP_LOGO`, `APP_FAVICON`                                     | See [Your own logo](#your-own-logo)                                                              | Built in                    |
 | `SESSION_LENGTH`                                              | How long a login lasts, from `5m` to `365d`                                                      | `7d`                        |
 | `PASSWORD_AUTH_ENABLED`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` † | See [With a password](#with-a-password)                                                          | Off                         |
@@ -110,6 +111,12 @@ the first start after an update from 0.8.1 or earlier. It takes one of these:
 
 It also scans when it starts, and when you ask it to. The interval decides how soon a device shows as offline: with `@hourly` and the default
 `OFFLINE_AFTER_MISSED_SCANS`, that takes two to three hours.
+
+### Updates
+
+`APP_UPDATE_CHECK_ENABLED: "true"` makes LANCensus ask GitHub once, each time it starts, whether there is a newer version. If so, the log says so and
+administrators see an arrow beside the version in the sidebar, which leads to the new release. It is off by default, as GitHub then learns your IP
+address and that you run LANCensus. Nothing else is sent, and nothing is updated by itself.
 
 ### Your own logo
 

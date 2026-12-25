@@ -22,6 +22,7 @@ import (
 	"github.com/zodac/LANCensus/internal/portscan"
 	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/store"
+	"github.com/zodac/LANCensus/internal/update"
 	"github.com/zodac/LANCensus/internal/vendors"
 	"github.com/zodac/LANCensus/internal/web"
 )
@@ -124,8 +125,9 @@ func run(ctx context.Context) error {
 		Retention: time.Duration(settings.PresenceRetentionDays) * 24 * time.Hour,
 		Vendor:    makers.Name, Lookup: monitor.LookupName, Notifier: notifier,
 	}
+	updates := update.New()
 	api := &web.API{
-		Version: version, AppURL: settings.AppURL,
+		Version: version, Newer: updates.Newer, AppURL: settings.AppURL,
 		Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon}, Icons: icons,
 		Store: devices, Ports: portscan.New(ctx), Vendor: makers.Name, Wake: arp.Wake, Notifier: notifier,
 	}
@@ -141,6 +143,9 @@ func run(ctx context.Context) error {
 	scans := monitor.New(devices, arp.Scanner{}, options)
 	api.Scans = scans
 
+	if settings.UpdateCheck {
+		group.Go(func() { updates.Check(ctx, version) })
+	}
 	group.Go(func() { scans.Run(ctx) })
 	return web.Serve(ctx, settings.Listen, web.Handler(devices, api, ui))
 }

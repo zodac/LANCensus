@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createRoot, createSignal, For, Match, on, onMount, Show, Switch, type JSX } from "solid-js"
 import { countDevices, displayName, type Counts } from "./devices"
 import { count, exact } from "./format"
-import { Icon } from "./icons"
+import { GitHubLogo, Icon } from "./icons"
 import { About } from "./pages/about"
 import { DeviceList } from "./pages/device-list"
 import { DevicePage } from "./pages/device"
@@ -18,6 +18,28 @@ import {
 } from "./state"
 
 const counts = createRoot(() => createMemo((): Counts => countDevices(state.devices)))
+
+const REPOSITORY = "https://github.com/zodac/LANCensus"
+
+function Version(): JSX.Element {
+    return (
+        <div class="version">
+            <a href={REPOSITORY} target="_blank" rel="noreferrer" title="View the source on GitHub">
+                <GitHubLogo />LANCensus<Show when={state.status}>{status => <> v{status().version}</>}</Show>
+            </a>
+            <Show when={state.status?.newerVersion}>
+                {newer => {
+                    const text = (): string => `Update available: v${newer().replace(/^v/, "")}`
+                    return (
+                        <a class="update" href={`${REPOSITORY}/releases/tag/${newer()}`} target="_blank" rel="noreferrer" title={text()} aria-label={text()}>
+                            <Icon name="circle-arrow-up" />
+                        </a>
+                    )
+                }}
+            </Show>
+        </div>
+    )
+}
 
 function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
     return (
@@ -40,7 +62,7 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
                 </Show>
                 <Link to="/about" current={path() === "/about"}><Icon name="info" />About</Link>
             </div>
-            <div class="version">LANCensus<Show when={state.status}>{status => <> v{status().version}</>}</Show></div>
+            <Version />
         </nav>
     )
 }
