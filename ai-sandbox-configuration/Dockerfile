@@ -5,9 +5,10 @@
 # release never rebuilds anything here. Built by ai-sandbox/sandbox.sh with this directory as the build
 # context.
 #
-# Adds Go, the tools backend/Makefile calls (golangci-lint, golint, swag) and arp-scan, which the app runs.
+# Adds Go, golangci-lint and a few Debian packages.
 # The frontend needs only the base's Node. `ai-sandbox/sandbox.sh update-versions` bumps the FROM tags and
-# the BEGIN/END DEBIAN PACKAGES block, so keep their shape; the two `go install` pins are bumped by hand.
+# the BEGIN/END DEBIAN PACKAGES block, so keep their shape. .github/scripts/update_dependency_versions.sh bumps
+# those too, and the syntax line.
 
 # The base image to build on - always passed by sandbox.sh.
 ARG BASE_IMAGE
@@ -17,18 +18,12 @@ ARG BASE_IMAGE
 FROM golang:1.27.5-trixie AS go
 FROM golangci/golangci-lint:v2.16.0 AS golangci-lint
 
-# swag follows github.com/swaggo/swag in backend/go.mod, so `make swag` generates what the app compiles with.
-FROM go AS go-tools
-RUN GOBIN=/out go install github.com/swaggo/swag/cmd/swag@v1.16.6 \
-    && GOBIN=/out go install golang.org/x/lint/golint@v0.0.0-20241112194109-818c5a804067
-
 # ── Runtime: the shared base + this project's toolchains ──────────────────────
 FROM ${BASE_IMAGE}
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 COPY --from=go            /usr/local/go          /usr/local/go
 COPY --from=golangci-lint /usr/bin/golangci-lint /usr/local/bin/golangci-lint
-COPY --from=go-tools      /out/                  /usr/local/bin/
 
 # /home/dev/go is GOPATH, persisted via the `go` cache volume.
 ENV PATH=/usr/local/go/bin:/home/dev/go/bin:${PATH}

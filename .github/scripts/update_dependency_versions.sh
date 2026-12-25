@@ -7,6 +7,8 @@
 #                 - golangci-lint, likewise: lint_and_tests.sh and ai-sandbox-configuration/Dockerfile
 #                 - PostgreSQL, in lint_and_tests.sh and docker-compose.yml
 #                 - The linters' and scanners' versions in .github/scripts
+#                 - The tools that make the fonts, in generate_fonts.sh: Python, fonttools and brotli
+#                 - The Dockerfile syntax, in ai-sandbox-configuration/Dockerfile
 #                 - Node.js, in the Dockerfile
 #                 - Go modules, direct and indirect
 #                 - npm packages, direct and indirect. The browser tests' Docker image follows @playwright/test
@@ -16,7 +18,8 @@
 #                 - GitHub Actions, to their latest release
 #
 #               Docker images and npm packages stay within their current MAJOR version (Go modules do too, by
-#               design): a new major needs its code changes, so it is reported at the end instead of applied.
+#               design): a new major needs its code changes, so it is reported at the end instead of applied. So is a new
+#               Go version for go.mod, as golangci-lint fails on one that is newer than the Go it was built with.
 #               Pre-releases are never used.
 #
 #               This only edits files. Run .github/scripts/lint_and_tests.sh afterwards to prove the result.
@@ -43,6 +46,7 @@ DOCKERFILE="Dockerfile"
 SANDBOX_DOCKERFILE="ai-sandbox-configuration/Dockerfile"
 SCRIPTS_DIR=".github/scripts"
 GATE_SCRIPT="${SCRIPTS_DIR}/lint_and_tests.sh"
+FONTS_SCRIPT="${SCRIPTS_DIR}/generate_fonts.sh"
 WORKFLOWS_DIR=".github/workflows"
 
 NEW_MAJORS=()
@@ -99,12 +103,13 @@ list_image_tags() {
     curl_get -H "Authorization: Bearer ${token}" "https://registry-1.docker.io/v2/${repo}/tags/list?n=100000" | jq -r '.tags[]'
 }
 
-# The newest X.Y.Z of an image within the current major. The version may have a prefix (v) and a suffix (-alpine),
-# which are kept: image, prefix, current version, suffix.
+# The newest version of an image within the current major, with as many parts as the current one (X.Y or X.Y.Z). It may
+# have a prefix (v) and a suffix (-alpine), which are kept: image, prefix, current version, suffix.
 newest_image_version() {
-    local image="${1}" prefix="${2}" current="${3}" suffix="${4}" versions major newest highest
+    local image="${1}" prefix="${2}" current="${3}" suffix="${4}" versions major newest highest shape
     major="${current%%.*}"
-    versions="$(list_image_tags "${image}" | sed -nE "s/^${prefix}([0-9]+\.[0-9]+\.[0-9]+)${suffix}$/\1/p" | sort -V)"
+    shape="$(sed -E 's/[0-9]+/[0-9]+/g; s/\./\\./g' <<< "${current}")"
+    versions="$(list_image_tags "${image}" | sed -nE "s/^${prefix}(${shape})${suffix}$/\1/p" | sort -V)"
     newest="$(grep -E "^${major}\." <<< "${versions}" | tail -1)"
     highest="$(tail -1 <<< "${versions}")"
     if [[ "${highest%%.*}" != "${major}" ]]; then
@@ -117,11 +122,11 @@ newest_image_version() {
 update_image() {
     local image="${1}" prefix="${2}" suffix="${3}" current
     shift 3
-    current="$(grep -oP "\b\Q${image}:${prefix}\E\K[0-9]+\.[0-9]+\.[0-9]+(?=\Q${suffix}\E)" "${1}" | head -1)"
+    current="$(grep -oP "\b\Q${image}:${prefix}\E\K[0-9]+(\.[0-9]+)+(?=\Q${suffix}\E)" "${1}" | head -1)"
     NEWEST=""
     newest_image_version "${image}" "${prefix}" "${current}" "${suffix}"
     [[ -n "${NEWEST}" ]] || { warn "No tag found for ${image}"; return 1; }
-    sed -i -E "s#(\b${image}:${prefix})[0-9]+\.[0-9]+\.[0-9]+${suffix}#\1${NEWEST}${suffix}#g" "${@}"
+    sed -i -E "s#(\b${image}:${prefix})[0-9]+(\.[0-9]+)+${suffix}#\1${NEWEST}${suffix}#g" "${@}"
     report "${image}" "${current}" "${NEWEST}"
 }
 
@@ -141,32 +146,18 @@ update_go() {
     report "Go" "${current}" "${newest}"
 }
 
-# PostgreSQL's versions have two parts, and its new majors can't read the old data, so it stays within its major too
-update_postgres() {
-    local files=("${GATE_SCRIPT}" docker-compose.yml)
-    local current versions newest highest
-    current="$(grep -oP 'postgres:\K[0-9]+\.[0-9]+(?=-alpine)' "${GATE_SCRIPT}")"
-    versions="$(list_image_tags postgres | sed -nE 's/^([0-9]+\.[0-9]+)-alpine$/\1/p' | sort -V)"
-    newest="$(grep -E "^${current%%.*}\." <<< "${versions}" | tail -1)"
-    highest="$(tail -1 <<< "${versions}")"
-    [[ -n "${newest}" ]] || return 1
-    if [[ "${highest%%.*}" != "${current%%.*}" ]]; then
-        NEW_MAJORS+=("PostgreSQL: ${newest} → ${highest}")
-    fi
-    sed -i -E "s#\bpostgres:[0-9]+\.[0-9]+-alpine#postgres:${newest}-alpine#g" "${files[@]}"
-    report "PostgreSQL" "${current}" "${newest}"
-}
-
 update_images() {
     update_go || warn "Go was not updated"
     update_image node "" -alpine "${DOCKERFILE}" || warn "Node.js was not updated"
     update_image golangci/golangci-lint v "" "${GATE_SCRIPT}" "${SANDBOX_DOCKERFILE}" || warn "golangci-lint was not updated"
     update_image anchore/grype v "" "${GATE_SCRIPT}" || warn "grype was not updated"
-    update_postgres || warn "PostgreSQL was not updated"
+    # Its new majors can't read the old data, so staying within the major matters most here
+    update_image postgres "" -alpine "${GATE_SCRIPT}" docker-compose.yml || warn "PostgreSQL was not updated"
     update_image rhysd/actionlint "" "" "${SCRIPTS_DIR}/lint_workflows.sh" || warn "actionlint was not updated"
     update_image koalaman/shellcheck v "" "${SCRIPTS_DIR}/lint_shell_scripts.sh" || warn "ShellCheck was not updated"
     update_image hadolint/hadolint v "" "${SCRIPTS_DIR}/lint_dockerfiles.sh" || warn "hadolint was not updated"
     update_image davidanson/markdownlint-cli2 v "" "${SCRIPTS_DIR}/lint_markdown.sh" || warn "markdownlint was not updated"
+    update_image docker/dockerfile "" "" "${SANDBOX_DOCKERFILE}" || warn "The Dockerfile syntax was not updated"
 }
 
 # ── Go modules ────────────────────────────────────────────────────────────────
@@ -191,6 +182,12 @@ update_go_modules() {
     [[ "${new}" == v* ]] || return 1
     sed -i "s|^GOVULNCHECK_VERSION=.*|GOVULNCHECK_VERSION=\"${new}\"|" "${GATE_SCRIPT}"
     report "govulncheck" "${old}" "${new}"
+
+    old="$(grep -oP '^go \K[0-9]+\.[0-9]+' backend/go.mod)"
+    new="$(grep -oP '^GO_IMAGE="golang:\K[0-9]+\.[0-9]+' "${GATE_SCRIPT}")"
+    if [[ "${old}" != "${new}" ]]; then
+        NEW_MAJORS+=("go.mod's Go version: ${old} → ${new}")
+    fi
 }
 
 # ── npm packages ──────────────────────────────────────────────────────────────
@@ -225,6 +222,37 @@ update_npm_packages() {
     while read -r name new latest; do
         NEW_MAJORS+=("${name}: ${new} → ${latest}")
     done < <(jq -r 'to_entries[] | select(.value.wanted != .value.latest) | "\(.key) \(.value.wanted) \(.value.latest)"' <<< "${outdated}" || true)
+}
+
+# ── Font tools ────────────────────────────────────────────────────────────────
+
+# Moved together or not at all: Python's slim image has no compiler, so the packages need a ready-made build for it.
+# The fonts themselves aren't made again: that is only needed to change them.
+update_font_tools() {
+    local name python
+    local -A old=() new=()
+    python="$(grep -oP '^PYTHON_IMAGE="python:\K[0-9.]+(?=-slim)' "${FONTS_SCRIPT}")"
+    NEWEST=""
+    newest_image_version python "" "${python}" -slim
+    [[ -n "${NEWEST}" ]] || return 1
+    for name in fonttools brotli; do
+        old["${name}"]="$(grep -oP "^${name^^}_VERSION=\"\K[^\"]+" "${FONTS_SCRIPT}")"
+        new["${name}"]="$(curl_get "https://pypi.org/pypi/${name}/json" | jq -r '.info.version // empty')"
+        [[ -n "${new[${name}]}" ]] || return 1
+        if [[ "${new[${name}]%%.*}" != "${old[${name}]%%.*}" ]]; then
+            NEW_MAJORS+=("${name}: ${old[${name}]} → ${new[${name}]}")
+            new["${name}"]="${old[${name}]}"
+        fi
+    done
+    docker run --rm "python:${NEWEST}-slim" pip download --quiet --disable-pip-version-check --no-deps --only-binary=:all: \
+        --dest /tmp/packages "fonttools==${new[fonttools]}" "brotli==${new[brotli]}" >/dev/null || return 1
+
+    sed -i "s|^PYTHON_IMAGE=.*|PYTHON_IMAGE=\"python:${NEWEST}-slim\"|" "${FONTS_SCRIPT}"
+    report "python" "${python}" "${NEWEST}"
+    for name in fonttools brotli; do
+        sed -i "s|^${name^^}_VERSION=.*|${name^^}_VERSION=\"${new[${name}]}\"|" "${FONTS_SCRIPT}"
+        report "${name}" "${old[${name}]}" "${new[${name}]}"
+    done
 }
 
 # ── Submodules ────────────────────────────────────────────────────────────────
@@ -285,6 +313,8 @@ echo "🔍 Go modules"
 update_go_modules || warn "The Go modules were not updated"
 echo "🔍 npm packages"
 update_npm_packages || warn "The npm packages were not updated"
+echo "🔍 Font tools"
+update_font_tools || warn "The font tools were not updated"
 echo "🔍 Vendor list"
 "${SCRIPTS_DIR}/update_vendor_list.sh" || warn "The vendor list was not updated"
 echo "🔍 Submodules"
