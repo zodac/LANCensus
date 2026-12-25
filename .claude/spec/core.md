@@ -36,12 +36,24 @@ notifications sent, archived devices.
 | Cron schedules | `robfig/cron/v3`, only to read them and find the next time. It has no dependencies |
 | Logging | `log/slog` |
 | Scanner | ARP over a raw `AF_PACKET` socket. Written from the protocol, not from `arp-scan`'s code, which is GPL |
-| Frontend | SolidJS 1.9 (the stable Vite plugin doesn't support 2 yet), TypeScript 6 (nor does its linter 7) and Vite, built in the Dockerfile and embedded in the program, with scripts and styles compressed. The build output is never committed |
+| Frontend | SolidJS 1.9 and TypeScript 6 (see [Held back](#held-back)) and Vite, built in the Dockerfile and embedded in the program, with scripts and styles compressed. The build output is never committed |
 | Styling | One small stylesheet of our own (see [Interface](interface.md)) |
 | API page | [Swagger UI](https://github.com/swagger-api/swagger-ui), from its `swagger-ui-dist` package: about 0.5 MB compressed, and only the [API page](interface.md#api-page) loads it. It is by far the largest part of the interface, and worth it (Decided) |
 | Icons | [Lucide](https://lucide.dev/icons), from its `lucide-static` package: all of them, about 1 MB with their search words, or 0.2 MB as they are kept, compressed. Built in, as the app works with no internet access. The server hands out one at a time from `/icons/`, so a browser fetches only those it draws. The search words load with the category form. GitHub's logo, which Lucide lacks, is from Simple Icons (CC0) |
 
 Go lives in `backend/` (module `github.com/zodac/LANCensus`, program `lancensus`), the UI in `frontend/`.
+
+### Held back
+
+As of December 2026:
+
+- **SolidJS 2** waits until it is more stable, and comes after the first release (Decided). It needs another Vite plugin: `@solidjs/vite-plugin`
+  replaces `vite-plugin-solid`, whose stable versions only support SolidJS 1. `@solidjs/web` is new too, and `eslint-plugin-solid` has a `v2`
+  configuration. The plugin's compiler, `@solidjs/compiler`, has no native build for Alpine (musl), which the Dockerfile builds the interface on. There
+  it falls back to WebAssembly, with a warning that this is experimental. If that is still so, use a Debian image for that stage. A value that was
+  just set reads as the old one until the next update, which no compiler error shows, so check the code for it.
+- **TypeScript 7** waits until `typescript-eslint` accepts it as its `typescript`. The code already passes its type check. Installing both versions
+  isn't worth it.
 
 ## Regressions to guard against
 
