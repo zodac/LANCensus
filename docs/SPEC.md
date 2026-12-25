@@ -267,8 +267,11 @@ It opens with a short animation, except where the browser asks for reduced motio
 2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the timeline below them, and the same
    times as a list), **Addresses** (each MAC with its IP on each target, vendor, DNS name, first and last seen, and **Split**), **Notes**, and
    **Network tools** (Wake-on-LAN and port scan).
-3. **Edit** opens a panel from the right with name, category, owner, room, notes, known and notifications off, and **Save** and **Cancel**. **Delete**,
-   next to it, asks first and then returns to the list.
+3. **Edit**, in the header, turns the details into fields where they are, without a dialog (Decided): name, category, owner, room, known and
+   notifications off in the header, and the notes in their panel. **Edit** and **Delete** become **Save**, in the main button's colour, and **Cancel**.
+   A MAC can't be split off meanwhile.
+4. **Delete**, next to it, asks without a dialog (Decided): **Edit** and **Delete** become **Confirm**, in the colour of **Delete**, and **Cancel**.
+   **Cancel** is exactly where **Delete** was, so that a double click deletes nothing. **Confirm** then returns to the list.
 
 ### Colours and type
 

@@ -957,6 +957,50 @@ td .mono {
     flex-basis: 150px;
 }
 
+/* The same width for all, as one takes the place of another: Cancel must cover all of Delete */
+.device-buttons {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.device-buttons button {
+    min-width: 78px;
+}
+
+/* The fields make the header taller, and the rest stays beside the first of them */
+.device-header.editing {
+    align-items: flex-start;
+}
+
+.device-header.editing > .pill {
+    margin-top: 7px;
+}
+
+.header-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.header-fields select {
+    max-width: 100%;
+}
+
+.name-input {
+    flex: 1 1 100%;
+    min-width: 0;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+textarea.notes {
+    display: block;
+    width: 100%;
+    resize: vertical;
+}
+
 .back {
     display: grid;
     place-items: center;
@@ -1162,15 +1206,6 @@ dialog.expired::backdrop {
 
 dialog.expired h2 {
     margin-bottom: 20px;
-}
-
-dialog.side {
-    width: min(420px, 100vw);
-    height: 100vh;
-    max-height: none;
-    margin: 0 0 0 auto;
-    border-width: 0 0 0 1px;
-    border-radius: 0;
 }
 
 .fields {

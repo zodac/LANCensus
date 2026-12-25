@@ -103,7 +103,6 @@ type FormDialogProps = ParentProps<{
     title: string
     submit: string
     danger?: boolean
-    side?: boolean // a panel from the right, and not a box in the middle
     onSubmit(): Promise<void>
     onClose(): void
 }>
@@ -135,7 +134,7 @@ export function FormDialog(props: FormDialogProps): JSX.Element {
         setBusy(false)
     }
     return (
-        <dialog ref={dialog} class={props.side === true ? "side" : "box"} aria-labelledby={title} onClose={() => { props.onClose() }}>
+        <dialog ref={dialog} aria-labelledby={title} onClose={() => { props.onClose() }}>
             <form onSubmit={event => void submit(event)}>
                 <h2 id={title}>{props.title}</h2>
                 <div class="fields">{props.children}</div>
