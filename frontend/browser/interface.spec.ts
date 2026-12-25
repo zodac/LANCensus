@@ -210,7 +210,7 @@ test("it scans on request, and shows on every page when a scan fails", async ({ 
         const [target] = status.targets
         await route.fulfill({ json: { ...status, targets: [{ ...target, error: "the interface is down", failingSince: new Date().toISOString() }] } })
     })
-    for (const path of ["/", "/labels", "/settings", "/about"]) {
+    for (const path of ["/", "/labels", "/settings", "/api-docs", "/about"]) {
         await page.goto(path)
         await expect(page.locator(".warnings")).toContainText("the interface is down")
     }
@@ -344,7 +344,7 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
         }
         await expect(page.getByRole("checkbox")).toHaveCount(0)
     }
-    for (const path of ["/labels", "/settings"]) {
+    for (const path of ["/labels", "/settings", "/api-docs"]) {
         await page.goto(path)
         await expect(page.getByText("There is no such page.")).toBeVisible()
     }

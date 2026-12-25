@@ -11,6 +11,7 @@ export function About(): JSX.Element {
                 <p>Inspired by <a href="https://github.com/aceberg/WatchYourLAN" target="_blank" rel="noreferrer">WatchYourLAN</a> by aceberg.</p>
                 <p>Icons by <a href="https://lucide.dev" target="_blank" rel="noreferrer">Lucide</a>.</p>
                 <p>Font: <a href="https://github.com/Omnibus-Type/Chivo" target="_blank" rel="noreferrer">Chivo</a> by Omnibus-Type.</p>
+                <p>API page: <a href="https://github.com/swagger-api/swagger-ui" target="_blank" rel="noreferrer">Swagger UI</a> by SmartBear.</p>
             </section>
         </>
     )

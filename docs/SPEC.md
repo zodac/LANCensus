@@ -33,7 +33,7 @@ The gate enforces these. They are guidelines: raise one when a feature is worth 
 scan, and found the same devices as `arp-scan`.
 
 **Left out:** agents on other networks, VLAN tags, `nmap`, IPv6 discovery, Home Assistant packaging, merge suggestions, bulk edit, importing from
-WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, Swagger UI, selectable themes, translations.
+WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, selectable themes, translations.
 
 ## Technology
 
@@ -47,6 +47,7 @@ WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, 
 | Scanner | ARP over a raw `AF_PACKET` socket. Written from the protocol, not from `arp-scan`'s code, which is GPL |
 | Frontend | SolidJS 1.9 (the stable Vite plugin doesn't support 2 yet), TypeScript 6 (nor does its linter 7) and Vite, built in the Dockerfile and embedded in the program, with scripts and styles compressed. The build output is never committed |
 | Styling | One small stylesheet of our own (see [Interface](#interface)) |
+| API page | [Swagger UI](https://github.com/swagger-api/swagger-ui), from its `swagger-ui-dist` package: about 0.5 MB compressed, and only the [API page](#api-page) loads it. It is by far the largest part of the interface, and worth it (Decided) |
 | Icons | [Lucide](https://lucide.dev/icons), from its `lucide-static` package: all of them, about 1 MB with their search words, or 0.2 MB as they are kept, compressed. Built in, as the app works with no internet access. The server hands out one at a time from `/icons/`, so a browser fetches only those it draws. The search words load with the category form. GitHub's logo, which Lucide lacks, is from Simple Icons (CC0) |
 
 Go lives in `backend/` (module `github.com/zodac/LANCensus`, program `lancensus`), the UI in `frontend/`.
@@ -228,7 +229,7 @@ it runs LANCensus.
   scan targets with the state of the last scan; and **Export** and **Import** for a backup. It has no explanations, and doesn't name the environment
   variables (Decided). Without an Apprise address the other notification settings are disabled. Each **Save** is disabled until something
   differs from what is saved (Decided). Only an administrator sees this page.
-- **About** has the version, and credits with links to WatchYourLAN, Lucide and Chivo.
+- **About** has the version, and credits with links to WatchYourLAN, Lucide, Chivo and Swagger UI.
 - Neither ever shows an address or secret of PostgreSQL or OIDC. The Settings page shows the Apprise address, as it is typed there.
 
 ## Interface
@@ -242,7 +243,7 @@ of its code or images are ever copied into the app, its MIT notice must go with 
 ### Layout
 
 - **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (categories, owners and
-  rooms), **Settings** and **About**. The logo and title lead to the devices. The version is at the bottom, with
+  rooms), **Settings**, **API** and **About**. The logo and title lead to the devices. The version is at the bottom, with
   GitHub's logo, and leads to the repository. After it, only for administrators, an arrow leads to a newer release, if the
   [update check](#update-check) found one. The sidebar's edge can be dragged, or moved with the
   arrow keys, to make it wider or narrower, and the browser remembers that. On a phone it is hidden behind a menu button.
@@ -286,6 +287,14 @@ It opens with a short animation, except where the browser asks for reduced motio
 4. **Delete**, next to it, asks without a dialog (Decided): **Edit** and **Delete** become **Confirm**, in the colour of **Delete**, and **Cancel**.
    **Cancel** is exactly where **Delete** was, so that a double click deletes nothing. **Confirm** then returns to the list.
 
+### API page
+
+Swagger UI shows every request of the [API](#api), and sends them from the page, as the user who is signed in and with real effects (Decided). It is a
+page of its own, `/swagger-ui`, in a frame inside the app, so that its styles and the app's don't mix. It has the app's dark or light mode and panel
+colour. The frame fills the window below the title and scrolls inside. Only administrators have this page.
+With a sign-in, a lock marks each request that needs a login. Swagger UI's own dialog for that is left out (Decided): it would ask for the session's
+cookie, which no page can set, and the browser sends it anyway.
+
 ### Colours and type
 
 The logo's slate and sky replace LanLens's indigo. The theme follows the browser's light or dark setting, until the button in
@@ -326,6 +335,9 @@ JSON, under `/api`, compressed unless it is short. Errors have a real status cod
 state is. A misspelt field in a request is an error. So is a body that takes longer than a minute to arrive. The browser does the searching,
 filtering, sorting and counting, from the one list of devices.
 
+`backend/internal/web/openapi.json` describes all of it, by hand, for the [API page](#api-page). Change it with the API: the tests compare it with every
+route, and with the requests and answers of the other tests.
+
 A port scan answers with a line of JSON for each open port as it is found, then `{"done": true}`. Closing the request stops it.
 
 | Request | Does |
@@ -343,6 +355,7 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 | `GET`, `PATCH /api/notifications` | The notification settings, with the address; change some of them. Only for administrators |
 | `GET /api/backup`, `POST /api/restore` | Download a backup, only for administrators; restore the one in the body, and count the devices added and updated |
 | `POST /api/notifications/test` | Send a test, with the address and tag in the body, or the saved ones |
+| `GET /api/openapi.json` | The description of the API, with the running version. Only for administrators |
 | `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout`, `POST /auth/password`, `GET /api/me` | Sign-in; which ways of signing in are on, who is signed in, and their role |
 
 ## Security
@@ -353,9 +366,9 @@ A port scan answers with a line of JSON for each open port as it is found, then 
    Nothing is specific to one provider, and a real Authelia was tried. There is one provider at a time (Decided), and a second would need only its
    own settings, as sessions already name their issuer.
 3. Access comes from groups: `OIDC_USER_GROUP` may view the devices and the About page, and `OIDC_ADMIN_GROUP` may do everything. Viewers have no
-   Labels or Settings page (Decided), and the server refuses them the notification settings and the backup. Neither group means no access. Groups
-   are the only way in (Decided), so a provider without them, such as Google, can't be used. They are read from the ID token or the user info, in
-   the claim `OIDC_GROUPS_CLAIM`.
+   Labels, Settings or API page (Decided), and the server refuses them the notification settings, the backup, and Swagger UI with the description of
+   the API. Neither group means no access. Groups are the only way in (Decided), so a provider without them, such as Google, can't be used. They are
+   read from the ID token or the user info, in the claim `OIDC_GROUPS_CLAIM`.
 4. **It fails closed.** With OIDC enabled and the provider unreachable, nobody new signs in, and it is tried again at each sign-in. A missing OIDC
    setting stops startup. So does an issuer over http, even on this machine (Decided), as its answers could be forged, and an `APP_URL` over http
    (Decided), as others could read the session cookie. The app serves only http, so OIDC needs a reverse proxy or similar in front of it.
@@ -374,7 +387,8 @@ A port scan answers with a line of JSON for each open port as it is found, then 
    otherwise point its own name at the app (DNS rebinding).
 9. Every answer, refusals included, has a content security policy that allows only the app's own files, and `Cross-Origin-Resource-Policy`,
    `Referrer-Policy` and `X-Content-Type-Options`. Names, DNS names and vendors are untrusted text. `X-Forwarded-` headers are never read, as anybody
-   can send them, and a request's headers have at most about 64 KB. HSTS is left to the reverse proxy, which has the certificate.
+   can send them, and a request's headers have at most about 64 KB. HSTS is left to the reverse proxy, which has the certificate. No page may be in
+   a frame but Swagger UI's, in the app itself. That one's policy also allows the pictures inside its style sheet (`data:`).
 10. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
 11. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
     dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` is on: scanning was tested with it on Docker 29.
@@ -476,7 +490,8 @@ Adapt the workflows and scripts in `reference/.github`, which follow the owner's
 ## Licence
 
 BSD Zero Clause. LANCensus takes ideas and behaviour from WatchYourLAN (MIT) but none of its code, so its notice isn't needed. The README and the
-About page credit it, and Lucide (ISC and MIT) and Chivo (OFL 1.1) too. The image carries the licence texts of everything compiled into the program.
+About page credit it, and Lucide (ISC and MIT), Chivo (OFL 1.1) and Swagger UI (Apache 2.0) too. The image carries the licence
+texts of everything compiled into the program.
 
 ## Build order
 

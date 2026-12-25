@@ -3,6 +3,7 @@ import { countDevices, displayName, type Counts } from "./devices"
 import { count, exact } from "./format"
 import { GitHubLogo, Icon } from "./icons"
 import { About } from "./pages/about"
+import { ApiDocs } from "./pages/api-docs"
 import { DeviceList } from "./pages/device-list"
 import { DevicePage } from "./pages/device"
 import { Labels } from "./pages/labels"
@@ -59,6 +60,7 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
                 <Show when={mayEdit()}>
                     <Link to="/labels" current={path() === "/labels"}><Icon name="tag" />Labels</Link>
                     <Link to="/settings" current={path() === "/settings"}><Icon name="settings" />Settings</Link>
+                    <Link to="/api-docs" current={path() === "/api-docs"}><Icon name="braces" />API</Link>
                 </Show>
                 <Link to="/about" current={path() === "/about"}><Icon name="info" />About</Link>
             </div>
@@ -202,6 +204,7 @@ function Pages(): JSX.Element {
                             <Match when={deviceId(path())} keyed>{id => <DevicePage id={id} />}</Match>
                             <Match when={mayEdit() && path() === "/labels"}><Labels /></Match>
                             <Match when={mayEdit() && path() === "/settings"}><Settings /></Match>
+                            <Match when={mayEdit() && path() === "/api-docs"}><ApiDocs /></Match>
                             <Match when={path() === "/about"}><About /></Match>
                         </Switch>
                     </Show>

@@ -75,11 +75,14 @@ mkdir -p "${CACHE_DIR}"
             line="$(printf "=%.0s" $(seq 80))"
             while read -r dir; do
                 licence="$(find "${dir}" -maxdepth 1 -type f -iname "licen[cs]e*" | head -n 1)"
+                # Swagger UI also has a notice, and the licences of what is inside the one of its scripts that is used
+                more="$(find "${dir}" -maxdepth 1 -type f \( -iname "notice*" -o -name "swagger-ui-es-bundle.js.LICENSE.txt" \) | sort)"
                 name="$(node -p "const p = require(process.argv[1]); p.name + \" \" + p.version" "${dir}/package.json")"
                 [ -n "${licence}" ] || { echo "No licence file in: ${name}" >&2; exit 1; }
                 printf "\n%s\n%s (%s)\n%s\n\n" "${line}" "${name}" "${licence##*/}" "${line}"
                 cat "${licence}"
                 echo
+                for file in ${more}; do printf "\n%s:\n\n" "${file##*/}"; cat "${file}"; echo; done
             done < packages'
 
     line="$(printf '=%.0s' {1..80})"

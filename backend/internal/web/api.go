@@ -116,6 +116,8 @@ func (a *API) register(mux *routes) {
 		"GET /api/notifications":       a.getNotifications,
 		"PATCH /api/notifications":     a.editNotifications,
 		"POST /api/notifications/test": a.testNotification,
+
+		"GET /api/openapi.json": a.describe,
 	} {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			status, content, err := e(r)

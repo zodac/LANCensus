@@ -39,10 +39,12 @@ export default defineConfig({
     plugins: [solid(), icons(), compress()],
     publicDir: "../assets", // the logo
     build: {
+        chunkSizeWarningLimit: 2000, // Swagger UI, which only its own page loads
         assetsInlineLimit: 0, // the content security policy allows no data: addresses
         modulePreload: { polyfill: false },
+        rolldownOptions: { input: ["index.html", "swagger-ui.html"] },
     },
     // For `npm run dev`, with the app itself running on its usual port
-    server: { proxy: Object.fromEntries(["/api", "/icons", "/logo", "/favicon"].map(path => [path, "http://127.0.0.1:8282"])) },
+    server: { proxy: Object.fromEntries(["/api/", "/icons", "/logo", "/favicon"].map(path => [path, "http://127.0.0.1:8282"])) },
     test: { include: ["src/**/*.test.ts"], environment: "node" },
 })

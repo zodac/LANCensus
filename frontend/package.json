@@ -2,6 +2,9 @@
   "name": "lancensus",
   "private": true,
   "type": "module",
+  "scarfSettings": {
+    "enabled": false
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -11,7 +14,8 @@
   },
   "dependencies": {
     "lucide-static": "^1.96.0",
-    "solid-js": "^1.9.21"
+    "solid-js": "^1.9.21",
+    "swagger-ui-dist": "^5.36.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

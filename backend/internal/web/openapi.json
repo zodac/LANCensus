@@ -1,0 +1,2044 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "LANCensus API",
+    "version": "0.0.0",
+    "description": "The same API that the interface uses. **Execute** sends a real request, as the user who is signed in here, and changes real data.\n\nA lock marks what needs a login. This page has yours already, as the browser sends the session's cookie. 401 means that there is no session. Viewers may only read, and get 403 for the rest."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [{"session": []}],
+  "tags": [
+    {
+      "name": "Devices"
+    },
+    {
+      "name": "Network tools"
+    },
+    {
+      "name": "Labels"
+    },
+    {
+      "name": "Scanning"
+    },
+    {
+      "name": "Notifications"
+    },
+    {
+      "name": "Backup"
+    },
+    {
+      "name": "Sign-in"
+    },
+    {
+      "name": "App"
+    }
+  ],
+  "paths": {
+    "/api/devices": {
+      "get": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "List the devices",
+        "responses": {
+          "200": {
+            "description": "Every device, without its uptime",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Device"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Add a device by its MAC address",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mac"
+                ],
+                "properties": {
+                  "mac": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              },
+              "example": {
+                "mac": "00:11:22:AA:BB:CC",
+                "name": "Kettle"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A device has this MAC address already, and wasn't changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/devices/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Get one device, with its uptime",
+        "responses": {
+          "200": {
+            "description": "The device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Edit a device",
+        "description": "What the request leaves out stays as it is.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  "known": {
+                    "type": "boolean",
+                    "description": "False shows it as new"
+                  },
+                  "muted": {
+                    "type": "boolean",
+                    "description": "Send no notifications about it"
+                  },
+                  "categoryId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Null: none"
+                  },
+                  "ownerId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Null: none"
+                  },
+                  "roomId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Null: none"
+                  }
+                }
+              },
+              "example": {
+                "name": "Kettle",
+                "known": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The device as it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Delete a device",
+        "description": "If it is seen again, it returns as a new device.",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/devices/{id}/merge": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Merge other devices into this one",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ids"
+                ],
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "description": "The devices to take the MAC addresses of. They are deleted",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "minItems": 1
+                  }
+                }
+              },
+              "example": {
+                "ids": [
+                  2
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The merged device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/devices/{id}/split": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Split a MAC address off into a new device",
+        "description": "A device's only MAC address can't be split off.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mac"
+                ],
+                "properties": {
+                  "mac": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "mac": "00:11:22:AA:BB:CC"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/devices/{id}/wake": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Network tools"
+        ],
+        "summary": "Wake a device with Wake-on-LAN",
+        "responses": {
+          "204": {
+            "description": "Sent"
+          },
+          "502": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/devices/{id}/port-scan": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Network tools"
+        ],
+        "summary": "Scan a device's TCP ports",
+        "description": "Closing the request stops it. The device's address must be in a network that is being scanned.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "properties": {
+                  "from": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535
+                  },
+                  "to": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535
+                  }
+                }
+              },
+              "example": {
+                "from": 1,
+                "to": 1024
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A line of JSON for each open port as it is found, and then `{\"done\": true}`",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "port": {
+                      "type": "integer"
+                    },
+                    "done": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": "{\"port\":80}\n{\"done\":true}\n"
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/categories": {
+      "get": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "List the categories",
+        "responses": {
+          "200": {
+            "description": "All of them, by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Category"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "Add a category",
+        "description": "Without a colour it gets the next preset.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "icon": {
+                    "type": "string",
+                    "description": "The name of one of [Lucide's icons](https://lucide.dev/icons)",
+                    "maxLength": 50
+                  },
+                  "colour": {
+                    "type": "string",
+                    "description": "A preset (`sky`, `violet`, `amber`, `green`, `pink`, `teal`, `orange`, `indigo`, `lime` or `red`), or a code such as `#1e90ff`"
+                  }
+                }
+              },
+              "example": {
+                "name": "Speaker",
+                "icon": "speaker",
+                "colour": "teal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/categories/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "Edit a category",
+        "description": "What the request leaves out stays as it is.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "icon": {
+                    "type": "string",
+                    "description": "The name of one of [Lucide's icons](https://lucide.dev/icons)",
+                    "maxLength": 50
+                  },
+                  "colour": {
+                    "type": "string",
+                    "description": "A preset (`sky`, `violet`, `amber`, `green`, `pink`, `teal`, `orange`, `indigo`, `lime` or `red`), or a code such as `#1e90ff`"
+                  }
+                }
+              },
+              "example": {
+                "name": "Speaker",
+                "icon": "speaker",
+                "colour": "teal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "As it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "Delete a category",
+        "description": "Its devices are left without one.",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/owners": {
+      "get": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "List the owners",
+        "responses": {
+          "200": {
+            "description": "All of them, by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Label"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "Add an owner",
+        "description": "Without a colour it gets the next preset.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "colour": {
+                    "type": "string",
+                    "description": "A preset (`sky`, `violet`, `amber`, `green`, `pink`, `teal`, `orange`, `indigo`, `lime` or `red`), or a code such as `#1e90ff`"
+                  }
+                }
+              },
+              "example": {
+                "name": "Alice",
+                "colour": "pink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Label"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/owners/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "Edit an owner",
+        "description": "What the request leaves out stays as it is.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "colour": {
+                    "type": "string",
+                    "description": "A preset (`sky`, `violet`, `amber`, `green`, `pink`, `teal`, `orange`, `indigo`, `lime` or `red`), or a code such as `#1e90ff`"
+                  }
+                }
+              },
+              "example": {
+                "name": "Alice",
+                "colour": "pink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "As it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Label"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "Delete an owner",
+        "description": "Its devices are left without one.",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/rooms": {
+      "get": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "List the rooms",
+        "responses": {
+          "200": {
+            "description": "All of them, by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Label"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "Add a room",
+        "description": "Without a colour it gets the next preset.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "colour": {
+                    "type": "string",
+                    "description": "A preset (`sky`, `violet`, `amber`, `green`, `pink`, `teal`, `orange`, `indigo`, `lime` or `red`), or a code such as `#1e90ff`"
+                  }
+                }
+              },
+              "example": {
+                "name": "Kitchen",
+                "colour": "#1e90ff"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Label"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/rooms/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "Edit a room",
+        "description": "What the request leaves out stays as it is.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "colour": {
+                    "type": "string",
+                    "description": "A preset (`sky`, `violet`, `amber`, `green`, `pink`, `teal`, `orange`, `indigo`, `lime` or `red`), or a code such as `#1e90ff`"
+                  }
+                }
+              },
+              "example": {
+                "name": "Kitchen",
+                "colour": "#1e90ff"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "As it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Label"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Labels"
+        ],
+        "summary": "Delete a room",
+        "description": "Its devices are left without one.",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "tags": [
+          "Scanning"
+        ],
+        "summary": "Get the version and the state of the scans",
+        "responses": {
+          "200": {
+            "description": "The status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/scan": {
+      "post": {
+        "tags": [
+          "Scanning"
+        ],
+        "summary": "Scan now",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "started"
+                  ],
+                  "properties": {
+                    "started": {
+                      "type": "boolean",
+                      "description": "False: a scan was running already"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/scanning": {
+      "patch": {
+        "tags": [
+          "Scanning"
+        ],
+        "summary": "Change the scan interval",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "interval"
+                ],
+                "properties": {
+                  "interval": {
+                    "type": "string",
+                    "description": "A wait after each scan from `1s` to `24h`, or a cron schedule such as `@hourly` or `*/15 * * * *`"
+                  }
+                }
+              },
+              "example": {
+                "interval": "5m"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The interval as it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "interval"
+                  ],
+                  "properties": {
+                    "interval": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Get the notification settings",
+        "description": "Only for administrators.",
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Change the notification settings",
+        "description": "What the request leaves out stays as it is.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "description": "Apprise's notify address. Empty: notifications are off"
+                  },
+                  "tag": {
+                    "type": "string",
+                    "description": "Which of Apprise's services to use. Empty: those without a tag"
+                  },
+                  "events": {
+                    "type": "array",
+                    "description": "What to notify about",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "new",
+                        "deleted",
+                        "offline",
+                        "returned",
+                        "scanning",
+                        "ip-changed"
+                      ]
+                    }
+                  },
+                  "offlineHours": {
+                    "type": "integer",
+                    "description": "How long a known device is offline before a notification",
+                    "minimum": 1,
+                    "maximum": 8760
+                  }
+                }
+              },
+              "example": {
+                "events": [
+                  "new",
+                  "offline"
+                ],
+                "offlineHours": 24
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings as they are now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/notifications/test": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "summary": "Send a test notification",
+        "description": "With the address and tag of the request, which aren't saved, or else the saved ones.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "tag": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Apprise accepted it"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "502": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/backup": {
+      "get": {
+        "tags": [
+          "Backup"
+        ],
+        "summary": "Download a backup",
+        "description": "Only for administrators.",
+        "responses": {
+          "200": {
+            "description": "The backup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/restore": {
+      "post": {
+        "tags": [
+          "Backup"
+        ],
+        "summary": "Restore a backup",
+        "description": "Devices are matched by MAC address, and the backup wins. Devices that it doesn't hold stay.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How many devices it added and updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "added",
+                    "updated"
+                  ],
+                  "properties": {
+                    "added": {
+                      "type": "integer"
+                    },
+                    "updated": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "get": {
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Get who is signed in, and the ways to sign in",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The visitor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "signIn",
+                    "oidc",
+                    "provider",
+                    "password",
+                    "user"
+                  ],
+                  "properties": {
+                    "signIn": {
+                      "type": "boolean",
+                      "description": "People have to sign in"
+                    },
+                    "oidc": {
+                      "type": "boolean",
+                      "description": "With an OpenID Connect provider"
+                    },
+                    "provider": {
+                      "type": "string",
+                      "description": "The provider's name"
+                    },
+                    "password": {
+                      "type": "boolean",
+                      "description": "With a password"
+                    },
+                    "user": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "Null: not signed in",
+                      "required": [
+                        "name",
+                        "role"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "viewer",
+                            "admin"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/auth/password": {
+      "post": {
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Log in with a password",
+        "security": [],
+        "description": "Only exists if `PASSWORD_AUTH_ENABLED` is on.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Logged in. The answer sets the session's cookie"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Log out",
+        "security": [],
+        "description": "Only exists if there is a way to sign in. It ends the session of this page too.",
+        "responses": {
+          "200": {
+            "description": "Logged out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "to"
+                  ],
+                  "properties": {
+                    "to": {
+                      "type": "string",
+                      "description": "Where the browser should go next"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/openapi.json": {
+      "get": {
+        "tags": [
+          "App"
+        ],
+        "summary": "Get this description of the API",
+        "description": "Only for administrators.",
+        "responses": {
+          "200": {
+            "description": "An OpenAPI document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "tags": [
+          "App"
+        ],
+        "summary": "Check the app's health",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The database answers"
+          },
+          "503": {
+            "description": "The database doesn't answer"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "lancensus-session",
+        "description": "Set by logging in. If `APP_URL` is `https`, its name is `__Host-lancensus-session`."
+      }
+    },
+    "parameters": {
+      "id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "It failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Device": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "categoryId",
+          "ownerId",
+          "roomId",
+          "notes",
+          "known",
+          "muted",
+          "createdAt",
+          "status",
+          "ip",
+          "firstSeen",
+          "lastSeen",
+          "onlineSince",
+          "macs",
+          "hours",
+          "hoursUntil"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ownerId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "roomId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "known": {
+            "type": "boolean",
+            "description": "False: it is shown as new"
+          },
+          "muted": {
+            "type": "boolean",
+            "description": "No notifications are sent about it"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "description": "Unknown: its network isn't being scanned",
+            "enum": [
+              "online",
+              "offline",
+              "unknown"
+            ]
+          },
+          "ip": {
+            "type": "string",
+            "description": "The lowest of those most recently seen, or empty"
+          },
+          "firstSeen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastSeen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "onlineSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "macs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MAC"
+            }
+          },
+          "hours": {
+            "type": "array",
+            "description": "The last 24 whole hours, the oldest first. Partial: both online and offline in that hour",
+            "items": {
+              "type": "string",
+              "enum": [
+                "online",
+                "partial",
+                "offline",
+                "unknown"
+              ]
+            }
+          },
+          "hoursUntil": {
+            "type": "string",
+            "description": "When the last of those hours ended",
+            "format": "date-time"
+          },
+          "uptime": {
+            "$ref": "#/components/schemas/Uptime"
+          }
+        }
+      },
+      "MAC": {
+        "type": "object",
+        "required": [
+          "mac",
+          "vendor",
+          "dnsName",
+          "status",
+          "firstSeen",
+          "lastSeen",
+          "onlineSince",
+          "addresses"
+        ],
+        "properties": {
+          "mac": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "dnsName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "online",
+              "offline",
+              "unknown"
+            ]
+          },
+          "firstSeen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastSeen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "onlineSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            }
+          }
+        }
+      },
+      "Address": {
+        "type": "object",
+        "required": [
+          "target",
+          "ip",
+          "lastSeen"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "The interface and subnet that it was seen on"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Uptime": {
+        "type": "object",
+        "description": "Not in the list of devices, nor where one is added or split off",
+        "required": [
+          "percentages",
+          "timeline"
+        ],
+        "properties": {
+          "percentages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "days",
+                "percent"
+              ],
+              "properties": {
+                "days": {
+                  "type": "integer",
+                  "description": "Over the last 1, 7, 30 or 90 days"
+                },
+                "percent": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Null: there was no scan in that time"
+                }
+              }
+            }
+          },
+          "timeline": {
+            "type": "array",
+            "description": "The last 90 days, without unknown time",
+            "items": {
+              "type": "object",
+              "required": [
+                "status",
+                "from",
+                "until"
+              ],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "online",
+                    "offline"
+                  ]
+                },
+                "from": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "until": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "icon",
+          "colour"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "colour": {
+            "type": "string",
+            "description": "A preset (`sky`, `violet`, `amber`, `green`, `pink`, `teal`, `orange`, `indigo`, `lime` or `red`), or a code such as `#1e90ff`"
+          }
+        }
+      },
+      "Label": {
+        "type": "object",
+        "description": "An owner or a room",
+        "required": [
+          "id",
+          "name",
+          "colour"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "colour": {
+            "type": "string",
+            "description": "A preset (`sky`, `violet`, `amber`, `green`, `pink`, `teal`, `orange`, `indigo`, `lime` or `red`), or a code such as `#1e90ff`"
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "required": [
+          "version",
+          "newerVersion",
+          "scanInterval",
+          "scanning",
+          "lastScan",
+          "targets"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "newerVersion": {
+            "type": "string",
+            "description": "Of a newer release, only for administrators, or empty"
+          },
+          "scanInterval": {
+            "type": "string",
+            "description": "A wait after each scan from `1s` to `24h`, or a cron schedule such as `@hourly` or `*/15 * * * *`"
+          },
+          "scanning": {
+            "type": "boolean",
+            "description": "A scan is running"
+          },
+          "lastScan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it ended",
+            "format": "date-time"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "target",
+                "interface",
+                "error",
+                "failingSince",
+                "lastSuccess",
+                "found"
+              ],
+              "properties": {
+                "target": {
+                  "type": "string"
+                },
+                "interface": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": "string",
+                  "description": "Empty: the last scan worked"
+                },
+                "failingSince": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "lastSuccess": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "found": {
+                  "type": "integer",
+                  "description": "How many devices answered the last successful scan"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Notifications": {
+        "type": "object",
+        "required": [
+          "url",
+          "tag",
+          "events",
+          "offlineHours"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Apprise's notify address, which can hold a password. Empty: notifications are off"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "description": "What to notify about",
+            "items": {
+              "type": "string",
+              "enum": [
+                "new",
+                "deleted",
+                "offline",
+                "returned",
+                "scanning",
+                "ip-changed"
+              ]
+            }
+          },
+          "offlineHours": {
+            "type": "integer",
+            "description": "How long a known device is offline before a notification",
+            "minimum": 1,
+            "maximum": 8760
+          }
+        }
+      },
+      "Backup": {
+        "type": "object",
+        "required": [
+          "format",
+          "version"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "lancensus-backup"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "icon": {
+                  "type": "string"
+                },
+                "colour": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "colour": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rooms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "colour": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "macs"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string",
+                  "description": "Its name, or empty"
+                },
+                "owner": {
+                  "type": "string",
+                  "description": "Its name, or empty"
+                },
+                "room": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its name, or empty"
+                },
+                "notes": {
+                  "type": "string"
+                },
+                "known": {
+                  "type": "boolean"
+                },
+                "muted": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "macs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "mac"
+                    ],
+                    "properties": {
+                      "mac": {
+                        "type": "string"
+                      },
+                      "vendor": {
+                        "type": "string"
+                      },
+                      "dnsName": {
+                        "type": "string"
+                      },
+                      "firstSeen": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      },
+                      "lastSeen": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      },
+                      "addresses": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Address"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "What went wrong, for a person to read"
+          }
+        }
+      }
+    }
+  }
+}

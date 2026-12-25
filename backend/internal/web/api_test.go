@@ -110,6 +110,7 @@ func (s *site) ask(method, path, body string, want int) string {
 	if response.StatusCode != want {
 		s.t.Errorf("%s %s %s: got %d %s, want %d", method, path, body, response.StatusCode, content, want)
 	}
+	checkDescribed(s.t, method, path, body, response, content)
 	if want >= 400 && want != http.StatusMethodNotAllowed {
 		var problem struct{ Error string }
 		if json.Unmarshal(content, &problem) != nil || problem.Error == "" {

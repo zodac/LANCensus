@@ -25,6 +25,7 @@ A small self-hosted device inventory for a home network. It scans your network, 
 - **Notifications** about new, deleted, offline and returning devices, and failing scans, also as Discord embeds
 - **Wake-on-LAN and a port scan** from a device's page
 - **Sign-in** with a password or your own OpenID Connect provider, with viewers and administrators
+- **An API,** which administrators can read about and try out inside the app
 - **Small and private:** one container of about 20 MB beside PostgreSQL. It needs no internet access and works on a phone
 
 <details>
@@ -285,6 +286,7 @@ A push to `main` that changes the app is released as a GitHub pre-release. From 
 ## Credits and licence
 
 Inspired by [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) by aceberg. The icons are [Lucide](https://lucide.dev)'s, and the font is
-[Chivo](https://github.com/Omnibus-Type/Chivo) by Omnibus-Type.
+[Chivo](https://github.com/Omnibus-Type/Chivo) by Omnibus-Type. The API page is
+[Swagger UI](https://github.com/swagger-api/swagger-ui) by SmartBear.
 
 [BSD Zero Clause](LICENSE). The software compiled into the program is listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

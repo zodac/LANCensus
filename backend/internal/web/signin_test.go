@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -50,8 +51,8 @@ func TestEveryRouteIsProtected(t *testing.T) {
 
 	needNothing := []string{
 		"GET /healthz", "GET /auth/login", "GET /auth/callback", "POST /auth/logout", "POST /auth/password", "GET /api/me",
-		"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /settings", "GET /about", "GET /logo", "GET /favicon", "GET /assets/{name}",
-		"GET /icons/{name}",
+		"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /settings", "GET /api-docs", "GET /about", "GET /logo", "GET /favicon",
+		"GET /assets/{name}", "GET /icons/{name}",
 	}
 	if len(mux.patterns) < 30 || len(needNothing) != len(open) {
 		t.Fatalf("%d routes, of which %d are open", len(mux.patterns), len(open))
@@ -75,7 +76,9 @@ func TestEveryRouteIsProtected(t *testing.T) {
 				t.Errorf("%s with cookie %q gave %d", pattern, cookie, got)
 			}
 		}
-		refused := method != http.MethodGet || pattern == "GET /api/notifications" || pattern == "GET /api/backup"
+		refused := method != http.MethodGet || slices.Contains([]string{
+			"GET /api/notifications", "GET /api/backup", "GET /api/openapi.json", "GET /swagger-ui",
+		}, pattern)
 		if got := ask(method, path, "viewer"); (got == http.StatusForbidden) != refused || got == http.StatusUnauthorized {
 			t.Errorf("%s as a viewer gave %d", pattern, got)
 		}

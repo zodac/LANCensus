@@ -1,0 +1,33 @@
+/* The app's own page and panel colours (style.css), as Swagger UI has others. The app sets the class dark-mode */
+body {
+    margin: 0;
+}
+
+html,
+html .swagger-ui {
+    background: #ffffff;
+}
+
+html.dark-mode,
+html.dark-mode .swagger-ui,
+html.dark-mode .swagger-ui .scheme-container {
+    background: #1e293b;
+}
+
+.swagger-ui .info {
+    margin: 20px 0;
+}
+
+.swagger-ui .needs-login {
+    width: 16px;
+    height: 16px;
+    margin: 0 8px;
+    flex: none;
+    background: currentcolor;
+    mask: center / contain no-repeat;
+}
+
+/* Where the choice of a server would be, and there is only one, and a login, which the app has already */
+.swagger-ui .scheme-container {
+    display: none;
+}

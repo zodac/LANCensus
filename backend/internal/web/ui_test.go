@@ -16,6 +16,7 @@ import (
 func TestInterface(t *testing.T) {
 	files := fstest.MapFS{
 		"index.html":            {Data: []byte("<!doctype html>the page")},
+		"swagger-ui.html":       {Data: []byte("<!doctype html>the API")},
 		"logo.svg":              {Data: []byte("<svg/>")},
 		"assets/index-abc.js":   {Data: []byte("script")},
 		"assets/tags-abc.js.gz": {Data: compressed(t, "words")},
@@ -31,7 +32,9 @@ func TestInterface(t *testing.T) {
 		{"/devices/12", "the page", "text/html", "no-cache", 200},
 		{"/labels", "the page", "text/html", "no-cache", 200},
 		{"/settings", "the page", "text/html", "no-cache", 200},
+		{"/api-docs", "the page", "text/html", "no-cache", 200},
 		{"/about", "the page", "text/html", "no-cache", 200},
+		{"/swagger-ui", "the API", "text/html", "no-cache", 200},
 		{"/logo", "<svg/>", "image/svg+xml", "no-cache", 200},
 		{"/favicon", "<svg/>", "image/svg+xml", "no-cache", 200},
 		{"/assets/index-abc.js", "script", "text/javascript", "public, max-age=31536000, immutable", 200},
@@ -57,6 +60,8 @@ func TestInterface(t *testing.T) {
 		}
 		if policy := header.Get("Content-Security-Policy"); !strings.Contains(policy, "default-src 'none'") || strings.Contains(policy, "unsafe") {
 			t.Errorf("%s: the content security policy is %q", test.path, policy)
+		} else if strings.Contains(policy, "frame-ancestors 'self'") != (test.path == "/swagger-ui") {
+			t.Errorf("%s: only Swagger UI may be in a frame, and the policy is %q", test.path, policy)
 		}
 	}
 }

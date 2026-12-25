@@ -22,7 +22,11 @@ func EmbeddedUI() (fs.FS, error) {
 
 // contentPolicy lets a page use nothing but the app's own files, whatever a device's name or vendor holds.
 const contentPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; " +
-	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	"base-uri 'none'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'"
+
+// swaggerPolicy is for Swagger UI's page alone, which the interface shows in a frame. Its style sheet has pictures inside it.
+const swaggerPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; " +
+	"base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 
 // registerUI serves the interface's files, and its one page at each address that it has a view for (frontend/src/app.tsx).
 func registerUI(mux *routes, files fs.FS, brand Brand, icons Icons) {
@@ -30,15 +34,29 @@ func registerUI(mux *routes, files fs.FS, brand Brand, icons Icons) {
 	if content := brand.page(files); content != nil {
 		page = serveContent("text/html; charset=utf-8", content)
 	}
-	for _, pattern := range []string{"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /settings", "GET /about"} {
+	for _, pattern := range []string{"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /settings", "GET /api-docs", "GET /about"} {
 		mux.HandleFunc(pattern, page)
 	}
+	mux.HandleFunc("GET /swagger-ui", serveSwagger(files))
 	mux.HandleFunc("GET /logo", serveImage(files, brand.Logo))
 	mux.HandleFunc("GET /favicon", serveImage(files, cmp.Or(brand.Favicon, brand.Logo)))
 	mux.HandleFunc("GET /icons/{name}", icons.serve)
 	mux.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {
 		serveAsset(w, r, files, "assets/"+r.PathValue("name"))
 	})
+}
+
+// serveSwagger serves the page that the interface shows in a frame (frontend/src/pages/api-docs.tsx).
+func serveSwagger(files fs.FS) http.HandlerFunc {
+	content, err := fs.ReadFile(files, "swagger-ui.html")
+	if err != nil {
+		return notFound
+	}
+	page := serveContent("text/html; charset=utf-8", content)
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", swaggerPolicy)
+		page(w, r)
+	}
 }
 
 // serveAsset sends a script or style as the build compressed it. There is no other copy, as every browser takes gzip.

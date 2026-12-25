@@ -34,6 +34,7 @@ var open = map[string]bool{
 	"GET /devices/{id}":   true,
 	"GET /labels":         true,
 	"GET /settings":       true,
+	"GET /api-docs":       true,
 	"GET /about":          true,
 	"GET /logo":           true,
 	"GET /favicon":        true,
@@ -41,10 +42,12 @@ var open = map[string]bool{
 	"GET /icons/{name}":   true,
 }
 
-// adminOnly are the routes that a viewer can't even read: what the Settings page shows. The notification address can hold a password.
+// adminOnly are the routes that a viewer can't even read: what the Settings and API pages show. The notification address can hold a password.
 var adminOnly = map[string]bool{
 	"GET /api/notifications": true,
 	"GET /api/backup":        true,
+	"GET /api/openapi.json":  true,
+	"GET /swagger-ui":        true,
 }
 
 // sessionKey is where a request's context has the session of who sent it.
