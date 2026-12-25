@@ -224,6 +224,14 @@ func TestActionsAreLogged(t *testing.T) {
 		do("a", "PATCH", one, `{"name":"New"}`, "level=INFO", `"Edited a label"`, "kind="+kind, "name=New", "by=Zoe")
 		do("a", "DELETE", one, "", "level=INFO", `"Deleted a label"`, "kind="+kind, "name=New", "by=Zoe")
 	}
+	const test = `{"url":"http://user:hunter2@apprise/notify/key","tag":"home"}`
+	do("a", "POST", "/api/notifications/test", test, "level=INFO", `"Sent a test notification"`, "tag=home", "by=Zoe")
+	s.notifier.failure = errors.New("apprise answered 403 Forbidden")
+	do("a", "POST", "/api/notifications/test", test, "level=ERROR", `"A test notification wasn't sent"`, "tag=home",
+		`error="apprise answered 403 Forbidden"`, "by=Zoe")
+	if strings.Contains(logged.String(), "hunter2") || strings.Contains(logged.String(), "notify/key") {
+		t.Errorf("the log has the notification address: %s", logged.String())
+	}
 	do("v", "POST", "/api/scan", "", "level=DEBUG", `"A request was refused"`)
 	do("a", "POST", "/auth/logout", "", "level=INFO", `"Signed out"`, "name=Zoe")
 }

@@ -52,10 +52,19 @@ type sessionKey struct{}
 
 // logAction logs what somebody did, and who if they are signed in.
 func logAction(r *http.Request, message string, details ...any) {
+	slog.Info(message, withActor(r, details)...)
+}
+
+// logFailure logs what somebody tried to do and failed for a reason outside the app, and who if they are signed in.
+func logFailure(r *http.Request, message string, details ...any) {
+	slog.Error(message, withActor(r, details)...)
+}
+
+func withActor(r *http.Request, details []any) []any {
 	if name := actor(r); name != "" {
 		details = append(details, "by", name)
 	}
-	slog.Info(message, details...)
+	return details
 }
 
 // actor returns the name of who sent a request, or nothing if there is no sign-in.

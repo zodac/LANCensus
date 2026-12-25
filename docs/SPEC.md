@@ -206,8 +206,8 @@ the settings, gets the next preset.
 - **Info:** the start with its main settings, and the stop; each round of scans, as `startup`, `scheduled` or `manual`, when it starts and when
   it ends, with how many devices answered (each once), how many were new, how many targets failed and how long it took; the scan targets, at
   first and when they change; new devices, changed addresses and alerts; signing in and out; and everything that a person does in the app:
-  adding, editing and deleting devices and labels, merging, splitting, port scans, Wake-on-LAN, backup and restore, the scan interval and the
-  notification settings. With a sign-in it names who did it.
+  adding, editing and deleting devices and labels, merging, splitting, port scans, Wake-on-LAN, backup and restore, the scan interval, the
+  notification settings and test notifications. With a sign-in it names who did it. A test that fails is an error.
 - **Debug:** each target's scan and how long it took, migrations, notifications sent, deleting old uptime data, and refused requests, which anybody can
   cause. Ordinary requests aren't logged.
 - No password, secret or notification address is ever logged.

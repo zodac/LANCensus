@@ -718,7 +718,9 @@ func (a *API) testNotification(r *http.Request) (int, any, error) {
 	if err := a.Notifier.Test(ctx, settings); errors.Is(err, notify.ErrOff) {
 		return 0, nil, problem{http.StatusConflict, err.Error()}
 	} else if err != nil {
+		logFailure(r, "A test notification wasn't sent", "tag", settings.Tag, "error", err)
 		return 0, nil, problem{http.StatusBadGateway, err.Error()}
 	}
+	logAction(r, "Sent a test notification", "tag", settings.Tag)
 	return http.StatusNoContent, nil, nil
 }
