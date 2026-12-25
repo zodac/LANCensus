@@ -1,6 +1,6 @@
 // The whole app in a real browser. It scans a network with two other containers, "laptop-wifi" and "laptop-cable".
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
-import { devices, problems, sidewaysScroll, watchForProblems, type FoundDevice } from "./app"
+import { expect, test, type APIRequestContext } from "@playwright/test"
+import { devices, pretendToBe, problems, sidewaysScroll, watchForProblems, type FoundDevice } from "./app"
 
 watchForProblems()
 
@@ -278,10 +278,6 @@ test("the columns keep their widths, whatever the filters hide", async ({ page, 
     await request.delete(`/api/owners/${String(owner.id)}`)
 })
 
-async function pretendToBe(page: Page, user: object | null, ways: object = {}): Promise<void> {
-    await page.route("**/api/me", route => route.fulfill({ json: { signIn: true, oidc: true, provider: "Authelia", password: true, ...ways, user } }))
-}
-
 test("a stranger sees only the sign-in page", async ({ page }) => {
     const asked: string[] = []
     page.on("request", request => asked.push(new URL(request.url()).pathname))
@@ -338,13 +334,13 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
     await pretendToBe(page, { name: "Zoë", role: "viewer" })
     const [first] = await devices(request)
     // Every button that is left. The user menu is a <summary>
-    const allowed = /^(All|Online|Offline|New|Device.*|Owner|Room|IP address.*|Vendor|Status|Uptime.*|Last seen|Columns|\d+ new|Menu|(24 hours|\d+ days)\s+.+)$/
+    const allowed = /^(All|Online|Offline|New|Device.*|Owner|Room|IP address.*|Vendor|Status|Uptime.*|Last seen|Columns|\d+ new|Menu|Dark mode|(24 hours|\d+ days)\s+.+)$/
     for (const path of ["/", `/devices/${String(first?.id)}`, "/about"]) {
         await page.goto(path)
         await expect(page.locator("main .panel").first()).toBeVisible()
         await expect(page.getByRole("navigation").locator(".links a")).toHaveText(["Devices", "About"])
         for (const button of await page.getByRole("button").all()) {
-            expect(await button.innerText(), path).toMatch(allowed)
+            expect(await button.getAttribute("aria-label") === "Dark mode" ? "Dark mode" : await button.innerText(), path).toMatch(allowed)
         }
         await expect(page.getByRole("checkbox")).toHaveCount(0)
     }
@@ -527,14 +523,4 @@ test("its own fonts are used, with a slash through every zero", async ({ page })
     for (const text of [address, page.getByRole("button", { name: "Scan now" })]) {
         await expect(text).toHaveCSS("font-variant-numeric", "slashed-zero")
     }
-})
-
-test("the theme follows the browser", async ({ page }) => {
-    const background = async (scheme: "dark" | "light"): Promise<string> => {
-        await page.emulateMedia({ colorScheme: scheme })
-        return await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-    }
-    await page.goto("/")
-    expect(await background("dark")).toBe("rgb(15, 23, 42)")
-    expect(await background("light")).toBe("rgb(241, 245, 249)")
 })

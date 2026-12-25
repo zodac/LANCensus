@@ -20,6 +20,11 @@ export async function sidewaysScroll(page: Page): Promise<number> {
     return await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 }
 
+// Answers as if this user were signed in, or nobody.
+export async function pretendToBe(page: Page, user: object | null, ways: object = {}): Promise<void> {
+    await page.route("**/api/me", route => route.fulfill({ json: { signIn: true, oidc: true, provider: "Authelia", password: true, ...ways, user } }))
+}
+
 // Fails a test whose page reports an error, or asks for something outside the app.
 export function watchForProblems(): void {
     test.beforeEach(({ page }) => {

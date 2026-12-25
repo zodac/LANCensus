@@ -12,6 +12,7 @@ import { deviceId, Link, navigate, path } from "./router"
 import { signedOut } from "./api"
 import { SignIn } from "./pages/sign-in"
 import { sidebarWidth, Splitter } from "./splitter"
+import { isDark, switchTheme } from "./theme"
 import {
     actionProblem, anyFilters, appTitle, begin, changeView, mayEdit, me, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signOut, state,
 } from "./state"
@@ -61,10 +62,13 @@ function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
             </Show>
             <span class="grow" />
             <Show when={mayEdit()}>
-                <button type="button" class="main scan" disabled={scanning()} onClick={() => void scanNow()}>
-                    <Icon name="search" />{scanning() ? "Scanning…" : "Scan now"}
+                <button type="button" class="main scan" aria-label={scanning() ? "Scanning…" : "Scan now"} disabled={scanning()} onClick={() => void scanNow()}>
+                    <Icon name="search" /><span class="scan-word">{scanning() ? "Scanning…" : "Scan now"}</span>
                 </button>
             </Show>
+            <button type="button" class="plain theme-button" aria-label="Dark mode" aria-pressed={isDark()} title={isDark() ? "Switch to light mode" : "Switch to dark mode"} onClick={switchTheme}>
+                <Icon name={isDark() ? "sun" : "moon"} />
+            </button>
             <Show when={me()?.user}>
                 {user => (
                     <details class="user" onFocusOut={event => {

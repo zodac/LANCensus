@@ -234,8 +234,8 @@ of its code or images are ever copied into the app, its MIT notice must go with 
 - **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (categories, owners and
   rooms), **Settings** and **About**. The logo and title lead to the devices. The version is at the bottom. Its edge can be dragged, or moved with the
   arrow keys, to make it wider or narrower, and the browser remembers that. On a phone it is hidden behind a menu button.
-- **Top bar:** devices online out of the total, a "new" count, **Scan now**, and the signed-in user with a sign-out menu. A failed scan shows
-  here on every page.
+- **Top bar:** devices online out of the total, a "new" count, **Scan now**, a button for dark or light mode, and the signed-in user with a
+  sign-out menu. On a narrow phone **Scan now** is only its icon. A failed scan shows here on every page.
 - **Content:** panels with rounded corners and a thin border on a slightly darker page. No shadows or gradients.
 
 ### Device list
@@ -276,7 +276,8 @@ It opens with a short animation, except where the browser asks for reduced motio
 
 ### Colours and type
 
-The logo's slate and sky replace LanLens's indigo. The theme follows the browser's light or dark setting, with no switch.
+The logo's slate and sky replace LanLens's indigo. The theme follows the browser's light or dark setting, until the button in
+the top bar switches to the other one (Decided). The browser remembers that. Switching back follows its setting again.
 
 | Use | Dark | Light |
 | --- | ---- | ----- |
@@ -305,7 +306,7 @@ The logo's slate and sky replace LanLens's indigo. The theme follows the browser
 ### Left out of LanLens's interface
 
 Dashboards, topology map, services directory, DHCP monitor, deep scan, notification list, forms for other settings, archived devices, connect buttons,
-and language and theme switches.
+and a language switch.
 
 ## API
 

@@ -13,60 +13,41 @@
     src: url("./fonts/chivo-mono.woff2") format("woff2");
 }
 
+/* Each colour for the light theme, and for the dark one */
 :root {
-    --page: #0f172a;
-    --panel: #1e293b;
-    --border: #334155;
-    --text: #f1f5f9;
-    --quiet: #94a3b8;
-    --accent: #38bdf8;
-    --button: #38bdf8;
-    --button-text: #0f172a;
-    --online: #4ade80;
-    --new: #fbbf24;
-    --partial: #fbbf24;
-    --problem: #fca5a5;
-    --sky: #38bdf8;
-    --violet: #c4b5fd;
-    --amber: #fbbf24;
-    --green: #4ade80;
-    --pink: #f9a8d4;
-    --teal: #2dd4bf;
-    --orange: #fdba74;
-    --indigo: #a5b4fc;
-    --lime: #a3e635;
-    --red: #fca5a5;
+    --page: light-dark(#f1f5f9, #0f172a);
+    --panel: light-dark(#ffffff, #1e293b);
+    --border: light-dark(#e2e8f0, #334155);
+    --text: light-dark(#0f172a, #f1f5f9);
+    --quiet: light-dark(#475569, #94a3b8);
+    --accent: light-dark(#0369a1, #38bdf8);
+    --button: light-dark(#0369a1, #38bdf8);
+    --button-text: light-dark(#ffffff, #0f172a);
+    --online: light-dark(#166534, #4ade80);
+    --new: light-dark(#92400e, #fbbf24);
+    --partial: light-dark(#c08400, #fbbf24);
+    --problem: light-dark(#b91c1c, #fca5a5);
+    --sky: light-dark(#075985, #38bdf8);
+    --violet: light-dark(#5b21b6, #c4b5fd);
+    --amber: light-dark(#92400e, #fbbf24);
+    --green: light-dark(#166534, #4ade80);
+    --pink: light-dark(#9d174d, #f9a8d4);
+    --teal: light-dark(#115e59, #2dd4bf);
+    --orange: light-dark(#9a3412, #fdba74);
+    --indigo: light-dark(#3730a3, #a5b4fc);
+    --lime: light-dark(#3f6212, #a3e635);
+    --red: light-dark(#991b1b, #fca5a5);
 
-    color-scheme: dark;
+    color-scheme: light dark;
 }
 
-@media (prefers-color-scheme: light) {
-    :root {
-        --page: #f1f5f9;
-        --panel: #ffffff;
-        --border: #e2e8f0;
-        --text: #0f172a;
-        --quiet: #475569;
-        --accent: #0369a1;
-        --button: #0369a1;
-        --button-text: #ffffff;
-        --online: #166534;
-        --new: #92400e;
-        --partial: #c08400;
-        --problem: #b91c1c;
-        --sky: #075985;
-        --violet: #5b21b6;
-        --amber: #92400e;
-        --green: #166534;
-        --pink: #9d174d;
-        --teal: #115e59;
-        --orange: #9a3412;
-        --indigo: #3730a3;
-        --lime: #3f6212;
-        --red: #991b1b;
+/* Chosen with the button in the top bar (theme.ts) */
+:root[data-theme="light"] {
+    color-scheme: light;
+}
 
-        color-scheme: light;
-    }
+:root[data-theme="dark"] {
+    color-scheme: dark;
 }
 
 * {
@@ -342,13 +323,7 @@ input[type="number"] {
 
 /* A custom colour keeps its hue, and is only as light or dark as it takes to read it */
 .colour-custom {
-    color: oklch(from var(--custom) max(l, 0.78) c h);
-}
-
-@media (prefers-color-scheme: light) {
-    .colour-custom {
-        color: oklch(from var(--custom) min(l, 0.47) c h);
-    }
+    color: light-dark(oklch(from var(--custom) min(l, 0.47) c h), oklch(from var(--custom) max(l, 0.78) c h));
 }
 
 /* Layout */
@@ -505,6 +480,11 @@ progress::-moz-progress-bar {
     display: flex;
     align-items: center;
     gap: 8px;
+}
+
+.theme-button {
+    display: grid;
+    padding: 6px;
 }
 
 .user {
@@ -1500,6 +1480,17 @@ input[type="range"] {
     td:last-of-type,
     th:last-of-type {
         padding-right: 12px;
+    }
+}
+
+/* So that the top bar fits, also with a user and many devices */
+@media (width <= 430px) {
+    .scan {
+        padding-inline: 8px;
+    }
+
+    .scan-word {
+        display: none;
     }
 }
 
