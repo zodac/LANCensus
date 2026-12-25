@@ -188,3 +188,25 @@ func (s *Store) SetDNSName(ctx context.Context, mac, name string) error {
 	}
 	return nil
 }
+
+// Nameless returns the online MACs without a DNS name, each with its latest address. An offline one may have lost its address to another.
+func (s *Store) Nameless(ctx context.Context) ([]Sighting, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT ON (m.mac) m.mac::text, host(a.ip)
+		FROM device_mac m JOIN presence p ON p.mac = m.mac AND p.online_until IS NULL JOIN mac_address a ON a.mac = m.mac
+		WHERE m.dns_name = ''
+		ORDER BY m.mac, a.last_seen DESC, a.ip`)
+	if err != nil {
+		return nil, fmt.Errorf("find the MACs without a DNS name: %w", err)
+	}
+	nameless := []Sighting{}
+	var mac, ip string
+	if _, err = pgx.ForEachRow(rows, []any{&mac, &ip}, func() error {
+		address, err := netip.ParseAddr(ip)
+		nameless = append(nameless, Sighting{MAC: mac, IP: address})
+		return err
+	}); err != nil {
+		return nil, fmt.Errorf("find the MACs without a DNS name: %w", err)
+	}
+	return nameless, nil
+}

@@ -260,6 +260,34 @@ func TestDNSName(t *testing.T) {
 	}
 }
 
+func TestNameless(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"), see(macB, "192.168.1.11"))
+	want := func(when string, ips ...string) {
+		t.Helper()
+		nameless, err := f.Nameless(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := []string{}
+		for _, one := range nameless {
+			got = append(got, one.IP.String())
+		}
+		if !slices.Equal(got, ips) {
+			t.Errorf("%s: got %q, want %q", when, got, ips)
+		}
+	}
+	want("both online", "192.168.1.10", "192.168.1.11")
+	if err := f.SetDNSName(t.Context(), macA, "phone.lan"); err != nil {
+		t.Fatal(err)
+	}
+	want("one with a name", "192.168.1.11")
+	for minute := 2; minute <= 20; minute += 2 {
+		f.scan(minute, lan)
+	}
+	want("both offline")
+}
+
 func TestAddByHand(t *testing.T) {
 	f := newFixture(t)
 	id, created, err := f.AddDevice(t.Context(), "02-00-00-00-00-0A", "a/b", "Maker")

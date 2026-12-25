@@ -24,6 +24,7 @@ const (
 	dnsTimeout = 3 * time.Second
 	dnsAtOnce  = 8
 	pruneEvery = 24 * time.Hour
+	nameEvery  = 24 * time.Hour
 )
 
 // Why a scan runs, for the log.
@@ -92,6 +93,7 @@ type Monitor struct {
 	changed chan struct{}  // the interval is another one
 	group   sync.WaitGroup // work that a scan leaves behind: DNS and notifications
 	pruned  time.Time      // only the scan loop uses it
+	named   time.Time      // when the missing names were last looked up. Only the scan loop uses it
 
 	lock     sync.Mutex // for the rest
 	interval schedule.Schedule
@@ -247,6 +249,9 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 		"took", now.Sub(began).Round(time.Millisecond))
 	if len(recorded.Moved) > 0 {
 		m.group.Go(func() { m.followUp(ctx, recorded, from) })
+	}
+	if answered > 0 {
+		m.retryNames(ctx, recorded.Moved)
 	}
 	messages := alertMessages(alerts, offlineHours)
 	messages = append(messages, readdressedMessages(recorded.Readdressed)...)
@@ -482,12 +487,33 @@ func (s *TargetState) report(found int, err error) {
 	}
 }
 
-// followUp looks up names, then announces the new devices. It runs beside the scan loop, as DNS and Apprise can be slow.
-func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, from map[string]string) {
-	names := make([]string, len(recorded.Moved))
+// retryNames looks up the online MACs without a DNS name again, at the first scan and then once a day, as DNS may have learnt their names.
+// It leaves out those that moved, which followUp looks up. The lookups run beside the scan loop.
+func (m *Monitor) retryNames(ctx context.Context, moved []store.Sighting) {
+	now := time.Now()
+	if now.Sub(m.named) < nameEvery {
+		return
+	}
+	nameless, err := m.store.Nameless(ctx)
+	if err != nil {
+		slog.Error("Couldn't find the devices without a DNS name", "error", err)
+		return
+	}
+	m.named = now
+	nameless = slices.DeleteFunc(nameless, func(one store.Sighting) bool {
+		return slices.ContainsFunc(moved, func(s store.Sighting) bool { return s.MAC == one.MAC })
+	})
+	if len(nameless) > 0 {
+		m.group.Go(func() { m.lookUp(ctx, nameless) })
+	}
+}
+
+// lookUp asks DNS for the name of each sighting's address, stores those it finds, and returns them all in the same order.
+func (m *Monitor) lookUp(ctx context.Context, sightings []store.Sighting) []string {
+	names := make([]string, len(sightings))
 	limit := make(chan struct{}, dnsAtOnce)
 	var group sync.WaitGroup
-	for i, one := range recorded.Moved {
+	for i, one := range sightings {
 		limit <- struct{}{}
 		group.Go(func() {
 			defer func() { <-limit }()
@@ -503,6 +529,12 @@ func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, from ma
 		})
 	}
 	group.Wait()
+	return names
+}
+
+// followUp looks up names, then announces the new devices. It runs beside the scan loop, as DNS and Apprise can be slow.
+func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, from map[string]string) {
+	names := m.lookUp(ctx, recorded.Moved)
 	if len(recorded.New) == 0 || ctx.Err() != nil {
 		return
 	}

@@ -101,7 +101,8 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
    planned pause, such as a night, is never a gap. A new interval counts from when it is saved, without a restart. Until the round after that ends,
    the longer grace period of the old and the new one counts, so that a shorter interval doesn't take the wait so far for a gap.
 8. A new MAC creates a device with `known` false, named from reverse DNS if there is a name, and otherwise with an empty name. Reverse DNS has a
-   short timeout and never delays the scan loop.
+   short timeout and never delays the scan loop. A MAC is looked up when it is new or has another address. Online MACs without a DNS name are also
+   looked up again at the first scan that finds a device after a start, and then once a day.
 9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow. Subnets larger than a
    `/16` are refused.
 10. An interface that is down or has its cable out is a failed target, as a scan on it would hear nothing and make every device look offline.
@@ -279,8 +280,8 @@ It opens with a short animation, except where the browser asks for reduced motio
 
 1. A header panel: icon, name, category, owner, room and status, with small boxes for IP, MAC, last seen or online since, and 30-day uptime.
 2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the timeline below them, and the same
-   times as a list), **Addresses** (each MAC with its IP on each target, vendor, DNS name, first and last seen, and **Split**), **Notes**, and
-   **Network tools** (Wake-on-LAN and port scan).
+   times as a list), **Addresses** (each MAC with its IP on each target, vendor, DNS name if it has one, first and last seen, and **Split**), **Notes**,
+   and **Network tools** (Wake-on-LAN and port scan).
 3. **Edit**, in the header, turns the details into fields where they are, without a dialog (Decided): name, category, owner, room, known and
    notifications off in the header, and the notes in their panel. **Edit** and **Delete** become **Save**, in the main button's colour, and **Cancel**.
    A MAC can't be split off meanwhile.

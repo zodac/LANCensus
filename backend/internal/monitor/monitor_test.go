@@ -387,6 +387,47 @@ func TestOneMessageForOneScan(t *testing.T) {
 	}
 }
 
+func TestMissingNamesAreRetriedOnceADay(t *testing.T) {
+	network := &fakeNetwork{replies: append(answers(1, "192.168.1.2"), answers(2, "192.168.1.3")...)}
+	var lock sync.Mutex
+	asked, known := []string{}, map[string]string{"192.168.1.3": "tv.lan"}
+	m, s := newMonitor(t, network, func(o *Options) {
+		o.Lookup = func(_ context.Context, ip netip.Addr) string {
+			lock.Lock()
+			defer lock.Unlock()
+			asked = append(asked, ip.String())
+			return known[ip.String()]
+		}
+	})
+	scan := func(when string, want ...string) {
+		t.Helper()
+		asked = []string{}
+		m.scanAll(t.Context(), scheduledScan)
+		m.group.Wait()
+		slices.Sort(asked)
+		if !slices.Equal(asked, want) {
+			t.Errorf("%s: looked up %q, want %q", when, asked, want)
+		}
+	}
+	scan("new devices", "192.168.1.2", "192.168.1.3") // each only once
+	known["192.168.1.2"] = "phone.lan"
+	scan("the same day")
+	m.named = m.named.Add(-nameEvery)
+	scan("a day later", "192.168.1.2")
+	m.named = m.named.Add(-nameEvery)
+	scan("with every name found")
+
+	devices, err := s.Devices(t.Context(), time.Now(), m.Rules())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range devices {
+		if want := known[d.IP]; d.Name != want || d.MACs[0].DNSName != want {
+			t.Errorf("%s is called %q, with DNS name %q, want %q", d.IP, d.Name, d.MACs[0].DNSName, want)
+		}
+	}
+}
+
 func TestAddressChangesAreSent(t *testing.T) {
 	notifier := make(fakeNotifier, 10)
 	network := &fakeNetwork{replies: append(answers(1, "192.168.1.2"), answers(2, "192.168.1.3")...)}

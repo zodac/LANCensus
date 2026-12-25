@@ -202,7 +202,7 @@ function Addresses(props: { device: Device, editing: boolean, onSplit(mac: Mac):
                                 {address => <div><dt>{address.target}</dt><dd><AddressLink ip={address.ip} /></dd></div>}
                             </For>
                             <div><dt>Vendor</dt><dd>{mac.vendor || "Not known"}</dd></div>
-                            <div><dt>DNS name</dt><dd>{mac.dnsName || "None"}</dd></div>
+                            <Show when={mac.dnsName}><div><dt>DNS name</dt><dd>{mac.dnsName}</dd></div></Show>
                             <div><dt>First seen</dt><dd>{exact(mac.firstSeen)}</dd></div>
                             <div><dt>Last seen</dt><dd>{exact(mac.lastSeen)}</dd></div>
                         </dl>
