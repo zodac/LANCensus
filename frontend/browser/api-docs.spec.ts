@@ -56,7 +56,8 @@ test("every request in the API page can be opened", async ({ page }) => {
         return found.length
     })
     expect(count).toBeGreaterThan(30)
-    await expect(all.getByRole("heading", { name: "Responses", exact: true })).toHaveCount(count)
+    // Drawing them all takes over 5 seconds on a slow machine, such as GitHub's
+    await expect(all.getByRole("heading", { name: "Responses", exact: true })).toHaveCount(count, { timeout: 20_000 })
     await expect(docs.locator(".errors-wrapper")).toHaveCount(0)
 })
 
