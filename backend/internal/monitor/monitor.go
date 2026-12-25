@@ -25,6 +25,13 @@ const (
 	pruneEvery     = 24 * time.Hour
 )
 
+// Why a scan runs, for the log.
+const (
+	firstScan     = "startup"
+	scheduledScan = "scheduled"
+	manualScan    = "manual"
+)
+
 // Network is what the monitor needs from the network. The real one is arp.Scanner.
 type Network interface {
 	DefaultInterface() (string, error)
@@ -60,7 +67,8 @@ type TargetState struct {
 	LastSuccess  *time.Time `json:"lastSuccess"`
 	Found        int        `json:"found"` // devices that answered the last successful scan
 
-	configured bool // from SCANS, and not from the interface's own address
+	logged     string // the error that the log has, or empty
+	configured bool   // from SCANS, and not from the interface's own address
 }
 
 // State is how scanning is going.
@@ -99,12 +107,15 @@ func New(s *store.Store, network Network, options Options) *Monitor {
 // Run scans until the context ends.
 func (m *Monitor) Run(ctx context.Context) {
 	defer m.group.Wait()
+	kind := firstScan
 	for ctx.Err() == nil {
-		m.scanAll(ctx)
+		m.scanAll(ctx, kind)
 		select {
 		case <-ctx.Done():
 		case <-m.wake:
+			kind = manualScan
 		case <-time.After(time.Until(m.options.Interval.Next(time.Now()))):
+			kind = scheduledScan
 		}
 	}
 }
@@ -137,19 +148,22 @@ func (m *Monitor) Rules() store.Rules {
 	return store.Rules{Missed: m.options.Missed, Grace: m.options.Interval.Grace(time.Now(), m.options.Missed, m.duration)}
 }
 
-func (m *Monitor) begin() {
+func (m *Monitor) begin(kind string) {
 	m.lock.Lock()
 	defer m.lock.Unlock()
 	m.scanning = true
 	select {
 	case <-m.wake: // asked for just before the timer ran out: this scan answers it
+		kind = manualScan
 	default:
 	}
+	slog.Info("Starting a scan", "type", kind)
 }
 
-func (m *Monitor) scanAll(ctx context.Context) {
-	m.begin()
+func (m *Monitor) scanAll(ctx context.Context, kind string) {
+	m.begin(kind)
 	targets, states := m.resolve()
+	m.logTargets(states)
 	m.lock.Lock()
 	m.duration = longest(targets)
 	m.lock.Unlock()
@@ -186,6 +200,20 @@ func (m *Monitor) scanAll(ctx context.Context) {
 	}
 	if len(alerts) > 0 {
 		m.group.Go(func() { m.sendAlerts(ctx, alerts) })
+	}
+}
+
+// logTargets logs what is scanned at first, and when it changes.
+func (m *Monitor) logTargets(states []TargetState) {
+	names := func(states []TargetState) string {
+		all := make([]string, len(states))
+		for i, s := range states {
+			all[i] = s.Target
+		}
+		return strings.Join(all, ", ")
+	}
+	if now := names(states); now != names(m.State().Targets) {
+		slog.Info("The scan targets are", "targets", now)
 	}
 }
 
@@ -246,6 +274,7 @@ func (m *Monitor) prune(ctx context.Context) {
 		return
 	}
 	m.pruned = now
+	slog.Debug("Deleted old uptime data", "before", now.Add(-m.options.Retention))
 }
 
 // sendAlerts tells which of the devices with alerts on went offline or returned, all in one message.
@@ -277,7 +306,9 @@ func (m *Monitor) sendAlerts(ctx context.Context, alerts []store.Alert) {
 
 // scan scans one target and stores the result.
 func (m *Monitor) scan(ctx context.Context, target arp.Target) (int, store.Recorded, error) {
+	began := time.Now()
 	replies, err := m.network.Scan(ctx, target)
+	took := time.Since(began).Round(time.Millisecond)
 	if err != nil {
 		return 0, store.Recorded{}, err
 	}
@@ -287,7 +318,7 @@ func (m *Monitor) scan(ctx context.Context, target arp.Target) (int, store.Recor
 		slog.Error("Couldn't store a scan", "target", target.String(), "error", err)
 		return 0, store.Recorded{}, fmt.Errorf("the scan worked, but its result couldn't be stored")
 	}
-	slog.Debug("Scanned", "target", target.String(), "found", len(seen))
+	slog.Debug("Scanned", "target", target.String(), "found", len(seen), "took", took)
 	return len(seen), recorded, nil
 }
 
@@ -384,21 +415,24 @@ func parseTarget(s TargetState) arp.Target {
 	return t
 }
 
-// report updates a state after a scan, and logs only when it changes between working and failing.
+// report updates a state after a scan, and logs only when it fails, fails for another reason, or works again.
 func (s *TargetState) report(found int, err error) {
 	now := time.Now()
 	if err == nil {
 		if s.FailingSince != nil {
 			slog.Info("Scanning works again", "target", s.Target)
 		}
-		s.Error, s.FailingSince, s.LastSuccess, s.Found = "", nil, &now, found
+		s.Error, s.logged, s.FailingSince, s.LastSuccess, s.Found = "", "", nil, &now, found
 		return
 	}
 	if s.FailingSince == nil {
-		slog.Error("A scan failed", "target", s.Target, "error", err)
 		s.FailingSince = &now
 	}
 	s.Error = err.Error()
+	if s.logged != s.Error {
+		slog.Error("A scan failed", "target", s.Target, "error", err)
+		s.logged = s.Error
+	}
 }
 
 // followUp looks up names, then announces the new devices. It runs beside the scan loop, as DNS and Apprise can be slow.

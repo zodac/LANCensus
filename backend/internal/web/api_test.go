@@ -100,10 +100,10 @@ func decode[T any](t *testing.T, content string) T {
 	return value
 }
 
-func (s *site) seen(mac, ip string) {
+func (s *site) seen(mac string) {
 	s.t.Helper()
 	if _, err := s.api.Store.Record(s.t.Context(), "eth0:127.0.0.0/24", time.Now(),
-		[]store.Sighting{{MAC: mac, IP: netip.MustParseAddr(ip)}}, testRules); err != nil {
+		[]store.Sighting{{MAC: mac, IP: netip.MustParseAddr("127.0.0.1")}}, testRules); err != nil {
 		s.t.Fatal(err)
 	}
 }
@@ -156,7 +156,7 @@ func TestDevicesAPI(t *testing.T) {
 
 func TestUptimeAPI(t *testing.T) {
 	s := newSite(t)
-	s.seen("02:00:00:00:00:0a", "127.0.0.1")
+	s.seen("02:00:00:00:00:0a")
 	got := decode[store.Device](t, s.ask("PATCH", "/api/devices/1", `{"alerts":true}`, 200))
 	if !got.Alerts || got.Uptime == nil || len(got.Uptime.Percentages) != 4 || len(got.Uptime.Timeline) != 1 || *got.Uptime.Percentages[2].Percent != 100 {
 		t.Errorf("got %+v", got)
@@ -253,7 +253,7 @@ func TestWake(t *testing.T) {
 	s := newSite(t)
 	never := decode[store.Device](t, s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a"}`, 201))
 	s.ask("POST", fmt.Sprintf("/api/devices/%d/wake", never.ID), "", 204)
-	s.seen("02:00:00:00:00:0a", "127.0.0.1")
+	s.seen("02:00:00:00:00:0a")
 	s.ask("POST", fmt.Sprintf("/api/devices/%d/wake", never.ID), "", 204)
 	if want := []string{"eth0 02:00:00:00:00:0a", "eth1 02:00:00:00:00:0a", "eth0 02:00:00:00:00:0a"}; !slices.Equal(s.woken, want) {
 		t.Errorf("woke %v, want %v", s.woken, want)
@@ -278,7 +278,7 @@ func TestPortScan(t *testing.T) {
 	d := decode[store.Device](t, s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a"}`, 201))
 	path := fmt.Sprintf("/api/devices/%d/port-scan", d.ID)
 	s.ask("POST", path, `{"from":1,"to":2}`, 409) // no address yet
-	s.seen("02:00:00:00:00:0a", "127.0.0.1")
+	s.seen("02:00:00:00:00:0a")
 	port := netip.MustParseAddrPort(s.server.Listener.Addr().String()).Port()
 	got := s.ask("POST", path, fmt.Sprintf(`{"from":%d,"to":%d}`, port, port), 200)
 	if want := fmt.Sprintf("{\"port\":%d}\n{\"done\":true}\n", port); got != want {

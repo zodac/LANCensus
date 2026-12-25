@@ -44,7 +44,7 @@ services:
       SCAN_INTERVAL: "5m"  # the wait between scans, such as 30s or 1h, or a cron schedule, such as @hourly or */15 * * * *
       SCANS: ""  # more subnets, separated by commas, such as eth0:192.168.5.0/24
       # Only for the first start of a new instance. After that, change these on the Labels page
-      CATEGORIES: "Phone:smartphone,Laptop:laptop,Desktop:monitor-pc,Router:network,TV:tv-minimal,Smart home:house,Webcam:webcam"  # name:icon. Every icon: https://lucide.dev/icons
+      CATEGORIES: "Phone:smartphone,Laptop:laptop,Desktop:monitor-pc,Router:router,TV:tv-minimal,Smart hub:house,Webcam:webcam,Mini-PC:computer,Washing Machine:washing-machine,Dryer:washing-machine"  # name:icon. Every icon: https://lucide.dev/icons
       OWNERS: "${OWNERS:-}"  # people, separated by commas, such as Alice,Ben
       ROOMS: "Kitchen,Living Room,Office,Master Bedroom"  # separated by commas
       # Notifications, through your own Apprise API server. Empty turns them off

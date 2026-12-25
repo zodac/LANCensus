@@ -61,6 +61,7 @@ func (a *Apprise) Send(ctx context.Context, title, body string) error {
 	}
 	switch response.StatusCode {
 	case http.StatusOK:
+		slog.Debug("Sent a notification", "title", title)
 		return nil
 	case http.StatusNoContent:
 		return errors.New("apprise has no services saved under the key in APPRISE_URL")

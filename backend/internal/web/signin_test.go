@@ -2,6 +2,10 @@ package web
 
 import (
 	"crypto/sha256"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +15,7 @@ import (
 
 	"github.com/zodac/LANCensus/internal/auth"
 	"github.com/zodac/LANCensus/internal/config"
+	"github.com/zodac/LANCensus/internal/store"
 )
 
 const testIssuer = "https://auth.example"
@@ -153,4 +158,68 @@ func TestPasswordAPI(t *testing.T) {
 	if got = ask("POST", "/auth/password", `{"username":"boss","password":"twelve chars"}`, ""); got.Code == http.StatusNoContent {
 		t.Error("it still works when it is off")
 	}
+}
+
+func TestActionsAreLogged(t *testing.T) {
+	s := newSite(t)
+	s.api.Auth = auth.New(config.OIDC{Enabled: true, IssuerURL: testIssuer}, config.Password{}, "http://app.example", time.Hour, s.api.Store)
+	s.api.Wake = func(name string, _ net.HardwareAddr) error {
+		if name == "eth1" {
+			return errors.New("cable out")
+		}
+		return nil
+	}
+	for cookie, role := range map[string]auth.Role{"a": auth.Admin, "v": auth.Viewer} {
+		id := sha256.Sum256([]byte(cookie))
+		if err := s.api.Store.SaveSession(t.Context(), id[:],
+			auth.Session{Issuer: testIssuer, Name: "Zoe", Role: role, ExpiresAt: time.Now().Add(time.Hour)}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var logged strings.Builder
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	defer slog.SetDefault(before)
+	handler := Handler(s.api.Store, s.api, fstest.MapFS{})
+	// do sends a request, checks that the log has each text, and returns the answer
+	do := func(cookie, method, path, body string, want ...string) string {
+		t.Helper()
+		logged.Reset()
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		request.AddCookie(&http.Cookie{Name: "lancensus-session", Value: cookie})
+		handler.ServeHTTP(recorder, request)
+		for _, text := range want {
+			if !strings.Contains(logged.String(), text) {
+				t.Errorf("%s %s: %s isn't in the log: %s", method, path, text, logged.String())
+			}
+		}
+		return recorder.Body.String()
+	}
+	add := func(mac, name string) string {
+		t.Helper()
+		added := decode[store.Device](t, do("a", "POST", "/api/devices", fmt.Sprintf(`{"mac":%q,"name":%q}`, mac, name),
+			"level=INFO", `"Added a device"`, "name="+name, "macs="+strings.ToUpper(mac), "by=Zoe"))
+		return fmt.Sprintf("/api/devices/%d", added.ID)
+	}
+	tv, phone := add("02:00:00:00:00:0c", "TV"), add("02:00:00:00:00:0b", "Phone")
+	do("a", "PATCH", tv, `{"name":"Telly"}`, "level=INFO", `"Edited a device"`, "name=Telly", "by=Zoe")
+	do("a", "POST", tv+"/merge", `{"ids":[`+strings.TrimPrefix(phone, "/api/devices/")+`]}`,
+		`"Merged devices"`, "name=Telly", "merged=Phone", "mergedMACs=02:00:00:00:00:0B", "by=Zoe")
+	do("a", "POST", tv+"/split", `{"mac":"02:00:00:00:00:0b"}`, `"Split a device"`, "macs=02:00:00:00:00:0B", "by=Zoe")
+	do("a", "POST", tv+"/wake", "", "level=WARN", `error="cable out"`, `"Sent a Wake-on-LAN packet"`, "by=Zoe")
+	s.seen("02:00:00:00:00:0c")
+	do("a", "POST", tv+"/port-scan", `{"from":1,"to":1}`, `"Starting a port scan"`, "ip=127.0.0.1", "by=Zoe")
+	do("a", "DELETE", tv, "", "level=INFO", `"Deleted a device"`, "name=Telly", "macs=02:00:00:00:00:0C", "by=Zoe")
+	do("a", "GET", "/api/backup", "", `"Sending a backup"`, "by=Zoe")
+
+	for path, kind := range map[string]string{"/api/categories": "category", "/api/owners": "owner", "/api/rooms": "room"} {
+		label := decode[store.Label](t, do("a", "POST", path, `{"name":"Old"}`, "level=INFO", `"Added a label"`, "kind="+kind, "name=Old", "by=Zoe"))
+		one := fmt.Sprintf("%s/%d", path, label.ID)
+		do("a", "PATCH", one, `{"name":"New"}`, "level=INFO", `"Edited a label"`, "kind="+kind, "name=New", "by=Zoe")
+		do("a", "DELETE", one, "", "level=INFO", `"Deleted a label"`, "kind="+kind, "name=New", "by=Zoe")
+	}
+	do("v", "POST", "/api/scan", "", "level=DEBUG", `"A request was refused"`)
+	do("a", "POST", "/auth/logout", "", "level=INFO", `"Signed out"`, "name=Zoe")
 }

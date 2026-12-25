@@ -3,6 +3,7 @@ package monitor
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/netip"
 	"strings"
@@ -144,6 +145,51 @@ func TestNeverTwoScansAtOnce(t *testing.T) {
 	<-done
 }
 
+// lockedLog collects log lines from several goroutines.
+type lockedLog struct {
+	lock sync.Mutex
+	text strings.Builder
+}
+
+func (l *lockedLog) Write(line []byte) (int, error) {
+	l.lock.Lock()
+	defer l.lock.Unlock()
+	return l.text.Write(line)
+}
+
+func (l *lockedLog) count(text string) int {
+	l.lock.Lock()
+	defer l.lock.Unlock()
+	return strings.Count(l.text.String(), text)
+}
+
+func (l *lockedLog) has(text string) bool { return l.count(text) > 0 }
+
+func TestScansAreLogged(t *testing.T) {
+	before := slog.Default()
+	defer slog.SetDefault(before)
+	for kind, interval := range map[string]time.Duration{manualScan: time.Hour, scheduledScan: time.Second} {
+		t.Run(kind, func(t *testing.T) {
+			logged := &lockedLog{}
+			slog.SetDefault(slog.New(slog.NewTextHandler(logged, nil)))
+			m, _ := newMonitor(t, &fakeNetwork{}, func(o *Options) { o.Interval = schedule.Every(interval) })
+			ctx, stop := context.WithCancel(t.Context())
+			done := make(chan struct{})
+			go func() { m.Run(ctx); close(done) }()
+			defer func() { stop(); <-done }()
+
+			waitFor(t, "the first scan ends", func() bool { return m.State().LastScan != nil })
+			if !logged.has("type="+firstScan) || logged.has("type="+kind) {
+				t.Error("the first scan isn't logged as that")
+			}
+			if kind == manualScan {
+				m.Rescan()
+			}
+			waitFor(t, "the next scan is logged", func() bool { return logged.has("type=" + kind) })
+		})
+	}
+}
+
 // Two interfaces are scanned at once, and the two targets of one take turns.
 func TestInterfacesAtTheSameTime(t *testing.T) {
 	network := &fakeNetwork{hold: 200 * time.Millisecond, replies: append(answers(1, "192.168.1.2", "192.168.5.2"), answers(2, "192.168.6.2")...)}
@@ -154,7 +200,7 @@ func TestInterfacesAtTheSameTime(t *testing.T) {
 			{Interface: "eth1", Subnet: netip.MustParsePrefix("192.168.6.0/24")},
 		}
 	})
-	m.scanAll(t.Context())
+	m.scanAll(t.Context(), scheduledScan)
 	if scans, most := network.scans.Load(), network.most.Load(); scans != 3 || most != 2 {
 		t.Errorf("%d scans, %d at once", scans, most)
 	}
@@ -175,7 +221,7 @@ func TestInterfacesAtTheSameTime(t *testing.T) {
 func TestLowestAddressWins(t *testing.T) {
 	network := &fakeNetwork{replies: answers(1, "192.168.1.20", "192.168.1.3", "192.168.1.100")}
 	m, s := newMonitor(t, network, nil)
-	m.scanAll(t.Context())
+	m.scanAll(t.Context(), scheduledScan)
 	devices, err := s.Devices(t.Context(), time.Now(), m.Rules())
 	if err != nil || len(devices) != 1 || devices[0].IP != "192.168.1.3" {
 		t.Errorf("got %+v, error %v", devices, err)
@@ -187,7 +233,7 @@ func TestFailuresAreReported(t *testing.T) {
 	m, s := newMonitor(t, network, nil)
 	check := func(what, wantError string) {
 		t.Helper()
-		m.scanAll(t.Context())
+		m.scanAll(t.Context(), scheduledScan)
 		targets := m.State().Targets
 		if len(targets) != 1 || targets[0].Target != "eth0:192.168.1.0/24" || targets[0].Error != wantError || (targets[0].FailingSince != nil) != (wantError != "") {
 			t.Errorf("%s: got %+v", what, targets)
@@ -197,6 +243,10 @@ func TestFailuresAreReported(t *testing.T) {
 			t.Errorf("%s: got %+v, error %v", what, devices, err)
 		}
 	}
+	logged := &lockedLog{}
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logged, nil)))
+	defer slog.SetDefault(before)
 	check("working", "")
 	network.set(func() { network.scanError = errors.New("broken") })
 	for range 5 { // more than the scans that may be missed
@@ -212,6 +262,11 @@ func TestFailuresAreReported(t *testing.T) {
 	}
 	network.set(func() { network.routeError, network.subnetError = nil, nil })
 	check("working again", "")
+	for text, want := range map[string]int{"error=broken": 1, "error=unplugged": 1, `error="no route"`: 1, "works again": 1, "targets=eth0:192.168.1.0/24": 1} {
+		if got := logged.count(text); got != want {
+			t.Errorf("%s is in the log %d times, want %d", text, got, want)
+		}
+	}
 }
 
 func TestFailureFromTheStart(t *testing.T) {
@@ -220,7 +275,7 @@ func TestFailureFromTheStart(t *testing.T) {
 		o.Scans = []config.Scan{{Interface: "eth0", Subnet: netip.MustParsePrefix("192.168.5.0/24")}}
 	})
 	for range 2 {
-		m.scanAll(t.Context())
+		m.scanAll(t.Context(), scheduledScan)
 		targets := m.State().Targets
 		if len(targets) != 2 || targets[0].Target != "eth0" || targets[0].Error != "unplugged" || targets[1].Error != "" {
 			t.Errorf("got %+v", targets)
@@ -240,8 +295,8 @@ func TestOneMessageForOneScan(t *testing.T) {
 			return ""
 		}
 	})
-	m.scanAll(t.Context())
-	m.scanAll(t.Context())
+	m.scanAll(t.Context(), scheduledScan)
+	m.scanAll(t.Context(), scheduledScan)
 	m.group.Wait()
 	if len(notifier) != 1 {
 		t.Fatalf("%d messages, want 1", len(notifier))
@@ -264,7 +319,7 @@ func TestAlertsAreSent(t *testing.T) {
 	m, s := newMonitor(t, network, func(o *Options) { o.Notifier, o.Retention = notifier, 24*time.Hour })
 	round := func(wantTitle, wantBody string) {
 		t.Helper()
-		m.scanAll(t.Context())
+		m.scanAll(t.Context(), scheduledScan)
 		m.group.Wait()
 		title, body := "", ""
 		if len(notifier) > 0 {
@@ -300,8 +355,8 @@ func TestSlowNotificationsDontDelayScans(t *testing.T) {
 	m, _ := newMonitor(t, network, func(o *Options) { o.Notifier = make(fakeNotifier) }) // nobody receives
 	finished := make(chan struct{})
 	go func() {
-		m.scanAll(t.Context())
-		m.scanAll(t.Context())
+		m.scanAll(t.Context(), scheduledScan)
+		m.scanAll(t.Context(), scheduledScan)
 		close(finished)
 	}()
 	select {

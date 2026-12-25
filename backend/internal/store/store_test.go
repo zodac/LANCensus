@@ -381,7 +381,7 @@ func TestLabels(t *testing.T) {
 	if _, err = f.UpdateCategory(t.Context(), phone.ID, nil, nil, &red); err != nil {
 		t.Error(err)
 	}
-	if err = f.DeleteLabel(t.Context(), Room, rooms[0].ID); err != nil {
+	if _, err = f.DeleteLabel(t.Context(), Room, rooms[0].ID); err != nil {
 		t.Error(err)
 	}
 	seed(false, []config.Category{{Name: "Phone", Icon: "tv"}, {Name: "Lamp", Icon: "lamp"}}, []string{"Ben"}, []string{"Attic", "Kitchen"})
@@ -425,13 +425,13 @@ func TestLabels(t *testing.T) {
 	if err = f.UpdateDevice(t.Context(), id, Changes{CategoryID: to(&tv.ID), OwnerID: to(&owners[0].ID), RoomID: to(&rooms[0].ID)}); err != nil {
 		t.Fatal(err)
 	}
-	if err = f.DeleteCategory(t.Context(), tv.ID); err != nil {
+	if _, err = f.DeleteLabel(t.Context(), "category", tv.ID); err != nil {
 		t.Fatal(err)
 	}
 	if d := f.deviceOf(0, macA); d.CategoryID != nil || d.OwnerID == nil || d.RoomID == nil {
 		t.Errorf("got %+v", d)
 	}
-	if err = f.DeleteLabel(t.Context(), Room, rooms[0].ID); err != nil {
+	if _, err = f.DeleteLabel(t.Context(), Room, rooms[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if d := f.deviceOf(0, macA); d.OwnerID == nil || d.RoomID != nil {

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -65,6 +66,10 @@ func TestSessionsEndWithTheirPassword(t *testing.T) {
 }
 
 func TestPasswordGuesses(t *testing.T) {
+	var logged strings.Builder
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	defer slog.SetDefault(before)
 	p, now := newPassword(boss), time.Now()
 	for i, guess := range [][2]string{{"", ""}, {"boss", ""}, {"boss", "Twelve chars"}, {"Boss", "twelve chars"}, {"bosstwelve", " chars"}} {
 		if err := p.check(guess[0], guess[1], now); !errors.Is(err, ErrWrong) {
@@ -76,8 +81,13 @@ func TestPasswordGuesses(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	if err := p.check("boss", "twelve chars", now); !errors.Is(err, ErrTooMany) {
-		t.Errorf("got %v", err)
+	for range 3 {
+		if err := p.check("boss", "twelve chars", now); !errors.Is(err, ErrTooMany) {
+			t.Errorf("got %v", err)
+		}
+	}
+	if got := strings.Count(logged.String(), "Too many wrong passwords"); got != 1 {
+		t.Errorf("the log has it %d times", got)
 	}
 	if err := p.check("boss", "twelve chars", now.Add(guessPeriod)); err != nil {
 		t.Errorf("a minute later: %v", err)

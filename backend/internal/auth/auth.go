@@ -163,7 +163,7 @@ func (a *Auth) Finish(w http.ResponseWriter, r *http.Request) {
 	a.setCookie(w, "attempt", "", -1)
 	query := r.URL.Query()
 	if !ok || subtle.ConstantTimeCompare([]byte(begun.State), []byte(query.Get("state"))) != 1 {
-		slog.Warn("A sign-in took too long, or was begun in another browser")
+		slog.Info("A sign-in took too long, or was begun in another browser")
 		a.giveUp(w, r, expired)
 		return
 	}
@@ -224,6 +224,9 @@ func (a *Auth) SignOut(w http.ResponseWriter, r *http.Request) (string, error) {
 	}
 	a.setCookie(w, "session", "", -1)
 	setPasswordCookie(w, r, "", -1)
+	if err == nil {
+		slog.Info("Signed out", "name", session.Name)
+	}
 	// The provider knows nothing of a sign-in with a password
 	withPassword := err == nil && a.password != nil && session.Issuer == a.password.issuer
 	if a.provider != nil && a.logoutURL != "" && !withPassword {

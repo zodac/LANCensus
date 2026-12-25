@@ -62,7 +62,8 @@ func run(ctx context.Context) error {
 	}
 	time.Local = settings.Location
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: settings.LogLevel})))
-	slog.Info("Starting LANCensus", "version", version)
+	slog.Info("Starting LANCensus", "version", version, "scanInterval", settings.ScanInterval.String(),
+		"notifications", settings.AppriseURL != "", "oidc", settings.OIDC.Enabled, "password", settings.Password.Enabled)
 	if !settings.OIDC.Enabled && !settings.Password.Enabled {
 		slog.Warn("There is no sign-in: everybody who can reach this address is an administrator", "address", settings.Listen)
 	}
@@ -79,6 +80,10 @@ func run(ctx context.Context) error {
 	seeded, err := devices.Seed(ctx, settings.Categories, settings.Owners, settings.Rooms)
 	if err != nil {
 		return fmt.Errorf("store the categories, owners and rooms: %w", err)
+	}
+	if seeded {
+		slog.Info("The database is new, and was filled from the settings",
+			"categories", len(settings.Categories), "owners", len(settings.Owners), "rooms", len(settings.Rooms))
 	}
 	makers, err := vendors.Load()
 	if err != nil {

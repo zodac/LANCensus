@@ -1,7 +1,9 @@
 package web
 
 import (
+	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/zodac/LANCensus/internal/auth"
@@ -39,10 +41,22 @@ var open = map[string]bool{
 	"GET /icons/{name}":   true,
 }
 
-// allowed tells whether a request may go on, and otherwise answers it. Viewers may only read.
-func allowed(w http.ResponseWriter, r *http.Request, a *auth.Auth, mux *routes) bool {
+// sessionKey is where a request's context has the session of who sent it.
+type sessionKey struct{}
+
+// logAction logs what somebody did, and who if they are signed in.
+func logAction(r *http.Request, message string, details ...any) {
+	if session, ok := r.Context().Value(sessionKey{}).(auth.Session); ok {
+		details = append(details, "by", session.Name)
+	}
+	slog.Info(message, details...)
+}
+
+// allowed tells whether a request may go on, and otherwise answers it. Viewers may only read. The request that it returns knows
+// who sent it.
+func allowed(w http.ResponseWriter, r *http.Request, a *auth.Auth, mux *routes) (*http.Request, bool) {
 	if _, pattern := mux.Handler(r); open[pattern] {
-		return true
+		return r, true
 	}
 	session, err := a.Session(r)
 	switch {
@@ -53,9 +67,9 @@ func allowed(w http.ResponseWriter, r *http.Request, a *auth.Auth, mux *routes) 
 	case session.Role != auth.Admin && r.Method != http.MethodGet && r.Method != http.MethodHead:
 		writeError(w, r, problem{http.StatusForbidden, "you may look, but not change anything"})
 	default:
-		return true
+		return r.WithContext(context.WithValue(r.Context(), sessionKey{}, session)), true
 	}
-	return false
+	return r, false
 }
 
 type user struct {

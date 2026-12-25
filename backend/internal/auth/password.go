@@ -69,6 +69,9 @@ func (p *password) check(username, secret string, now time.Time) error {
 	}
 	if subtle.ConstantTimeCompare(accountHash(username, secret), p.account) != 1 {
 		p.wrong++
+		if p.wrong == guesses { // once, as somebody who goes on guessing could otherwise fill the log
+			slog.Warn("Too many wrong passwords: every sign-in with a password is refused for now", "until", p.since.Add(guessPeriod))
+		}
 		return ErrWrong
 	}
 	return nil
@@ -81,7 +84,9 @@ func (a *Auth) HasPassword() bool { return a.password != nil }
 func (a *Auth) WithPassword(w http.ResponseWriter, r *http.Request, username, secret string) error {
 	now := time.Now()
 	if err := a.password.check(username, secret, now); err != nil {
-		slog.Warn("A sign-in with a password was refused", "from", r.RemoteAddr, "reason", err)
+		if !errors.Is(err, ErrTooMany) {
+			slog.Warn("A sign-in with a password was refused", "from", r.RemoteAddr, "reason", err)
+		}
 		return err
 	}
 	if err := a.forget(r, passwordCookie); err != nil {

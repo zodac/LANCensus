@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -71,7 +72,7 @@ func (a *API) register(mux *routes) {
 		"POST /api/devices":            a.addDevice,
 		"GET /api/devices/{id}":        withID(a.getDevice),
 		"PATCH /api/devices/{id}":      withID(a.editDevice),
-		"DELETE /api/devices/{id}":     withID(a.deleted(a.Store.DeleteDevice)),
+		"DELETE /api/devices/{id}":     withID(a.deleteDevice),
 		"POST /api/devices/{id}/merge": withID(a.mergeDevices),
 		"POST /api/devices/{id}/split": withID(a.splitDevice),
 		"POST /api/devices/{id}/wake":  withID(a.wakeDevice),
@@ -82,7 +83,7 @@ func (a *API) register(mux *routes) {
 		},
 		"POST /api/categories":        a.addCategory,
 		"PATCH /api/categories/{id}":  withID(a.editCategory),
-		"DELETE /api/categories/{id}": withID(a.deleted(a.Store.DeleteCategory)),
+		"DELETE /api/categories/{id}": withID(a.deleteLabel("category")),
 
 		"GET /api/owners":         a.listLabels(store.Owner),
 		"POST /api/owners":        a.addLabel(store.Owner),
@@ -158,6 +159,9 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	} else if r.Context().Err() == nil {
 		slog.Error("A request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 	}
+	if status == http.StatusForbidden { // not higher, as anybody can cause these
+		slog.Debug("A request was refused", "method", r.Method, "path", r.URL.Path, "host", r.Host, "from", r.RemoteAddr, "reason", text)
+	}
 	writeJSON(w, r, status, map[string]string{"error": text})
 }
 
@@ -217,14 +221,31 @@ func withID(e func(r *http.Request, id int64) (int, any, error)) endpoint {
 	}
 }
 
-func (*API) deleted(remove func(ctx context.Context, id int64) error) func(r *http.Request, id int64) (int, any, error) {
-	return func(r *http.Request, id int64) (int, any, error) {
-		return http.StatusNoContent, nil, remove(r.Context(), id)
-	}
-}
-
 func (a *API) device(r *http.Request, id int64) (store.Device, error) {
 	return a.Store.Device(r.Context(), id, time.Now(), a.Scans.Rules())
+}
+
+// macsOf lists the MACs of devices for the log.
+func macsOf(devices ...store.Device) string {
+	macs := []string{}
+	for _, d := range devices {
+		for _, m := range d.MACs {
+			macs = append(macs, strings.ToUpper(m.MAC))
+		}
+	}
+	return strings.Join(macs, ", ")
+}
+
+func (a *API) deleteDevice(r *http.Request, id int64) (int, any, error) {
+	device, err := a.device(r, id) // for the log
+	if err != nil {
+		return 0, nil, err
+	}
+	if err = a.Store.DeleteDevice(r.Context(), id); err != nil {
+		return 0, nil, err
+	}
+	logAction(r, "Deleted a device", "id", id, "name", device.Name, "macs", macsOf(device))
+	return http.StatusNoContent, nil, nil
 }
 
 func (a *API) listDevices(r *http.Request) (int, any, error) {
@@ -237,7 +258,11 @@ func (a *API) getDevice(r *http.Request, id int64) (int, any, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	uptime, err := a.Store.Uptime(r.Context(), id, time.Now(), a.Scans.Rules())
+	return a.withUptime(r, device)
+}
+
+func (a *API) withUptime(r *http.Request, device store.Device) (int, any, error) {
+	uptime, err := a.Store.Uptime(r.Context(), device.ID, time.Now(), a.Scans.Rules())
 	device.Uptime = &uptime
 	return http.StatusOK, device, err
 }
@@ -263,6 +288,9 @@ func (a *API) addDevice(r *http.Request) (int, any, error) {
 		status = http.StatusCreated
 	}
 	device, err := a.device(r, id)
+	if err == nil && created {
+		logAction(r, "Added a device", "id", id, "name", device.Name, "macs", macsOf(device))
+	}
 	return status, device, err
 }
 
@@ -285,7 +313,12 @@ func (a *API) editDevice(r *http.Request, id int64) (int, any, error) {
 	}); err != nil {
 		return 0, nil, err
 	}
-	return a.getDevice(r, id)
+	device, err := a.device(r, id)
+	if err != nil {
+		return 0, nil, err
+	}
+	logAction(r, "Edited a device", "id", id, "name", device.Name, "macs", macsOf(device))
+	return a.withUptime(r, device)
 }
 
 func (a *API) mergeDevices(r *http.Request, id int64) (int, any, error) {
@@ -295,10 +328,24 @@ func (a *API) mergeDevices(r *http.Request, id int64) (int, any, error) {
 	if err := readJSON(r, &body); err != nil {
 		return 0, nil, err
 	}
-	if err := a.Store.Merge(r.Context(), id, body.IDs); err != nil {
+	others, err := a.Store.Devices(r.Context(), time.Now(), a.Scans.Rules()) // for the log, as they are gone afterwards
+	if err != nil {
 		return 0, nil, err
 	}
-	return a.getDevice(r, id)
+	others = slices.DeleteFunc(others, func(d store.Device) bool { return !slices.Contains(body.IDs, d.ID) })
+	if err = a.Store.Merge(r.Context(), id, body.IDs); err != nil {
+		return 0, nil, err
+	}
+	device, err := a.device(r, id)
+	if err != nil {
+		return 0, nil, err
+	}
+	names := make([]string, len(others))
+	for i, d := range others {
+		names[i] = d.Name
+	}
+	logAction(r, "Merged devices", "id", id, "name", device.Name, "merged", strings.Join(names, ", "), "mergedMACs", macsOf(others...))
+	return a.withUptime(r, device)
 }
 
 func (a *API) splitDevice(r *http.Request, id int64) (int, any, error) {
@@ -313,6 +360,9 @@ func (a *API) splitDevice(r *http.Request, id int64) (int, any, error) {
 		return 0, nil, err
 	}
 	device, err := a.device(r, created)
+	if err == nil {
+		logAction(r, "Split a device", "id", id, "newID", created, "name", device.Name, "macs", macsOf(device))
+	}
 	return http.StatusCreated, device, err
 }
 
@@ -331,6 +381,7 @@ func (a *API) wakeDevice(r *http.Request, id int64) (int, any, error) {
 		for _, name := range a.interfacesOf(one) {
 			if err = a.Wake(name, mac); err != nil {
 				failure = err.Error()
+				slog.Warn("A Wake-on-LAN packet couldn't be sent", "interface", name, "mac", strings.ToUpper(one.MAC), "error", err)
 			} else {
 				sent = true
 			}
@@ -339,6 +390,7 @@ func (a *API) wakeDevice(r *http.Request, id int64) (int, any, error) {
 	if !sent {
 		return 0, nil, problem{http.StatusBadGateway, "the packet couldn't be sent: " + failure}
 	}
+	logAction(r, "Sent a Wake-on-LAN packet", "id", id, "name", device.Name, "macs", macsOf(device))
 	return http.StatusNoContent, nil, nil
 }
 
@@ -387,6 +439,7 @@ func (a *API) scanPorts(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// portsToScan checks a request for a port scan, and logs one that may go on.
 func (a *API) portsToScan(r *http.Request) (ip netip.Addr, first, last uint16, err error) {
 	id, err := pathID(r)
 	if err != nil {
@@ -416,6 +469,7 @@ func (a *API) portsToScan(r *http.Request) (ip netip.Addr, first, last uint16, e
 	if !a.Scans.State().Covers(ip) {
 		return ip, 0, 0, problem{http.StatusConflict, "this device's address isn't in a network that is being scanned"}
 	}
+	logAction(r, "Starting a port scan", "id", id, "name", device.Name, "ip", ip, "from", body.From, "to", body.To)
 	return ip, body.From, body.To, nil
 }
 
@@ -429,6 +483,9 @@ func (a *API) addCategory(r *http.Request) (int, any, error) {
 		return 0, nil, err
 	}
 	category, err := a.Store.AddCategory(r.Context(), body.Name, body.Icon, body.Colour)
+	if err == nil {
+		logAction(r, "Added a label", "kind", "category", "id", category.ID, "name", category.Name)
+	}
 	return http.StatusCreated, category, err
 }
 
@@ -442,6 +499,9 @@ func (a *API) editCategory(r *http.Request, id int64) (int, any, error) {
 		return 0, nil, err
 	}
 	category, err := a.Store.UpdateCategory(r.Context(), id, body.Name, body.Icon, body.Colour)
+	if err == nil {
+		logAction(r, "Edited a label", "kind", "category", "id", id, "name", category.Name)
+	}
 	return http.StatusOK, category, err
 }
 
@@ -462,6 +522,9 @@ func (a *API) addLabel(kind store.LabelKind) endpoint {
 			return 0, nil, err
 		}
 		label, err := a.Store.AddLabel(r.Context(), kind, body.Name, body.Colour)
+		if err == nil {
+			logAction(r, "Added a label", "kind", kind, "id", label.ID, "name", label.Name)
+		}
 		return http.StatusCreated, label, err
 	}
 }
@@ -476,12 +539,21 @@ func (a *API) editLabel(kind store.LabelKind) func(*http.Request, int64) (int, a
 			return 0, nil, err
 		}
 		label, err := a.Store.UpdateLabel(r.Context(), kind, id, body.Name, body.Colour)
+		if err == nil {
+			logAction(r, "Edited a label", "kind", kind, "id", id, "name", label.Name)
+		}
 		return http.StatusOK, label, err
 	}
 }
 
 func (a *API) deleteLabel(kind store.LabelKind) func(*http.Request, int64) (int, any, error) {
-	return a.deleted(func(ctx context.Context, id int64) error { return a.Store.DeleteLabel(ctx, kind, id) })
+	return func(r *http.Request, id int64) (int, any, error) {
+		name, err := a.Store.DeleteLabel(r.Context(), kind, id)
+		if err == nil {
+			logAction(r, "Deleted a label", "kind", kind, "id", id, "name", name)
+		}
+		return http.StatusNoContent, nil, err
+	}
 }
 
 // backup answers with a file to keep. It is indented, so that people can read it too.
@@ -492,6 +564,7 @@ func (a *API) backup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	logAction(r, "Sending a backup")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Content-Disposition", now.Format(`attachment; filename="lancensus-2006-01-02.json"`))
@@ -524,7 +597,7 @@ func (a *API) restore(r *http.Request) (int, any, error) {
 	}
 	done, err := a.Store.Restore(r.Context(), backup, time.Now())
 	if err == nil {
-		slog.Info("Restored a backup", "from", backup.CreatedAt, "added", done.Added, "updated", done.Updated)
+		logAction(r, "Restored a backup", "from", backup.CreatedAt, "added", done.Added, "updated", done.Updated)
 	}
 	return http.StatusOK, done, err
 }

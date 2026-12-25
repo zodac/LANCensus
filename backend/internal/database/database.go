@@ -101,7 +101,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, files fs.FS) error {
 			if err := apply(ctx, tx, files, name, version); err != nil {
 				return fmt.Errorf("migration %s: %w", name, err)
 			}
-			slog.Info("Applied a database migration", "name", name)
+			slog.Debug("Applied a database migration", "name", name)
 		}
 		return nil
 	})

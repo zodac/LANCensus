@@ -228,13 +228,15 @@ func (s *Store) UpdateLabel(ctx context.Context, kind LabelKind, id int64, name,
 	return l, labelError(err, "edit in "+string(kind))
 }
 
-// DeleteCategory deletes a category. Its devices are left without one.
-func (s *Store) DeleteCategory(ctx context.Context, id int64) error {
-	return s.DeleteLabel(ctx, "category", id)
-}
-
-// DeleteLabel deletes a label. Its devices are left without one.
-func (s *Store) DeleteLabel(ctx context.Context, kind LabelKind, id int64) error {
-	result, err := s.pool.Exec(ctx, "DELETE FROM "+kind.table()+" WHERE id = $1", id)
-	return changed(result.RowsAffected(), err, "delete from "+string(kind))
+// DeleteLabel deletes a label, and returns its name. Its devices are left without one.
+func (s *Store) DeleteLabel(ctx context.Context, kind LabelKind, id int64) (string, error) {
+	var name string
+	err := s.pool.QueryRow(ctx, "DELETE FROM "+kind.table()+" WHERE id = $1 RETURNING name", id).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("delete from %s: %w", kind, err)
+	}
+	return name, nil
 }

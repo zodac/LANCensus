@@ -59,9 +59,13 @@ func newHandler(database Pinger, api *API, ui fs.FS) (http.Handler, *routes) {
 			writeError(w, r, problem{http.StatusForbidden, "this address isn't known: set APP_URL to it, or turn on a way to sign in"})
 			return
 		}
-		if api.Auth == nil || allowed(w, r, api.Auth, mux) {
-			mux.ServeHTTP(w, r)
+		if api.Auth != nil {
+			var ok bool
+			if r, ok = allowed(w, r, api.Auth, mux); !ok {
+				return
+			}
 		}
+		mux.ServeHTTP(w, r)
 	}))
 	// Outside the protection, so that its refusals have them too
 	return limitBody(bodyTimeout, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -149,6 +153,7 @@ func Serve(ctx context.Context, address string, handler http.Handler) error {
 	case <-ctx.Done():
 	}
 
+	slog.Info("Shutting down")
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
 	if err = server.Shutdown(stopCtx); err != nil {

@@ -176,6 +176,17 @@ the settings, gets the next preset.
 - The file has a format version. A newer one than the program knows is refused. One from before there were rooms leaves them alone, and
   one from before owners and rooms had colours leaves those alone.
 
+### Log
+
+- **Error and warning:** something that failed or that the owner should fix. What stays wrong is logged once, not at every scan: a failing target when
+  it begins, when its reason changes and when it works again, and too many wrong passwords once.
+- **Info:** the start with its main settings, and the stop; each round of scans, as `startup`, `scheduled` or `manual`; the scan targets, at first and
+  when they change; new devices and alerts; signing in and out; and everything that a person does in the app: adding, editing and
+  deleting devices and labels, merging, splitting, port scans, Wake-on-LAN, backup and restore. With a sign-in it names who did it.
+- **Debug:** each target's scan and how long it took, migrations, notifications sent, deleting old uptime data, and refused requests, which anybody can
+  cause. Ordinary requests aren't logged.
+- No password, secret or notification address is ever logged.
+
 ### Settings and About pages
 
 - **Settings** shows whether notifications are on, with Apprise's tag and the test; the scan interval, and the scan targets with the state of the last
