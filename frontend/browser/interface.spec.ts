@@ -296,13 +296,18 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
     const [first] = await devices(request)
     // Every button that is left. The user menu is a <summary>
     const allowed = /^(All|Online|Offline|New|Device.*|Owner|Room|IP address.*|Vendor|Status|Uptime.*|Last seen|Columns|\d+ new|Menu|(24 hours|\d+ days)\s+.+)$/
-    for (const path of ["/", `/devices/${String(first?.id)}`, "/labels", "/settings", "/about"]) {
+    for (const path of ["/", `/devices/${String(first?.id)}`, "/about"]) {
         await page.goto(path)
         await expect(page.locator("main .panel").first()).toBeVisible()
+        await expect(page.getByRole("navigation").locator(".links a")).toHaveText(["Devices", "About"])
         for (const button of await page.getByRole("button").all()) {
             expect(await button.innerText(), path).toMatch(allowed)
         }
         await expect(page.getByRole("checkbox")).toHaveCount(0)
+    }
+    for (const path of ["/labels", "/settings"]) {
+        await page.goto(path)
+        await expect(page.getByText("There is no such page.")).toBeVisible()
     }
     await page.getByLabel("Logged in as Zoë").click()
     await expect(page.getByText("Viewer: may look")).toBeVisible()
@@ -499,15 +504,17 @@ test("the notification settings can be changed, and tested", async ({ page }) =>
     await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
     await page.getByRole("button", { name: "Send a test" }).click()
     await expect(page.getByText("Apprise accepted it.")).toBeVisible()
-    expect(tested).toEqual([{ tag: "network", url: "http://127.0.0.1:1/notify/secret" }, { tag: "network" }])
+    expect(tested).toEqual([{ tag: "network", url: "http://127.0.0.1:1/notify/secret" }, { tag: "network", url: "http://127.0.0.1:1/notify/secret" }])
 
     await page.reload()
     await expect(moved).toBeChecked()
     await expect(deleted).not.toBeChecked()
     await expect(page.getByLabel("Hours offline")).toHaveValue("48")
     await expect(page.getByLabel("Apprise tag")).toHaveValue("network")
-    await expect(page.getByLabel("Apprise address")).toHaveValue("")
-    await page.getByRole("button", { name: "Remove the address" }).click()
+    await expect(page.getByLabel("Apprise address")).toHaveValue("http://127.0.0.1:1/notify/secret")
+    await page.getByLabel("Apprise address").fill("")
+    await expect(page.getByRole("button", { name: "Send a test" })).toHaveCount(0)
+    await page.getByRole("button", { name: "Save" }).click()
     await expect(page.getByText("Off, as there is no address")).toBeVisible()
 })
 

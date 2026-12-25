@@ -94,7 +94,7 @@ export interface AppStatus {
 export type NotificationEvent = "new" | "deleted" | "offline" | "returned" | "scanning" | "ip-changed"
 
 export interface NotificationSettings {
-    on: boolean // there is an address, which the server never tells
+    url: string // empty: they are off
     tag: string // empty: Apprise's services without a tag
     events: NotificationEvent[]
     offlineHours: number

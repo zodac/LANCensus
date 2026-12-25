@@ -172,7 +172,8 @@ the settings, gets the next preset.
 - Sent outside the scan loop, with a timeout and a few retries. A stopped Apprise never delays a scan.
 - A test button on the Settings page reports whether Apprise accepted the message. It tries the address and tag in the form, without saving them.
 - **The address can be changed in the app** (Decided), and is stored in the database, as it is. An administrator can so make the server send a
-  message to any address. It can hold a password, so no answer, log line or backup ever has it.
+  message to any address. It can hold a password, so only administrators see it (Decided), and no log line or backup ever has it. Saving it empty
+  turns notifications off.
 
 ### Network tools
 
@@ -209,9 +210,10 @@ the settings, gets the next preset.
 ### Settings and About pages
 
 - **Settings** has a form for the notifications, with the test; and shows the scan interval, and the scan targets with the state of the last
-  scan; and backup and restore. The other settings are environment variables, so it names those instead. A viewer sees the values without a form.
+  scan; and backup and restore. The other settings are environment variables, so it names those instead. Only an administrator sees
+  this page.
 - **About** has the version, and credits with links to WatchYourLAN, Lucide and Chivo.
-- Neither ever shows an address or secret of PostgreSQL, Apprise or OIDC.
+- Neither ever shows an address or secret of PostgreSQL or OIDC. The Settings page shows the Apprise address, as it is typed there.
 
 ## Interface
 
@@ -315,8 +317,8 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 | `POST /api/devices/{id}/wake`, `POST /api/devices/{id}/port-scan` | Network tools |
 | `GET`, `POST /api/categories`; `PATCH`, `DELETE /api/categories/{id}` | The same four exist for `/api/owners` and `/api/rooms` |
 | `GET /api/status`, `POST /api/scan` | Version, scan interval, targets and last scan; scan now |
-| `GET`, `PATCH /api/notifications` | The notification settings, with whether there is an address and never the address itself; change some of them |
-| `GET /api/backup`, `POST /api/restore` | Download a backup; restore the one in the body, and count the devices added and updated |
+| `GET`, `PATCH /api/notifications` | The notification settings, with the address; change some of them. Only for administrators |
+| `GET /api/backup`, `POST /api/restore` | Download a backup, only for administrators; restore the one in the body, and count the devices added and updated |
 | `POST /api/notifications/test` | Send a test, with the address and tag in the body, or the saved ones |
 | `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout`, `POST /auth/password`, `GET /api/me` | Sign-in; which ways of signing in are on, who is signed in, and their role |
 
@@ -327,9 +329,10 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 2. OIDC uses the authorisation code flow with PKCE, `state` and `nonce`. A user is identified by issuer and subject, never by email.
    Nothing is specific to one provider, and a real Authelia was tried. There is one provider at a time (Decided), and a second would need only its
    own settings, as sessions already name their issuer.
-3. Access comes from groups: `OIDC_USER_GROUP` may view, `OIDC_ADMIN_GROUP` may also change things and use the network tools. Neither group means no
-   access. Groups are the only way in (Decided), so a provider without them, such as Google, can't be used. They are read from the ID token or the
-   user info, in the claim `OIDC_GROUPS_CLAIM`.
+3. Access comes from groups: `OIDC_USER_GROUP` may view the devices and the About page, and `OIDC_ADMIN_GROUP` may do everything. Viewers have no
+   Labels or Settings page (Decided), and the server refuses them the notification settings and the backup. Neither group means no access. Groups
+   are the only way in (Decided), so a provider without them, such as Google, can't be used. They are read from the ID token or the user info, in
+   the claim `OIDC_GROUPS_CLAIM`.
 4. **It fails closed.** With OIDC enabled and the provider unreachable, nobody new signs in, and it is tried again at each sign-in. A missing OIDC
    setting stops startup. So does an issuer over http, even on this machine (Decided), as its answers could be forged, and an `APP_URL` over http
    (Decided), as others could read the session cookie. The app serves only http, so OIDC needs a reverse proxy or similar in front of it.
@@ -410,7 +413,7 @@ Each was found in the old app, and each needs a test here.
 | A rescan started a second loop beside the first, sharing state without locks | Scanning 1 |
 | Editing and deleting were unauthenticated `GET`s | Security 1 and 8 |
 | Scan options went to a command run as root, and could write files | Security 10 |
-| The API returned the notification address, password included | Settings and About pages |
+| The API returned the notification address, password included, to anybody | Security 3 |
 | Settings saved in the UI were overridden by the environment at restart | Principles |
 | `port: 8840` without quotes crashed the app | Settings |
 | MACs that differed only in case made two devices | Data model |

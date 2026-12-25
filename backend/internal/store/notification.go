@@ -24,7 +24,7 @@ func (s *Store) SeedNotifications(ctx context.Context, n config.Notifications) (
 	return result.RowsAffected() > 0, nil
 }
 
-// Notifications returns the notification settings. Their address can hold a password, so it must never be shown or logged.
+// Notifications returns the notification settings. Their address can hold a password, so it is only for administrators, and never logged.
 func (s *Store) Notifications(ctx context.Context) (config.Notifications, error) {
 	return readNotifications(ctx, s.pool, "")
 }

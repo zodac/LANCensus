@@ -33,8 +33,10 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
             </div>
             <div class="links">
                 <Link to="/" current={path() === "/" || deviceId(path()) !== undefined}><Icon name="list" />Devices</Link>
-                <Link to="/labels" current={path() === "/labels"}><Icon name="tag" />Labels</Link>
-                <Link to="/settings" current={path() === "/settings"}><Icon name="settings" />Settings</Link>
+                <Show when={mayEdit()}>
+                    <Link to="/labels" current={path() === "/labels"}><Icon name="tag" />Labels</Link>
+                    <Link to="/settings" current={path() === "/settings"}><Icon name="settings" />Settings</Link>
+                </Show>
                 <Link to="/about" current={path() === "/about"}><Icon name="info" />About</Link>
             </div>
             <div class="version">LANCensus<Show when={state.status}>{status => <> v{status().version}</>}</Show></div>
@@ -172,8 +174,8 @@ function Pages(): JSX.Element {
                         <Switch fallback={<p>There is no such page. <Link to="/">Go to the devices</Link></p>}>
                             <Match when={path() === "/"}><DeviceList /></Match>
                             <Match when={deviceId(path())} keyed>{id => <DevicePage id={id} />}</Match>
-                            <Match when={path() === "/labels"}><Labels /></Match>
-                            <Match when={path() === "/settings"}><Settings /></Match>
+                            <Match when={mayEdit() && path() === "/labels"}><Labels /></Match>
+                            <Match when={mayEdit() && path() === "/settings"}><Settings /></Match>
                             <Match when={path() === "/about"}><About /></Match>
                         </Switch>
                     </Show>

@@ -631,16 +631,16 @@ func (a *API) scanNow(*http.Request) (int, any, error) {
 	return http.StatusAccepted, map[string]bool{"started": a.Scans.Rescan()}, nil
 }
 
-// notifications is what the interface may know of the settings. The address can hold a password, so it only learns whether there is one.
+// notifications are the settings as an administrator sees them. The address can hold a password, so nobody else may, and it is never logged.
 type notifications struct {
-	On           bool           `json:"on"`
+	URL          string         `json:"url"` // empty: notifications are off
 	Tag          string         `json:"tag"`
 	Events       []config.Event `json:"events"`
 	OfflineHours int            `json:"offlineHours"`
 }
 
 func shown(n config.Notifications) notifications {
-	return notifications{On: n.URL != "", Tag: n.Tag, Events: n.Events, OfflineHours: n.OfflineHours}
+	return notifications(n)
 }
 
 func (a *API) getNotifications(r *http.Request) (int, any, error) {

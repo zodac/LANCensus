@@ -75,12 +75,16 @@ func TestEveryRouteIsProtected(t *testing.T) {
 				t.Errorf("%s with cookie %q gave %d", pattern, cookie, got)
 			}
 		}
-		if got := ask(method, path, "viewer"); (got == http.StatusForbidden) != (method != http.MethodGet) || got == http.StatusUnauthorized {
+		refused := method != http.MethodGet || pattern == "GET /api/notifications" || pattern == "GET /api/backup"
+		if got := ask(method, path, "viewer"); (got == http.StatusForbidden) != refused || got == http.StatusUnauthorized {
 			t.Errorf("%s as a viewer gave %d", pattern, got)
 		}
 		if got := ask(method, path, "admin"); got == http.StatusForbidden || got == http.StatusUnauthorized {
 			t.Errorf("%s as an administrator gave %d", pattern, got)
 		}
+	}
+	if got := ask("HEAD", "/api/notifications", "viewer"); got != http.StatusForbidden {
+		t.Errorf("HEAD /api/notifications as a viewer gave %d", got)
 	}
 	// What isn't a route tells a stranger nothing, and a viewer can't use another method
 	for path, method := range map[string]string{"/api/nonsense": "GET", "/api/devices/": "GET", "/api/devices": "PUT"} {

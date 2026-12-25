@@ -148,8 +148,8 @@ machine. LANCensus itself serves only `http`, so put a reverse proxy that has a 
 OIDC_CLIENT_SECRET='a-long-secret'
 ```
 
-Members of `OIDC_ADMIN_GROUP` may do everything, and those of `OIDC_USER_GROUP` may only look. Somebody in neither can't get in. A change of groups
-counts from the next login. If this is the only way to log in, LANCensus goes straight to the provider.
+Members of `OIDC_ADMIN_GROUP` may do everything, and those of `OIDC_USER_GROUP` may only look at the devices. Somebody in neither can't get in. A
+change of groups counts from the next login. If this is the only way to log in, LANCensus goes straight to the provider.
 
 | If the provider                                 | Set                                                                                      |
 |-------------------------------------------------|------------------------------------------------------------------------------------------|

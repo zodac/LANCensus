@@ -1,0 +1,2 @@
+- **Settings > Notifications** now shows the Apprise address. Without a sign-in, everybody who can reach LANCensus can see it, with any password in it.
+- Viewers now only see the devices and the About page. **Labels** and **Settings**, with the backup, are only for administrators.

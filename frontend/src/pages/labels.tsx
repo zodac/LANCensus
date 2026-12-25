@@ -4,7 +4,7 @@ import { count } from "../format"
 import { findIcons, Icon, type IconTags } from "../icons"
 import { presets } from "../colour"
 import { CategoryIcon, Field, FormDialog, LabelPill } from "../parts"
-import { mayEdit, refresh, state } from "../state"
+import { refresh, state } from "../state"
 import { ColourPicker } from "./colour-picker"
 
 type Kind = "categories" | "owners" | "rooms"
@@ -107,17 +107,15 @@ interface LabelPanelProps {
 function LabelPanel(props: LabelPanelProps): JSX.Element {
     return (
         <section class="panel">
-            <div class="split"><h2>{props.title}</h2><Show when={mayEdit()}><button type="button" onClick={() => { props.onAdd() }}>Add</button></Show></div>
+            <div class="split"><h2>{props.title}</h2><button type="button" onClick={() => { props.onAdd() }}>Add</button></div>
             <ul class="labels">
                 <For each={props.labels} fallback={<li class="quiet">{props.empty}</li>}>
                     {label => (
                         <li>
                             <Show when={"icon" in label ? label : undefined}>{category => <CategoryIcon category={category()} />}</Show>
                             <span class="grow"><LabelPill label={label} /></span>
-                            <Show when={mayEdit()}>
-                                <button type="button" aria-label={`Edit ${label.name}`} onClick={() => { props.onEdit(label) }}>Edit</button>
-                                <button type="button" class="danger" aria-label={`Delete ${label.name}`} onClick={() => { props.onDelete(label) }}>Delete</button>
-                            </Show>
+                            <button type="button" aria-label={`Edit ${label.name}`} onClick={() => { props.onEdit(label) }}>Edit</button>
+                            <button type="button" class="danger" aria-label={`Delete ${label.name}`} onClick={() => { props.onDelete(label) }}>Delete</button>
                         </li>
                     )}
                 </For>

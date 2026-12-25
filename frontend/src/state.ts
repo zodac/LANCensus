@@ -35,7 +35,7 @@ export const [scanning, setScanning] = createSignal(false)
 // Who is using the app. Undefined until the server has answered.
 export const [me, setMe] = createSignal<Me>()
 
-// The server refuses the changes of a viewer: this only hides what they can't use.
+// Whether they are an administrator. The server refuses the changes of a viewer, and the content of the Settings page: this only hides what they can't use.
 export function mayEdit(): boolean {
     return me()?.signIn === false || me()?.user?.role === "admin"
 }

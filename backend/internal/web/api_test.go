@@ -286,12 +286,12 @@ func TestUnsavedNotificationSettingsAreTested(t *testing.T) {
 
 func TestNotificationSettings(t *testing.T) {
 	s := newSite(t)
-	if got := strings.TrimSpace(s.ask("GET", "/api/notifications", "", 200)); got != `{"on":false,"tag":"lan","events":["new"],"offlineHours":24}` {
+	if got := strings.TrimSpace(s.ask("GET", "/api/notifications", "", 200)); got != `{"url":"","tag":"lan","events":["new"],"offlineHours":24}` {
 		t.Errorf("got %s", got)
 	}
-	want := `{"on":true,"tag":"lan","events":["deleted","offline"],"offlineHours":48}`
+	want := `{"url":"http://user:hunter2@apprise:8000/notify/key","tag":"lan","events":["deleted","offline"],"offlineHours":48}`
 	got := s.ask("PATCH", "/api/notifications", `{"url":"http://user:hunter2@apprise:8000/notify/key","events":["offline","deleted","offline"],"offlineHours":48}`, 200)
-	if got = strings.TrimSpace(got); got != want { // and not the address
+	if got = strings.TrimSpace(got); got != want {
 		t.Errorf("got %s", got)
 	}
 	for _, body := range []string{`{"url":"apprise:8000"}`, `{"events":["sneeze"]}`, `{"offlineHours":0}`, `{"offlineHours":9000}`, `{"address":""}`} {
@@ -300,7 +300,7 @@ func TestNotificationSettings(t *testing.T) {
 	if got = strings.TrimSpace(s.ask("PATCH", "/api/notifications", `{}`, 200)); got != want {
 		t.Errorf("got %s", got)
 	}
-	if got = strings.TrimSpace(s.ask("PATCH", "/api/notifications", `{"url":"","tag":"","events":[]}`, 200)); got != `{"on":false,"tag":"","events":[],"offlineHours":48}` {
+	if got = strings.TrimSpace(s.ask("PATCH", "/api/notifications", `{"url":"","tag":"","events":[]}`, 200)); got != `{"url":"","tag":"","events":[],"offlineHours":48}` {
 		t.Errorf("got %s", got)
 	}
 	if backup := s.ask("GET", "/api/backup", "", 200); strings.Contains(backup, "offlineHours") {

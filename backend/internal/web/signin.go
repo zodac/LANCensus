@@ -41,6 +41,12 @@ var open = map[string]bool{
 	"GET /icons/{name}":   true,
 }
 
+// adminOnly are the routes that a viewer can't even read: what the Settings page shows. The notification address can hold a password.
+var adminOnly = map[string]bool{
+	"GET /api/notifications": true,
+	"GET /api/backup":        true,
+}
+
 // sessionKey is where a request's context has the session of who sent it.
 type sessionKey struct{}
 
@@ -58,10 +64,11 @@ func actor(r *http.Request) string {
 	return session.Name
 }
 
-// allowed tells whether a request may go on, and otherwise answers it. Viewers may only read. The request that it returns knows
-// who sent it.
+// allowed tells whether a request may go on, and otherwise answers it. Viewers may only read, and not everything. The request
+// that it returns knows who sent it.
 func allowed(w http.ResponseWriter, r *http.Request, a *auth.Auth, mux *routes) (*http.Request, bool) {
-	if _, pattern := mux.Handler(r); open[pattern] {
+	_, pattern := mux.Handler(r)
+	if open[pattern] {
 		return r, true
 	}
 	session, err := a.Session(r)
@@ -72,6 +79,8 @@ func allowed(w http.ResponseWriter, r *http.Request, a *auth.Auth, mux *routes) 
 		writeError(w, r, err)
 	case session.Role != auth.Admin && r.Method != http.MethodGet && r.Method != http.MethodHead:
 		writeError(w, r, problem{http.StatusForbidden, "you may look, but not change anything"})
+	case session.Role != auth.Admin && adminOnly[pattern]:
+		writeError(w, r, problem{http.StatusForbidden, "only an administrator may see this"})
 	default:
 		return r.WithContext(context.WithValue(r.Context(), sessionKey{}, session)), true
 	}
