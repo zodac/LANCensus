@@ -35,7 +35,6 @@ export function Settings(): JSX.Element {
     return (
         <>
             <h1>Settings</h1>
-            <p class="quiet">Notifications are set here. The other settings are environment variables, such as in <code>docker-compose.yml</code>, and a change of those needs a restart.</p>
             <Notifications />
             <Scanning />
             <Backup />

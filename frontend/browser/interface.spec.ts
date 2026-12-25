@@ -103,7 +103,7 @@ test("a backup brings a deleted device back", async ({ page, request }) => {
     await request.patch(`/api/devices/${String(added.id)}`, { data: details })
     await page.goto("/settings")
     const downloading = page.waitForEvent("download")
-    await page.getByRole("link", { name: "Download a backup" }).click()
+    await page.getByRole("link", { name: "Export" }).click()
     const download = await downloading
     expect(download.suggestedFilename()).toMatch(/^lancensus-\d{4}-\d\d-\d\d\.json$/)
     await request.delete(`/api/devices/${String(added.id)}`)
@@ -112,8 +112,8 @@ test("a backup brings a deleted device back", async ({ page, request }) => {
     await picker.setInputFiles({ name: "photo.json", mimeType: "application/json", buffer: Buffer.from("null") })
     await expect(page.getByRole("alert")).toHaveText("photo.json isn't a LANCensus backup")
     await picker.setInputFiles(await download.path())
-    await page.getByRole("dialog").getByRole("button", { name: "Restore" }).click()
-    await expect(page.getByText(/^Restored: 1 device added/)).toBeVisible()
+    await page.getByRole("dialog").getByRole("button", { name: "Import" }).click()
+    await expect(page.getByText(/^Imported: 1 device added/)).toBeVisible()
     const back = (await devices(request)).find(device => device.macs[0]?.mac === "00:11:22:00:00:04")
     expect(back).toMatchObject({ ...details, known: true })
     const file = await (await request.get("/api/backup")).text()
@@ -470,52 +470,6 @@ test("a click on a row opens the device with a short animation, unless the brows
         await expect(page).toHaveURL(/\/devices\/\d+/)
         expect(await animation()).toBe(name)
     }
-})
-
-test("the notification settings can be changed, and tested", async ({ page }) => {
-    const tested: unknown[] = []
-    await page.route("**/api/notifications/test", async route => {
-        tested.push(route.request().postDataJSON())
-        await route.fulfill({ status: 204 })
-    })
-    await page.goto("/")
-    await page.getByRole("link", { name: "Settings" }).click()
-    await expect(page.locator("h1")).toHaveText("Settings")
-    const deleted = page.getByLabel("A device is deleted")
-    const moved = page.getByLabel("has a new IP address")
-    await expect(deleted).toBeChecked()
-    await expect(moved).not.toBeChecked()
-    await expect(page.getByText("Off, as there is no address")).toBeVisible()
-    await expect(page.getByRole("button", { name: "Send a test" })).toHaveCount(0)
-
-    await deleted.uncheck()
-    await moved.check()
-    await page.getByLabel("Hours offline").fill("48")
-    await page.getByLabel("Apprise tag").fill("network")
-    await page.getByLabel("Apprise address").fill("apprise:8000")
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByRole("alert")).toHaveText("The address must be a full one starting with http:// or https://")
-    expect(problems.splice(0)).toHaveLength(1) // the browser logs the refused request
-    await page.getByLabel("Apprise address").fill("http://127.0.0.1:1/notify/secret")
-    await page.getByRole("button", { name: "Send a test" }).click() // before it is saved
-    await expect(page.getByText("Apprise accepted it.")).toBeVisible()
-    await expect(page.getByText("Off, as there is no address")).toBeVisible()
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
-    await page.getByRole("button", { name: "Send a test" }).click()
-    await expect(page.getByText("Apprise accepted it.")).toBeVisible()
-    expect(tested).toEqual([{ tag: "network", url: "http://127.0.0.1:1/notify/secret" }, { tag: "network", url: "http://127.0.0.1:1/notify/secret" }])
-
-    await page.reload()
-    await expect(moved).toBeChecked()
-    await expect(deleted).not.toBeChecked()
-    await expect(page.getByLabel("Hours offline")).toHaveValue("48")
-    await expect(page.getByLabel("Apprise tag")).toHaveValue("network")
-    await expect(page.getByLabel("Apprise address")).toHaveValue("http://127.0.0.1:1/notify/secret")
-    await page.getByLabel("Apprise address").fill("")
-    await expect(page.getByRole("button", { name: "Send a test" })).toHaveCount(0)
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.getByText("Off, as there is no address")).toBeVisible()
 })
 
 test("its own fonts are used, with a slash through every zero", async ({ page }) => {

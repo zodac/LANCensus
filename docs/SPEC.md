@@ -184,7 +184,7 @@ the settings, gets the next preset.
 
 ### Backup and restore
 
-- **Backup** is one JSON file, downloaded from the Settings page: categories, owners, rooms, and devices with every detail that a person entered (name,
+- **Backup** is one JSON file, exported on the Settings page: categories, owners, rooms, and devices with every detail that a person entered (name,
   category, owner, room, notes, known, muted) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target. A detail that
   becomes editable later, such as the vendor, goes in it too.
 - The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
@@ -210,8 +210,8 @@ the settings, gets the next preset.
 ### Settings and About pages
 
 - **Settings** has a form for the notifications, with the test; and shows the scan interval, and the scan targets with the state of the last
-  scan; and backup and restore. The other settings are environment variables, so it names those instead. Only an administrator sees
-  this page.
+  scan; and **Export** and **Import** for a backup. It has no explanations (Decided). Without an Apprise address the other notification settings
+  are disabled. Only an administrator sees this page.
 - **About** has the version, and credits with links to WatchYourLAN, Lucide and Chivo.
 - Neither ever shows an address or secret of PostgreSQL or OIDC. The Settings page shows the Apprise address, as it is typed there.
 

@@ -2,7 +2,7 @@
 import { createSignal, For, onMount, Show, type JSX } from "solid-js"
 import { change, get, patch, type NotificationEvent, type NotificationSettings } from "../api"
 import { messageOf } from "../format"
-import { Field, Problem } from "../parts"
+import { createAction, Field, Problem } from "../parts"
 
 const events: Array<{ event: NotificationEvent, label: string }> = [
     { event: "new", label: "A new device is found" },
@@ -15,46 +15,23 @@ const events: Array<{ event: NotificationEvent, label: string }> = [
 
 const path = "/api/notifications"
 
-function State(props: { on: boolean }): JSX.Element {
-    return (
-        <p>
-            {props.on ? "On, through your " : "Off, as there is no address of an "}
-            <a href="https://github.com/caronc/apprise-api" target="_blank" rel="noreferrer">Apprise</a> server.
-        </p>
-    )
-}
-
 // "initial": what is being typed is only replaced by saving it.
 function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
-    const [on, setOn] = createSignal(props.initial.url !== "") // as saved
     const [chosen, setChosen] = createSignal(props.initial.events)
     const [hours, setHours] = createSignal(props.initial.offlineHours)
     const [tag, setTag] = createSignal(props.initial.tag)
     const [address, setAddress] = createSignal(props.initial.url)
-    const [busy, setBusy] = createSignal(false)
-    const [message, setMessage] = createSignal("")
-    const [problem, setProblem] = createSignal("")
+    const off = (): boolean => address().trim() === ""
+    const { busy, run, Outcome } = createAction()
 
     const choose = (event: NotificationEvent, wanted: boolean): void => {
         setChosen(wanted ? [...chosen(), event] : chosen().filter(one => one !== event))
-    }
-    const run = async (action: () => Promise<string>): Promise<void> => {
-        setBusy(true)
-        setMessage("")
-        setProblem("")
-        try {
-            setMessage(await action())
-        } catch (error) {
-            setProblem(messageOf(error))
-        }
-        setBusy(false)
     }
     const save = (event: SubmitEvent): void => {
         event.preventDefault()
         const body = { events: chosen(), offlineHours: hours(), url: address(), tag: tag() }
         void run(async () => {
             const saved = await patch<NotificationSettings>(path, body)
-            setOn(saved.url !== "")
             setTag(saved.tag)
             setAddress(saved.url)
             return "Saved."
@@ -70,8 +47,18 @@ function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
     }
     return (
         <form onSubmit={save}>
-            <State on={on()} />
             <fieldset class="fields">
+                <Field label="Apprise address">
+                    {id => (
+                        <input
+                            id={id} maxlength="2000" autocomplete="off" spellcheck={false} value={address()} onInput={event => setAddress(event.currentTarget.value)}
+                            placeholder="None: notifications are off"
+                        />
+                    )}
+                </Field>
+            </fieldset>
+            {/* Without an address there is nothing to choose */}
+            <fieldset class="fields" disabled={off()}>
                 <div role="group" aria-label="Notify when">
                     <For each={events}>
                         {({ event, label }) => (
@@ -84,26 +71,16 @@ function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
                 <Field label="Hours offline before a notification">
                     {id => <input id={id} type="number" min="1" max="8760" required value={hours()} onInput={event => setHours(event.currentTarget.valueAsNumber)} />}
                 </Field>
-                <Field label="Apprise address">
-                    {id => (
-                        <input
-                            id={id} maxlength="2000" autocomplete="off" spellcheck={false} value={address()} onInput={event => setAddress(event.currentTarget.value)}
-                            placeholder="None: notifications are off"
-                        />
-                    )}
-                </Field>
                 <Field label="Apprise tag">
                     {id => <input id={id} maxlength="200" autocomplete="off" placeholder="None: services without a tag" value={tag()} onInput={event => setTag(event.currentTarget.value)} />}
                 </Field>
             </fieldset>
-            <p class="quiet">For embeds in Discord, add <code>?format=markdown</code> to the <code>discord://</code> address in Apprise. A device can be muted from its own page.</p>
             <div class="tool">
                 <button type="submit" class="main" disabled={busy()}>Save</button>
-                <Show when={address().trim() !== ""}>
+                <Show when={!off()}>
                     <button type="button" disabled={busy()} onClick={test}>Send a test</button>
                 </Show>
-                <span class="quiet" role="status">{message()}</span>
-                <Problem text={problem()} />
+                <Outcome />
             </div>
         </form>
     )

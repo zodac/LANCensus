@@ -169,7 +169,8 @@ button:hover {
     border-color: var(--quiet);
 }
 
-button:disabled {
+button:disabled,
+fieldset:disabled {
     opacity: 0.6;
     cursor: default;
 }

@@ -204,9 +204,9 @@ For coloured embeds in **Discord**, add `?format=markdown` to its address in App
 
 ## Backups
 
-**Settings > Backup** downloads a file with your devices, their names, notes, last IP addresses and other details, and the categories, owners and
-rooms. Restore it on the same page, also on a new system that has scanned already. It holds neither the notification settings nor when each device was
-online. To keep those too, back up the database:
+**Export** under **Settings > Backup** downloads a file with your devices, their names, notes, last IP addresses and other details, and the
+categories, owners and rooms. **Import** puts it back, also on a new system that has scanned already. It holds neither the notification settings
+nor when each device was online. To keep those too, back up the database:
 
 ```sh
 docker compose exec -T lancensus-db pg_dump -U lancensus -Fc lancensus > lancensus.dump

@@ -43,7 +43,7 @@ function RestoreDialog(props: { file: BackupFile, onDone(done: Restored): void, 
         await refresh()
     }
     return (
-        <FormDialog title="Restore this backup?" submit="Restore" onSubmit={restore} onClose={() => { props.onClose() }}>
+        <FormDialog title="Import this backup?" submit="Import" onSubmit={restore} onClose={() => { props.onClose() }}>
             <p>It is from {new Date(props.file.createdAt).toLocaleString()}, and holds {contents()}.</p>
             <p class="quiet">Devices with the same MAC addresses get the backup's details. Everything else you have stays.</p>
         </FormDialog>
@@ -72,10 +72,9 @@ export function Backup(): JSX.Element {
     return (
         <section class="panel">
             <h2>Backup</h2>
-            <p>Your devices with their names, notes, last IP addresses and other details, and the categories, owners and rooms. Not when each device was online.</p>
             <div class="tool">
-                <a class="button" href="/api/backup" download="">Download a backup</a>
-                <button type="button" onClick={() => picker?.click()}>Restore a backup…</button>
+                <a class="button" href="/api/backup" download="">Export</a>
+                <button type="button" onClick={() => picker?.click()}>Import</button>
                 <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="Backup file" onChange={event => void choose(event.currentTarget.files?.[0])} />
                 <span class="quiet" role="status">{message()}</span>
                 <Problem text={problem()} />
@@ -84,7 +83,7 @@ export function Backup(): JSX.Element {
                 {found => (
                     <RestoreDialog
                         file={found()} onClose={() => setFile(undefined)}
-                        onDone={done => setMessage(`Restored: ${count(done.added, "device")} added, ${String(done.updated)} updated.`)}
+                        onDone={done => setMessage(`Imported: ${count(done.added, "device")} added, ${String(done.updated)} updated.`)}
                     />
                 )}
             </Show>
