@@ -24,6 +24,7 @@ import (
 	"github.com/zodac/LANCensus/internal/monitor"
 	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/portscan"
+	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/store"
 )
 
@@ -39,6 +40,8 @@ type Scans interface {
 	Rescan() bool
 	State() monitor.State
 	Rules() store.Rules
+	Interval() schedule.Schedule
+	SetInterval(interval schedule.Schedule)
 }
 
 // Notifier is the part of the notifications that the API needs.
@@ -49,18 +52,17 @@ type Notifier interface {
 
 // API answers the requests under /api.
 type API struct {
-	Version      string
-	ScanInterval string // SCAN_INTERVAL
-	AppURL       string // APP_URL
-	Brand        Brand
-	Icons        Icons
-	Store        *store.Store
-	Scans        Scans
-	Ports        *portscan.Scanner
-	Vendor       func(mac net.HardwareAddr) string
-	Wake         func(interfaceName string, mac net.HardwareAddr) error
-	Auth         *auth.Auth // nil: there is no sign-in, and everybody is an administrator
-	Notifier     Notifier
+	Version  string
+	AppURL   string // APP_URL
+	Brand    Brand
+	Icons    Icons
+	Store    *store.Store
+	Scans    Scans
+	Ports    *portscan.Scanner
+	Vendor   func(mac net.HardwareAddr) string
+	Wake     func(interfaceName string, mac net.HardwareAddr) error
+	Auth     *auth.Auth // nil: there is no sign-in, and everybody is an administrator
+	Notifier Notifier
 }
 
 // problem is an error with its own status, whose text is for the user.
@@ -107,6 +109,8 @@ func (a *API) register(mux *routes) {
 
 		"GET /api/status": a.status,
 		"POST /api/scan":  a.scanNow,
+
+		"PATCH /api/scanning": a.editScanning,
 
 		"GET /api/notifications":       a.getNotifications,
 		"PATCH /api/notifications":     a.editNotifications,
@@ -624,11 +628,31 @@ func (a *API) status(*http.Request) (int, any, error) {
 		Version      string `json:"version"`
 		ScanInterval string `json:"scanInterval"`
 		monitor.State
-	}{a.Version, a.ScanInterval, a.Scans.State()}, nil
+	}{a.Version, a.Scans.Interval().String(), a.Scans.State()}, nil
 }
 
 func (a *API) scanNow(*http.Request) (int, any, error) {
 	return http.StatusAccepted, map[string]bool{"started": a.Scans.Rescan()}, nil
+}
+
+// editScanning changes when to scan, from now on.
+func (a *API) editScanning(r *http.Request) (int, any, error) {
+	var body struct {
+		Interval string `json:"interval"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		return 0, nil, err
+	}
+	interval, err := schedule.Parse(strings.TrimSpace(body.Interval))
+	if err != nil {
+		return 0, nil, problem{http.StatusBadRequest, "the scan interval " + err.Error()}
+	}
+	if err = a.Store.SetScanInterval(r.Context(), interval); err != nil {
+		return 0, nil, err
+	}
+	a.Scans.SetInterval(interval)
+	logAction(r, "Changed the scan interval", "interval", interval.String())
+	return http.StatusOK, map[string]string{"interval": interval.String()}, nil
 }
 
 // notifications are the settings as an administrator sees them. The address can hold a password, so nobody else may, and it is never logged.

@@ -1,12 +1,11 @@
 import { expect, test } from "vitest"
-import { interval, macText } from "./format"
+import { lengthOfTime, macText } from "./format"
 
-test("a scan interval is put in words, and a cron schedule stays as it is", () => {
-    expect(interval("30s")).toBe("30 seconds after each scan")
-    expect(interval("1m")).toBe("1 minute after each scan")
-    expect(interval("24h")).toBe("24 hours after each scan")
-    expect(interval("@hourly")).toBe("@hourly")
-    expect(interval("*/15 * * * *")).toBe("*/15 * * * *")
+test("a scan lengthOfTime is a number and a unit, and a cron schedule isn't", () => {
+    expect(lengthOfTime("30s")).toEqual({ amount: 30, unit: "s" })
+    expect(lengthOfTime("24h")).toEqual({ amount: 24, unit: "h" })
+    expect(lengthOfTime("@hourly")).toBeUndefined()
+    expect(lengthOfTime("*/15 * * * *")).toBeUndefined()
 })
 
 test("a MAC address is shown in capitals", () => {

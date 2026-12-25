@@ -155,7 +155,6 @@ test("a port scan finds an open port", async ({ page, request }) => {
 
 test("it scans on request, and shows on every page when a scan fails", async ({ page }) => {
     await page.goto("/settings")
-    await expect(page.getByText("5 seconds after each scan")).toBeVisible()
     await expect(page.getByText("Working")).toBeVisible()
     await page.getByRole("button", { name: "Scan now" }).click()
     await expect(page.getByRole("button", { name: "Scanning…" })).toBeDisabled()

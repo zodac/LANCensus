@@ -15,8 +15,10 @@ it.
 Decided.
 
 - **Minimal.** Anything that doesn't serve the purpose above needs a reason to be there, and so does every dependency.
-- **Settings come from environment variables**, and there is no config file. The exception is notifications (Decided): their variables only fill a new
-  instance, and the Settings page changes them from then on. Categories, owners and rooms are data, not settings, and work the same way.
+- **Environment variables configure a clean install, and administrators change settings in the app** (Decided). What the app can change is stored in
+  the database: its variables only fill a new instance, and what was saved in the app wins from then on, also after a redeployment. So far these are
+  the notifications and the scan interval. Categories, owners and rooms are data, not settings, and work the same way. The other settings are only
+  variables, and there is no config file.
 - **Go and PostgreSQL.** No other database, no cache, no metrics export.
 - **One container**, on the host's network, beside a PostgreSQL container.
 - **Works with no internet access.** No CDN, remote fonts or remote icons.
@@ -64,6 +66,7 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 | `category` | `id`, `name` (unique), `icon`, `colour` |
 | `owner`, `room` | `id`, `name` (unique), `colour` |
 | `seeded` | One row, once the settings have filled the database with its first categories, owners and rooms |
+| `scanning` | One row: `interval`, as `SCAN_INTERVAL` has it |
 | `notification` | One row: `url`, `tag`, `events`, `offline_hours` |
 | `session` | `id` (hash of the cookie), `issuer`, `subject`, `display_name`, `role`, `expires_at` |
 
@@ -81,7 +84,7 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 
 ### Scanning
 
-1. One loop scans every target, then waits for the next time in `SCAN_INTERVAL`. Different interfaces are scanned at the same time, and the targets
+1. One loop scans every target, then waits for the next time of the scan interval. Different interfaces are scanned at the same time, and the targets
    of one interface take turns. Never two rounds at once: a rescan request wakes the loop, or does nothing if a scan is already running.
 2. With `IFACES` empty, scan the interface of the default route. Otherwise scan each listed interface's own subnet.
 3. `SCANS` adds other subnets on an interface. Where the host has no address in the subnet, requests are sent from `0.0.0.0`, because some devices
@@ -94,7 +97,8 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
    then its `last_seen`, not the time it was noticed.
 7. When a gap in coverage is longer than that grace period, close open presence at `last_seen` and start again from the next scan. A restart is
    treated the same way, so a short one changes nothing. With a cron schedule the grace period counts back over the scheduled times, so a
-   planned pause, such as a night, is never a gap.
+   planned pause, such as a night, is never a gap. A new interval counts from when it is saved, without a restart. Until the round after that ends,
+   the longer grace period of the old and the new one counts, so that a shorter interval doesn't take the wait so far for a gap.
 8. A new MAC creates a device with `known` false, named from reverse DNS if there is a name, and otherwise with an empty name. Reverse DNS has a
    short timeout and never delays the scan loop.
 9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow. Subnets larger than a
@@ -188,7 +192,7 @@ the settings, gets the next preset.
   category, owner, room, notes, known, muted) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target. A detail that
   becomes editable later, such as the vendor, goes in it too.
 - The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
-- It leaves out presence, coverage and the notification settings. PostgreSQL's own `pg_dump` keeps everything.
+- It leaves out presence, coverage, the scan interval and the notification settings. PostgreSQL's own `pg_dump` keeps everything.
 - **Restore** works on a system that has scanned already. Devices are matched by MAC, and the backup wins: its details, and which MACs are one
   device. Devices that it doesn't hold stay, and so does whatever a scan saw more recently.
 - A backup is checked completely first, and then stored completely or not at all. Restoring it twice changes nothing.
@@ -199,19 +203,19 @@ the settings, gets the next preset.
 
 - **Error and warning:** something that failed or that the owner should fix. What stays wrong is logged once, not at every scan: a failing target when
   it begins, when its reason changes and when it works again, and too many wrong passwords once.
-- **Info:** the start with its main settings, and the stop; each round of scans, as `startup`, `scheduled` or `manual`; the scan targets, at first and
-  when they change; new devices, changed addresses and alerts; signing in and out; and everything that a person does in the app: adding, editing and
-  deleting devices and labels, merging, splitting, port scans, Wake-on-LAN, backup and restore, and the notification settings. With a sign-in it
-  names who did it.
+- **Info:** the start with its main settings, and the stop; each round of scans, as `startup`, `scheduled` or `manual`; the scan targets, at
+  first and when they change; new devices, changed addresses and alerts; signing in and out; and everything that a person does in the app:
+  adding, editing and deleting devices and labels, merging, splitting, port scans, Wake-on-LAN, backup and restore, the scan interval and the
+  notification settings. With a sign-in it names who did it.
 - **Debug:** each target's scan and how long it took, migrations, notifications sent, deleting old uptime data, and refused requests, which anybody can
   cause. Ordinary requests aren't logged.
 - No password, secret or notification address is ever logged.
 
 ### Settings and About pages
 
-- **Settings** has a form for the notifications, with the test; and shows the scan interval, and the scan targets with the state of the last
-  scan; and **Export** and **Import** for a backup. It has no explanations (Decided). Without an Apprise address the other notification settings
-  are disabled. Only an administrator sees this page.
+- **Settings** has a form for the notifications, with the test; one for the scan interval, as a number with a unit or as a cron schedule, above the
+  scan targets with the state of the last scan; and **Export** and **Import** for a backup. It has no explanations, and doesn't name the environment
+  variables (Decided). Without an Apprise address the other notification settings are disabled. Only an administrator sees this page.
 - **About** has the version, and credits with links to WatchYourLAN, Lucide and Chivo.
 - Neither ever shows an address or secret of PostgreSQL or OIDC. The Settings page shows the Apprise address, as it is typed there.
 
@@ -317,6 +321,7 @@ A port scan answers with a line of JSON for each open port as it is found, then 
 | `POST /api/devices/{id}/wake`, `POST /api/devices/{id}/port-scan` | Network tools |
 | `GET`, `POST /api/categories`; `PATCH`, `DELETE /api/categories/{id}` | The same four exist for `/api/owners` and `/api/rooms` |
 | `GET /api/status`, `POST /api/scan` | Version, scan interval, targets and last scan; scan now |
+| `PATCH /api/scanning` | Change the scan interval |
 | `GET`, `PATCH /api/notifications` | The notification settings, with the address; change some of them. Only for administrators |
 | `GET /api/backup`, `POST /api/restore` | Download a backup, only for administrators; restore the one in the body, and count the devices added and updated |
 | `POST /api/notifications/test` | Send a test, with the address and tag in the body, or the saved ones |
@@ -379,7 +384,7 @@ file, and setting both is an error. Unquoted numbers and booleans in a Compose f
 | `TZ`, `LOG_LEVEL` | Time zone; `debug`, `info`, `warn` or `error` | `UTC`, `info` |
 | `IFACES` | Interfaces to scan, separated by spaces | The default route's |
 | `SCANS` | Extra subnets, separated by commas, such as `eth0:192.168.5.0/24` | None |
-| `SCAN_INTERVAL` | When to scan: a wait after each scan from `1s` to `24h`, or a cron schedule such as `@hourly`, in the time zone of `TZ` | `5m` |
+| `SCAN_INTERVAL` | When to scan: a wait after each scan from `1s` to `24h`, or a cron schedule such as `@hourly`, in the time zone of `TZ`. It only counts for a new instance, or at the first start after an update from 0.8.1 or earlier | `5m` |
 | `OFFLINE_AFTER_MISSED_SCANS` | Grace period | `3` |
 | `PRESENCE_RETENTION_DAYS` | How long to keep uptime data | `365` |
 | `CATEGORIES` | Categories of a new instance, with icons, such as `Phone:smartphone,Laptop:laptop`. The icons are Lucide's, and any other name is drawn as a plain device, with a warning in the log. Each gets the next colour of the set | A short built-in list |

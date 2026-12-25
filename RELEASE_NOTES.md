@@ -1,2 +1,3 @@
 - **Settings > Notifications** now shows the Apprise address. Without a sign-in, everybody who can reach LANCensus can see it, with any password in it.
 - Viewers now only see the devices and the About page. **Labels** and **Settings**, with the backup, are only for administrators.
+- The scan interval can be changed under **Settings > Scanning**, without a restart. `SCAN_INTERVAL` only counts at the first start after this update.

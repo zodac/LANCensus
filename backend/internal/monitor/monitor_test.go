@@ -220,6 +220,31 @@ func TestScansAreLogged(t *testing.T) {
 	}
 }
 
+func TestIntervalChangesWhileWaiting(t *testing.T) {
+	network := &fakeNetwork{}
+	m, _ := newMonitor(t, network, nil)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { m.Run(ctx); close(done) }()
+	defer func() { stop(); <-done }()
+
+	waitFor(t, "the first scan ends", func() bool { return m.State().LastScan != nil })
+	hourly := m.Rules().Grace
+	m.SetInterval(schedule.Every(time.Minute))
+	m.SetInterval(schedule.Every(2 * time.Second))
+	if got := m.Interval(); got != schedule.Every(2*time.Second) {
+		t.Errorf("the interval is %s", got)
+	}
+	// The wait so far was no gap, so it doesn't end anybody's presence
+	if got := m.Rules().Grace; got != hourly {
+		t.Errorf("before the next scan the grace period is %s, want %s", got, hourly)
+	}
+	waitFor(t, "the next scan ends", func() bool { return m.Rules().Grace < hourly })
+	if network.scans.Load() < 2 {
+		t.Error("the grace period changed before the next scan")
+	}
+}
+
 // Two interfaces are scanned at once, and the two targets of one take turns.
 func TestInterfacesAtTheSameTime(t *testing.T) {
 	network := &fakeNetwork{hold: 200 * time.Millisecond, replies: append(answers(1, "192.168.1.2", "192.168.5.2"), answers(2, "192.168.6.2")...)}

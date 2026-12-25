@@ -1,19 +1,55 @@
-// The settings. Only those of the notifications can be changed here: the others are environment variables.
-import { For, Show, type JSX } from "solid-js"
-import { count, exact, interval } from "../format"
-import { Ago } from "../parts"
-import { state } from "../state"
+// The settings that can be changed in the app. The others are environment variables.
+import { createSignal, For, Show, type JSX } from "solid-js"
+import { patch } from "../api"
+import { count, exact, lengthOfTime } from "../format"
+import { Ago, Choice, createAction, type Option } from "../parts"
+import { refresh, state } from "../state"
 import { Backup } from "./backup"
 import { Notifications } from "./notifications"
+
+const CRON = "cron"
+const units: Option[] = [{ value: "s", label: "seconds" }, { value: "m", label: "minutes" }, { value: "h", label: "hours" }, { value: CRON, label: "cron schedule" }]
+const most: Record<string, number> = { s: 9999, m: 1440, h: 24 } // the server takes four digits, and a day
+
+// "initial": what is being typed is only replaced by saving it.
+function IntervalForm(props: { initial: string }): JSX.Element {
+    const initial = lengthOfTime(props.initial)
+    const [amount, setAmount] = createSignal(initial?.amount ?? 5)
+    const [unit, setUnit] = createSignal(initial?.unit ?? CRON)
+    const [cron, setCron] = createSignal(initial ? "" : props.initial)
+    const { busy, run, Outcome } = createAction()
+    const save = (event: SubmitEvent): void => {
+        event.preventDefault()
+        const interval = unit() === CRON ? cron() : `${String(amount())}${unit()}`
+        void run(async () => {
+            await patch("/api/scanning", { interval })
+            await refresh()
+            return "Saved."
+        })
+    }
+    return (
+        <form class="tool" onSubmit={save}>
+            <label for="interval">Scan interval</label>
+            <Show
+                when={unit() === CRON}
+                fallback={<input id="interval" type="number" min="1" max={most[unit()]} required value={amount()} onInput={event => setAmount(event.currentTarget.valueAsNumber)} />}
+            >
+                <input id="interval" class="mono" maxlength="200" autocomplete="off" spellcheck={false} required placeholder="*/15 * * * *" value={cron()} onInput={event => setCron(event.currentTarget.value)} />
+            </Show>
+            <Choice label="Unit" value={unit()} options={units} onChange={setUnit} />
+            <button type="submit" class="main" disabled={busy()}>Save</button>
+            <Outcome />
+        </form>
+    )
+}
 
 function Scanning(): JSX.Element {
     return (
         <section class="panel">
             <h2>Scanning</h2>
+            <Show when={state.status}>{found => <IntervalForm initial={found().scanInterval} />}</Show>
             <dl class="details">
-                <div><dt>Scan interval</dt><dd>{interval(state.status?.scanInterval ?? "")}</dd></div>
                 <div><dt>Last scan</dt><dd><Ago time={state.status?.lastScan ?? null} /></dd></div>
-                <div><dt>Environment variable</dt><dd><code>SCAN_INTERVAL</code></dd></div>
             </dl>
             <ul class="labels">
                 <For each={state.status?.targets} fallback={<li class="quiet">Nothing has been scanned yet.</li>}>

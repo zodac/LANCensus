@@ -21,15 +21,21 @@ import (
 	"github.com/zodac/LANCensus/internal/monitor"
 	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/portscan"
+	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/store"
 	"github.com/zodac/LANCensus/internal/testdb"
 )
 
 var testRules = store.Rules{Missed: 3, Grace: time.Hour}
 
-type fakeScans struct{ requests int }
+type fakeScans struct {
+	requests int
+	interval schedule.Schedule
+}
 
-func (f *fakeScans) Rescan() bool { f.requests++; return true }
+func (f *fakeScans) Rescan() bool                           { f.requests++; return true }
+func (f *fakeScans) Interval() schedule.Schedule            { return f.interval }
+func (f *fakeScans) SetInterval(interval schedule.Schedule) { f.interval = interval }
 func (*fakeScans) Rules() store.Rules {
 	return testRules
 }
@@ -65,13 +71,16 @@ func newSite(t *testing.T) *site {
 	}
 	s := &site{t: t, notifier: &fakeNotifier{}}
 	s.api = &API{
-		Version: "1.2.3", ScanInterval: "5m", AppURL: testAppURL, Store: store.New(pool), Scans: &fakeScans{}, Ports: portscan.New(t.Context()),
+		Version: "1.2.3", AppURL: testAppURL, Store: store.New(pool), Scans: &fakeScans{interval: schedule.Every(5 * time.Minute)}, Ports: portscan.New(t.Context()),
 		Notifier: s.notifier,
 		Vendor:   func(net.HardwareAddr) string { return "Maker" },
 		Wake: func(name string, mac net.HardwareAddr) error {
 			s.woken = append(s.woken, name+" "+mac.String())
 			return nil
 		},
+	}
+	if _, err := s.api.Store.SeedScanInterval(t.Context(), schedule.Every(5*time.Minute)); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := s.api.Store.SeedNotifications(t.Context(), config.Notifications{Tag: "lan", Events: []config.Event{config.EventNew}, OfflineHours: 24}); err != nil {
 		t.Fatal(err)
@@ -265,6 +274,24 @@ func TestStatusAndNotifications(t *testing.T) {
 	s.ask("POST", "/api/notifications/test", `{}`, 502)
 	s.notifier.failure = notify.ErrOff
 	s.ask("POST", "/api/notifications/test", `{}`, 409)
+}
+
+func TestScanInterval(t *testing.T) {
+	s := newSite(t)
+	for _, body := range []string{`{}`, `{"interval":"0s"}`, `{"interval":"25h"}`, `{"interval":"sometimes"}`, `{"interval":5}`, `{"wait":"5m"}`} {
+		s.ask("PATCH", "/api/scanning", body, 400)
+	}
+	for text, want := range map[string]string{"120s": "2m", `@hourly\n`: "@hourly"} {
+		if got := strings.TrimSpace(s.ask("PATCH", "/api/scanning", `{"interval":"`+text+`"}`, 200)); got != `{"interval":"`+want+`"}` {
+			t.Errorf("%q gave %s", text, got)
+		}
+		if got := s.ask("GET", "/api/status", "", 200); !strings.Contains(got, `"scanInterval":"`+want+`"`) {
+			t.Errorf("after %q the status is %s", text, got)
+		}
+		if saved, err := s.api.Store.ScanInterval(t.Context()); err != nil || saved.String() != want {
+			t.Errorf("after %q the database has %s, error %v", text, saved, err)
+		}
+	}
 }
 
 func TestUnsavedNotificationSettingsAreTested(t *testing.T) {

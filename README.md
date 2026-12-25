@@ -64,8 +64,10 @@ To update, build the image again and run `docker compose up -d`. From 1.0.0, `do
 
 ## Settings
 
-Settings are environment variables in `docker-compose.yml`. LANCensus checks them when it starts, and its log lists everything that is wrong. Each
-one marked † can come from a file instead, such as a Docker secret: add `_FILE` to its name, and give the path.
+Settings are environment variables in `docker-compose.yml`. The scan interval, the notifications and the labels can be changed in the app too:
+their variables only fill a new instance, and what you save in the app is kept when you update or redeploy. LANCensus checks them when it starts,
+and its log lists everything that is wrong. Each one marked † can come from a file instead, such as a Docker secret: add `_FILE` to its name, and
+give the path.
 
 | Variable                                                      | Purpose                                                                                          | Default                     |
 |---------------------------------------------------------------|--------------------------------------------------------------------------------------------------|-----------------------------|
@@ -99,7 +101,8 @@ LANCensus is on the host's network, so it reaches other containers at `127.0.0.1
 
 ### Scan interval
 
-`SCAN_INTERVAL` takes one of these:
+Change it under **Settings > Scanning**, which needs no restart. `SCAN_INTERVAL` sets it for a new instance. **It only counts at the first start**, or
+the first start after an update from 0.8.1 or earlier. It takes one of these:
 
 - **A length of time** from `1s` to `24h`, such as `30s`, `2m` or `1h`. LANCensus waits this long after each scan before the next.
 - **A cron schedule**, such as `@hourly`, `@daily` or `*/15 * * * *`, in the time zone of `TZ`. In a Compose file it needs quotes:
@@ -205,8 +208,8 @@ For coloured embeds in **Discord**, add `?format=markdown` to its address in App
 ## Backups
 
 **Export** under **Settings > Backup** downloads a file with your devices, their names, notes, last IP addresses and other details, and the
-categories, owners and rooms. **Import** puts it back, also on a new system that has scanned already. It holds neither the notification settings
-nor when each device was online. To keep those too, back up the database:
+categories, owners and rooms. **Import** puts it back, also on a new system that has scanned already. It holds neither the scan interval, the
+notification settings nor when each device was online. To keep those too, back up the database:
 
 ```sh
 docker compose exec -T lancensus-db pg_dump -U lancensus -Fc lancensus > lancensus.dump

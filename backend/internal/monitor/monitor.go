@@ -49,7 +49,7 @@ type Notifier interface {
 type Options struct {
 	Interfaces []string // empty: the default route's
 	Scans      []config.Scan
-	Interval   schedule.Schedule
+	Interval   schedule.Schedule // at first: SetInterval changes it
 	Missed     int
 	Retention  time.Duration // of presence and coverage. 0: for ever
 
@@ -89,10 +89,13 @@ type Monitor struct {
 	network Network
 	options Options
 	wake    chan struct{}
+	changed chan struct{}  // the interval is another one
 	group   sync.WaitGroup // work that a scan leaves behind: DNS and notifications
 	pruned  time.Time      // only the scan loop uses it
 
 	lock     sync.Mutex // for the rest
+	interval schedule.Schedule
+	earlier  *schedule.Schedule // the interval at the end of the last round, if it has changed since
 	scanning bool
 	lastScan *time.Time
 	states   []TargetState
@@ -101,7 +104,7 @@ type Monitor struct {
 
 // New returns a Monitor. Run starts it.
 func New(s *store.Store, network Network, options Options) *Monitor {
-	return &Monitor{store: s, network: network, options: options, wake: make(chan struct{}, 1), states: []TargetState{}}
+	return &Monitor{store: s, network: network, options: options, interval: options.Interval, wake: make(chan struct{}, 1), changed: make(chan struct{}, 1), states: []TargetState{}}
 }
 
 // Run scans until the context ends.
@@ -110,13 +113,44 @@ func (m *Monitor) Run(ctx context.Context) {
 	kind := firstScan
 	for ctx.Err() == nil {
 		m.scanAll(ctx, kind)
+		kind = m.wait(ctx)
+	}
+}
+
+// wait returns when it is time for the next scan, with why. A new interval counts from when it was set.
+func (m *Monitor) wait(ctx context.Context) string {
+	for {
 		select {
 		case <-ctx.Done():
+			return ""
 		case <-m.wake:
-			kind = manualScan
-		case <-time.After(time.Until(m.options.Interval.Next(time.Now()))):
-			kind = scheduledScan
+			return manualScan
+		case <-m.changed:
+		case <-time.After(time.Until(m.Interval().Next(time.Now()))):
+			return scheduledScan
 		}
+	}
+}
+
+// Interval returns when it scans.
+func (m *Monitor) Interval() schedule.Schedule {
+	m.lock.Lock()
+	defer m.lock.Unlock()
+	return m.interval
+}
+
+// SetInterval changes when it scans, from now on.
+func (m *Monitor) SetInterval(interval schedule.Schedule) {
+	m.lock.Lock()
+	defer m.lock.Unlock()
+	if m.earlier == nil {
+		before := m.interval
+		m.earlier = &before
+	}
+	m.interval = interval
+	select {
+	case m.changed <- struct{}{}:
+	default: // it still has to notice an earlier change
 	}
 }
 
@@ -141,11 +175,17 @@ func (m *Monitor) State() State {
 	return State{Scanning: m.scanning, LastScan: m.lastScan, Targets: slices.Clone(m.states)}
 }
 
-// Rules returns when a silent device counts as offline. The grace period allows for as many scans as may be missed.
+// Rules returns when a silent device counts as offline. The grace period allows for as many scans as may be missed. Until the first
+// round after a change of the interval, the earlier one counts too, as a shorter one would take the wait so far for a gap.
 func (m *Monitor) Rules() store.Rules {
 	m.lock.Lock()
 	defer m.lock.Unlock()
-	return store.Rules{Missed: m.options.Missed, Grace: m.options.Interval.Grace(time.Now(), m.options.Missed, m.duration)}
+	now := time.Now()
+	grace := m.interval.Grace(now, m.options.Missed, m.duration)
+	if m.earlier != nil {
+		grace = max(grace, m.earlier.Grace(now, m.options.Missed, m.duration))
+	}
+	return store.Rules{Missed: m.options.Missed, Grace: grace}
 }
 
 func (m *Monitor) begin(kind string) {
@@ -192,7 +232,7 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 
 	now := time.Now()
 	m.lock.Lock()
-	m.scanning, m.lastScan, m.states = false, &now, states
+	m.scanning, m.lastScan, m.states, m.earlier = false, &now, states, nil
 	m.lock.Unlock()
 	if len(recorded.Moved) > 0 {
 		m.group.Go(func() { m.followUp(ctx, recorded, from) })

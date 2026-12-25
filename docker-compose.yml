@@ -41,8 +41,9 @@ services:
       IFACES: ""  # network interfaces, separated by spaces, such as eth0 wlan0
       OFFLINE_AFTER_MISSED_SCANS: "3"  # how many scans in a row a device may miss before it is offline
       PRESENCE_RETENTION_DAYS: "365"   # how long to keep uptime data
-      SCAN_INTERVAL: "5m"  # the wait between scans, such as 30s or 1h, or a cron schedule, such as @hourly or */15 * * * *
       SCANS: ""  # more subnets, separated by commas, such as eth0:192.168.5.0/24
+      # Only for the first start of a new instance. After that, change it on the Settings page
+      SCAN_INTERVAL: "5m"  # the wait between scans, such as 30s or 1h, or a cron schedule, such as @hourly or */15 * * * *
       # Only for the first start of a new instance. After that, change these on the Labels page
       CATEGORIES: "Phone:smartphone,Laptop:laptop,Desktop:monitor-pc,Router:router,TV:tv-minimal,Smart hub:house,Webcam:webcam,Mini-PC:computer,Washing Machine:washing-machine,Dryer:washing-machine"  # name:icon. Every icon: https://lucide.dev/icons
       OWNERS: "${OWNERS:-}"  # people, separated by commas, such as Alice,Ben

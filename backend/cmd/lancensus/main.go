@@ -20,6 +20,7 @@ import (
 	"github.com/zodac/LANCensus/internal/monitor"
 	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/portscan"
+	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/store"
 	"github.com/zodac/LANCensus/internal/vendors"
 	"github.com/zodac/LANCensus/internal/web"
@@ -62,8 +63,7 @@ func run(ctx context.Context) error {
 	}
 	time.Local = settings.Location
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: settings.LogLevel})))
-	slog.Info("Starting LANCensus", "version", version, "scanInterval", settings.ScanInterval.String(),
-		"oidc", settings.OIDC.Enabled, "password", settings.Password.Enabled)
+	slog.Info("Starting LANCensus", "version", version, "oidc", settings.OIDC.Enabled, "password", settings.Password.Enabled)
 	if !settings.OIDC.Enabled && !settings.Password.Enabled {
 		slog.Warn("There is no sign-in: everybody who can reach this address is an administrator", "address", settings.Listen)
 	}
@@ -86,6 +86,10 @@ func run(ctx context.Context) error {
 			"categories", len(settings.Categories), "owners", len(settings.Owners), "rooms", len(settings.Rooms))
 	}
 	if err = seedNotifications(ctx, devices, settings.Notifications); err != nil {
+		return err
+	}
+	interval, err := seedScanInterval(ctx, devices, settings.ScanInterval)
+	if err != nil {
 		return err
 	}
 	makers, err := vendors.Load()
@@ -116,12 +120,12 @@ func run(ctx context.Context) error {
 	defer stop()
 
 	options := monitor.Options{
-		Interfaces: settings.Interfaces, Scans: settings.Scans, Interval: settings.ScanInterval, Missed: settings.OfflineAfterMissedScans,
+		Interfaces: settings.Interfaces, Scans: settings.Scans, Interval: interval, Missed: settings.OfflineAfterMissedScans,
 		Retention: time.Duration(settings.PresenceRetentionDays) * 24 * time.Hour,
 		Vendor:    makers.Name, Lookup: monitor.LookupName, Notifier: notifier,
 	}
 	api := &web.API{
-		Version: version, ScanInterval: settings.ScanInterval.String(), AppURL: settings.AppURL,
+		Version: version, AppURL: settings.AppURL,
 		Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon}, Icons: icons,
 		Store: devices, Ports: portscan.New(ctx), Vendor: makers.Name, Wake: arp.Wake, Notifier: notifier,
 	}
@@ -139,6 +143,22 @@ func run(ctx context.Context) error {
 
 	group.Go(func() { scans.Run(ctx) })
 	return web.Serve(ctx, settings.Listen, web.Handler(devices, api, ui))
+}
+
+// seedScanInterval stores the interval of a new instance, and returns and logs the one in use.
+func seedScanInterval(ctx context.Context, devices *store.Store, setting schedule.Schedule) (schedule.Schedule, error) {
+	if _, err := devices.SeedScanInterval(ctx, setting); err != nil {
+		return schedule.Schedule{}, err
+	}
+	used, err := devices.ScanInterval(ctx)
+	if err != nil {
+		return schedule.Schedule{}, err
+	}
+	slog.Info("Scan interval", "interval", used.String())
+	if used.String() != setting.String() {
+		slog.Info("SCAN_INTERVAL isn't used, as it only counts at the first start. The interval is changed on the Settings page")
+	}
+	return used, nil
 }
 
 // seedNotifications stores the settings of a new instance, and logs those in use.

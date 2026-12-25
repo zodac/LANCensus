@@ -11,6 +11,7 @@ import (
 
 	"github.com/zodac/LANCensus/internal/config"
 	"github.com/zodac/LANCensus/internal/database"
+	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/testdb"
 )
 
@@ -454,4 +455,32 @@ func TestNotificationSettingsAreSeededOnce(t *testing.T) {
 			t.Errorf("got %+v, error %v", got, err)
 		}
 	}
+}
+
+// The old app let the environment override what was saved in the app.
+func TestScanIntervalIsSeededOnce(t *testing.T) {
+	f := newFixture(t)
+	check := func(want string) {
+		t.Helper()
+		if got, err := f.ScanInterval(t.Context()); err != nil || got.String() != want {
+			t.Errorf("got %s, error %v, want %s", got, err, want)
+		}
+	}
+	seed := func(wait time.Duration, want bool) {
+		t.Helper()
+		if seeded, err := f.SeedScanInterval(t.Context(), schedule.Every(wait)); err != nil || seeded != want {
+			t.Errorf("seeded %t, error %v", seeded, err)
+		}
+	}
+	seed(time.Minute, true)
+	check("1m")
+	hourly, err := schedule.Parse("@hourly")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.SetScanInterval(t.Context(), hourly); err != nil {
+		t.Fatal(err)
+	}
+	seed(2*time.Minute, false)
+	check("@hourly")
 }
