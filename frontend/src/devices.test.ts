@@ -177,7 +177,7 @@ test("times are relative", () => {
 })
 
 test("uptime sorts by the share of the scanned hours, and a device without any goes last", () => {
-    const always = device(1, { hours: ["unknown", "online"] })
+    const always = device(1, { hours: ["failed", "unknown", "online"] })
     const half = device(2, { hours: ["offline", "online"] })
     const mostly = device(5, { hours: ["partial", "online"] })
     const never = device(3, { hours: ["offline", "offline"] })

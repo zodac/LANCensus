@@ -10,6 +10,9 @@ INSERT INTO coverage VALUES
     ('eth0:192.168.1.0/24', now() - interval '80 days', now() - interval '13 days'),
     ('eth0:192.168.1.0/24', now() - interval '11 days 12 hours', now());
 
+-- For the first half of it the scans failed, and then there were none
+INSERT INTO failure VALUES ('eth0:192.168.1.0/24', now() - interval '13 days', now() - interval '12 days 6 hours');
+
 CREATE TEMP TABLE demo (name text, device_type text, owner text, room text, known boolean, notes text) ON COMMIT DROP;
 INSERT INTO demo VALUES
     ('Router', 'Network', NULL, 'Hallway', true, ''),

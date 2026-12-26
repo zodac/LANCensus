@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/zodac/LANCensus/internal/arp"
@@ -401,6 +402,31 @@ func TestFailureFromTheStart(t *testing.T) {
 			t.Errorf("got %+v", targets)
 		}
 	}
+}
+
+func TestFailuresAreStored(t *testing.T) {
+	pool := testdb.Empty(t)
+	network := &fakeNetwork{replies: answers(1, "192.168.1.2")}
+	stored := func(m *Monitor, want ...string) {
+		t.Helper()
+		m.scanAll(t.Context(), scheduledScan)
+		rows, err := pool.Query(t.Context(), "SELECT target FROM failure ORDER BY 1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := pgx.CollectRows(rows, pgx.RowTo[string]); err != nil || !slices.Equal(got, want) {
+			t.Errorf("failures of %q, want %q, error %v", got, want, err)
+		}
+	}
+	m, _ := newMonitorOn(t, pool, network, nil)
+	stored(m)
+	network.set(func() { network.scanError = errors.New("no carrier") })
+	stored(m, "eth0:192.168.1.0/24")
+	stored(m, "eth0:192.168.1.0/24")
+	// After a start nothing is known of the interface, or not even which it is
+	network.set(func() { network.scanError, network.routeError = nil, errors.New("no route") })
+	m, _ = newMonitorOn(t, pool, network, nil)
+	stored(m, store.EveryTarget, "eth0:192.168.1.0/24")
 }
 
 func TestOneMessageForOneScan(t *testing.T) {

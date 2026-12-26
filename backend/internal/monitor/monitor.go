@@ -212,17 +212,7 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	if ctx.Err() != nil {
 		return
 	}
-	failed := 0
-	for _, s := range states {
-		if s.Error != "" {
-			failed++
-		}
-	}
-	var err error
-	if failed > 0 {
-		err = m.limited(ctx, func(ctx context.Context) error { return m.store.Settle(ctx, time.Now(), m.Rules()) })
-	}
-	m.failures.report("Couldn't update the devices of a failed scan", err)
+	failed := m.recordFailures(ctx, states)
 	recorded, from := combine(results, targets)
 	alerts, offlineHours := m.alerts(ctx)
 	m.prune(ctx)
@@ -240,6 +230,26 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 		m.retryNames(ctx, recorded.Moved)
 	}
 	m.send(ctx, alertMessages(alerts, offlineHours), readdressedMessages(recorded.Readdressed), scanningMessages(before, states))
+}
+
+// recordFailures stores which targets failed, and returns how many.
+func (m *Monitor) recordFailures(ctx context.Context, states []TargetState) int {
+	failed := []string{}
+	for _, s := range states {
+		switch {
+		case s.Error == "":
+		case s.Target == defaultRoute:
+			failed = append(failed, store.EveryTarget)
+		default:
+			failed = append(failed, s.Target)
+		}
+	}
+	var err error
+	if len(failed) > 0 {
+		err = m.limited(ctx, func(ctx context.Context) error { return m.store.Fail(ctx, failed, time.Now(), m.Rules()) })
+	}
+	m.failures.report("Couldn't update the devices of a failed scan", err)
+	return len(failed)
 }
 
 // limited asks something of the database, and gives up after a while.

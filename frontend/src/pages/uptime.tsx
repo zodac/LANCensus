@@ -3,14 +3,14 @@ import type { Hour, Uptime } from "../api"
 import { clock, exact } from "../format"
 import { statusNames } from "../parts"
 import { state } from "../state"
-import { BAR, bars, blocks, percentText, windows } from "../uptime"
+import { BAR, bars, blocks, percentText, windows, type Bar } from "../uptime"
 
 const HOUR = 3_600_000
-const barNames: Record<Hour, string> = { ...statusNames, partial: "Partly online" }
-const barKinds: Hour[] = ["online", "partial", "offline", "unknown"]
+const barNames: Record<Hour, string> = { ...statusNames, partial: "Partly online", failed: "Failed scan" }
+const barKinds: Bar[] = ["online", "partial", "offline", "failed"]
 
 // A bar for each part of a time. One shape for each status, and the text of only the bar under the mouse, as a long list of devices has
-// thousands of bars. A status differs in height as well as in colour.
+// thousands of bars. A status differs in height as well as in colour, and unknown is a gap.
 function Bars(props: { bars: Hour[], label: string, class?: string, times(index: number): string }): JSX.Element {
     const [pointed, setPointed] = createSignal<number>()
     const point = (event: PointerEvent & { currentTarget: Element }): void => {
@@ -47,7 +47,7 @@ export function UptimePanel(props: { uptime: Uptime | undefined }): JSX.Element 
     const [days, setDays] = createSignal(30)
     const percent = (of: number): string => props.uptime ? percentText(props.uptime.percentages.find(one => one.days === of)?.percent) : "…"
     const chosen = createMemo(() => windows.find(one => one.days === days()) ?? windows[0])
-    const all = createMemo(() => blocks(props.uptime?.timeline ?? [], days(), chosen()?.hours ?? 1, state.now))
+    const all = createMemo(() => blocks(props.uptime ?? { timeline: [], failures: [] }, days(), chosen()?.hours ?? 1, state.now))
     const times = (index: number): string => {
         const at = (milliseconds = 0): string => exact(new Date(milliseconds).toISOString())
         return `${at(all()[index]?.from)} to ${at(all()[index]?.until)}`
@@ -70,7 +70,7 @@ export function UptimePanel(props: { uptime: Uptime | undefined }): JSX.Element 
                 <li><span class="swatch-online" />Online</li>
                 <li><span class="swatch-partial" />Partly online</li>
                 <li><span class="swatch-offline" />Offline</li>
-                <li><span class="swatch-unknown" />Unknown</li>
+                <li><span class="swatch-failed" />Failed scan</li>
             </ul>
         </section>
     )

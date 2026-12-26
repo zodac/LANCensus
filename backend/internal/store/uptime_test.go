@@ -155,7 +155,7 @@ func (f fixture) wantHours(minute int, mac, want string) {
 	f.t.Helper()
 	got := ""
 	for _, status := range f.deviceOf(minute, mac).Hours {
-		got += map[Status]string{Online: "n", Partial: "a", Offline: "f", Unknown: "u"}[status]
+		got += map[Status]string{Online: "n", Partial: "a", Offline: "f", Unknown: "u", Failed: "x"}[status]
 	}
 	if want = strings.Repeat("u", hoursShown-len(want)) + want; got != want {
 		f.t.Errorf("minute %d: the hours of %s are %s, want %s", minute, mac, got, want)
@@ -196,6 +196,63 @@ func TestHours(t *testing.T) {
 	f.wantHours(300, "00:00:00:00:00:77", "") // never seen
 }
 
+func (f fixture) fail(minute int, targets ...string) {
+	f.t.Helper()
+	if err := f.Fail(f.t.Context(), targets, at(minute), rules); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// wantFailures checks the failures of the last 90 days, as "10-20, 30-30" in minutes.
+func (f fixture) wantFailures(minute int, mac, want string) {
+	f.t.Helper()
+	u, err := f.Uptime(f.t.Context(), f.deviceOf(minute, mac).ID, at(minute), rules)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	got := []string{}
+	for _, one := range u.Failures {
+		got = append(got, fmt.Sprintf("%.0f-%.0f", one.From.Sub(start).Minutes(), one.Until.Sub(start).Minutes()))
+	}
+	if got := strings.Join(got, ", "); got != want {
+		f.t.Errorf("minute %d: the failures of %s are %q, want %q", minute, mac, got, want)
+	}
+}
+
+// Failed scans are told apart from none at all, which is what a stopped app leaves.
+func TestFailuresAreNotGaps(t *testing.T) {
+	f := newFixture(t)
+	f.fail(0, lan) // before the device was ever seen
+	f.scan(60, lan, see(macA, "192.168.1.10"))
+	f.scan(60, other, see(macB, "192.168.5.2"))
+	f.scan(65, lan, see(macA, "192.168.1.10"))
+	f.fail(68, lan) // only once, which hides nothing
+	f.scan(70, lan, see(macA, "192.168.1.10"))
+	for minute := 125; minute <= 175; minute += 5 {
+		f.fail(minute, lan)
+	}
+	f.wantFailures(177, macA, "68-68, 125-177") // it still fails
+	f.fail(310, lan)                            // one scan after the app was stopped, as with each of a slow schedule
+	f.wantFailures(420, macA, "68-68, 125-175, 310-310")
+	f.wantHours(420, macA, "nxuuxu")
+	f.wantUptime(420, macA, 30, 100, "online 60-70") // they count for nothing
+	f.wantFailures(420, macB, "")
+	f.wantHours(420, macB, "nuuuuu")
+
+	// Without the subnets of an interface, or without any interface
+	f.fail(430, "eth9")
+	f.wantHours(480, macA, "nxuuxuu")
+	f.fail(430, strings.Split(lan, ":")[0])
+	f.wantHours(480, macA, "nxuuxux")
+	f.fail(490, EveryTarget)
+	f.wantHours(540, macA, "nxuuxuxx")
+
+	if err := f.Prune(t.Context(), at(400)); err != nil {
+		t.Fatal(err)
+	}
+	f.wantFailures(540, macA, "430-430, 490-490")
+}
+
 func TestPartsOfAnHour(t *testing.T) {
 	period := func(from, until time.Duration) Period { return Period{From: start.Add(from), Until: start.Add(until)} }
 	const m = time.Minute
@@ -217,7 +274,7 @@ func TestPartsOfAnHour(t *testing.T) {
 		"the end of the period": {[]Period{period(-60*m, 90*m)}, []Period{period(-60*m, 50*m)}, Partial},
 	} {
 		hours := []Status{Unknown}
-		fillHours(hours, slices.Clone(test.scanned), slices.Clone(test.online), start)
+		fillHours(hours, slices.Clone(test.scanned), slices.Clone(test.online), nil, start)
 		if hours[0] != test.want {
 			t.Errorf("%s: got %s, want %s", name, hours[0], test.want)
 		}

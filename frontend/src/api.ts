@@ -2,7 +2,8 @@
 import { createSignal } from "solid-js"
 
 export type Status = "online" | "offline" | "unknown"
-export type Hour = Status | "partial" // partial: online for a part of the hour, and offline for another
+// partial: online for a part of the hour, and offline for another. failed: its scans failed. unknown: there was none
+export type Hour = Status | "partial" | "failed"
 
 export interface Address {
     target: string
@@ -51,6 +52,7 @@ export interface Period {
 export interface Uptime {
     percentages: Array<{ days: number, percent: number | null }> // null: it wasn't scanned in that time
     timeline: Period[]
+    failures: Array<{ from: string, until: string }> // of scans. The two are the same if it was only one
 }
 
 export interface DeviceType {

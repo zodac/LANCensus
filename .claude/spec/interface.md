@@ -49,10 +49,11 @@ It opens with a short animation, except where the browser asks for reduced motio
 1. A header panel: icon, name with status and "New" beside it, and device type, owner and room below it (Decided), with small boxes for IP, MAC,
    vendor, last seen or how long it is online, and 30-day uptime. The vendor is the typed one, with the scanned one small below it (Decided), or
    otherwise each different one of its MACs, or "Unknown". There is no back arrow (Decided): the browser's own and the sidebar do that.
-2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the bars below them. The bars differ in
-   height, but their legend only in colour (Decided)), **Addresses** (each MAC with its IP on each target, DNS name if it has one, first and last
-   seen, and **Split**. Only for a device with several IPs, or several MACs, which could otherwise not be split (Decided)), **Network Tools**
-   (**Wake on LAN**, with only its button, and **Port Scan** below it (Decided)), and **Notes** (only if there are any, or while editing).
+2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the bars below them. The bars differ in height, but
+   their legend only in colour (Decided). Unknown is a gap, and not in the legend (Decided)), **Addresses** (each MAC with its IP on each target, DNS
+   name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could otherwise not be split
+   (Decided)), **Network Tools** (**Wake on LAN**, with only its button, and **Port Scan** below it (Decided)), and **Notes** (only if there are any,
+   or while editing).
 3. **Edit**, in the header, makes the details editable where they are, without a dialog, and the header looks the same and moves nothing (Decided):
    the name and the vendor are typed in their place, and a click on a label opens its menu. A missing label is a grey, dashed "Device type", "Owner"
    or "Room", as no real label is dashed. The status stays, and can't be changed. Beside it, only while editing, a green "Known" turns to "New" and
@@ -105,7 +106,7 @@ The page fades to the other theme (Decided), except where the browser asks for r
 | Online, and what a form did | `#4ade80` | `#166534` |
 | New | `#fbbf24` | `#92400e` |
 | Partly online, in the bars of the last day | `#fbbf24` | `#c08400` |
-| Unknown, in the bars | `#475569` | `#cbd5e1` |
+| Failed scan, in the bars | `#f87171` | `#dc2626` |
 | Errors, delete | `#fca5a5` | `#b91c1c` |
 
 - **Proposed:** offline is the quieter text colour, not red. A phone or laptop being off is normal at home, so red is kept for problems.

@@ -51,10 +51,35 @@ const closeEnded = `
 		WHERE a.mac = p.mac AND a.missed < $1
 			AND EXISTS (SELECT FROM coverage c WHERE c.target = a.target AND c.covered_until >= $2))`
 
-// Settle ends the presence of devices whose targets have gone unscanned for too long. A failed scan calls only this.
+// Settle ends the presence of devices whose targets have gone unscanned for too long.
 func (s *Store) Settle(ctx context.Context, at time.Time, rules Rules) error {
 	if _, err := s.pool.Exec(ctx, closeEnded, rules.Missed, at.Add(-rules.Grace)); err != nil {
 		return fmt.Errorf("end presence: %w", err)
+	}
+	return nil
+}
+
+// EveryTarget stands for all targets, when it isn't even known which there are.
+const EveryTarget = ""
+
+// Fail stores that the scans of these targets failed. It changes no device but what Settle does. A target can be only an interface, which
+// stands for each of its subnets.
+func (s *Store) Fail(ctx context.Context, targets []string, at time.Time, rules Rules) error {
+	if err := s.Settle(ctx, at, rules); err != nil {
+		return err
+	}
+	// Each extends its latest failure, or starts another after a gap
+	if _, err := s.pool.Exec(ctx, `
+		WITH extended AS (
+			UPDATE failure f SET failed_until = greatest(failed_until, $2)
+			WHERE target = ANY ($1) AND failed_until >= $3
+				AND failed_from = (SELECT max(failed_from) FROM failure WHERE target = f.target)
+			RETURNING target
+		)
+		INSERT INTO failure SELECT DISTINCT t, $2::timestamptz, $2::timestamptz FROM unnest($1::text[]) t
+		WHERE t NOT IN (SELECT target FROM extended)
+		ON CONFLICT DO NOTHING`, targets, at, at.Add(-rules.Grace)); err != nil {
+		return fmt.Errorf("store the failed scans: %w", err)
 	}
 	return nil
 }

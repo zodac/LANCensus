@@ -143,6 +143,7 @@ test("a device's page shows its uptime, and it can be muted", async ({ page, req
     await expect(page.locator(".facts")).toContainText(/Online for\s*(Less than a minute|\d+ minutes?)(?! ago)/)
     await page.getByRole("button", { name: "24 hours" }).click()
     await expect(page.getByText("Each bar is an hour")).toBeVisible()
+    await expect(page.locator(".legend li")).toHaveText(["Online", "Partly online", "Offline", "Failed scan"])
     await page.locator("svg.timeline").hover({ position: { x: 2, y: 5 } })
     await expect(page.locator("svg.timeline title")).toHaveText(/^Unknown: .* \d\d:00:00 to /) // before it was first seen
     await expect(page.getByRole("img", { name: "Online in the last 24 hours: 100%" })).toBeVisible()
@@ -404,7 +405,7 @@ test("a newer version is offered beside the version", async ({ page }) => {
 
 test("the list shows each device's last day, and fills the window", async ({ page }) => {
     // The app has only just started, and the current hour isn't shown
-    const hours = [...Array<string>(22).fill("unknown"), "partial", "online"]
+    const hours = [...Array<string>(22).fill("unknown", 1).fill("failed", 0, 1), "partial", "online"]
     await page.route("**/api/devices", async route => {
         const response = await route.fetch()
         const devices = await response.json() as object[]
@@ -413,6 +414,9 @@ test("the list shows each device's last day, and fills the window", async ({ pag
     await page.goto("/")
     const row = page.getByRole("row").filter({ hasText: process.env["WIFI_IP"] })
     const day = row.getByRole("img", { name: /^Online in 2 of the last 24 hours, 1 of them only partly$/ })
+    // Unknown hours are gaps, unlike the first, whose scans failed
+    await expect(day.locator("path.failed")).toHaveAttribute("d", "M0 10h5v10h-5z")
+    await expect(day.locator("path.unknown")).toHaveCount(0)
     // The last bar, which says its hour under the mouse
     await expect(day.locator("path.online")).toHaveAttribute("d", "M138 0h5v20h-5z")
     await day.hover({ position: { x: ((await day.boundingBox())?.width ?? 0) - 3, y: 5 } })

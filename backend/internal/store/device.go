@@ -24,6 +24,9 @@ const (
 
 	// Partial is only for an hour: online for a part of it, and offline for another.
 	Partial Status = "partial"
+
+	// Failed is only for an hour: nothing is known of it, as its scans failed.
+	Failed Status = "failed"
 )
 
 // Device is a device with everything known about it.

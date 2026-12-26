@@ -234,7 +234,7 @@ function filled(text = ""): string | undefined {
 
 // The share of the scanned hours of the last day in which it was online. Partly online is half an hour.
 function hoursOnline(device: Device): number | undefined {
-    const scanned = device.hours.filter(hour => hour !== "unknown")
+    const scanned = device.hours.filter(hour => hour !== "unknown" && hour !== "failed")
     return scanned.length === 0 ? undefined : scanned.reduce((total, hour) => total + (hour === "online" ? 1 : hour === "partial" ? 0.5 : 0), 0) / scanned.length
 }
 

@@ -1641,13 +1641,14 @@
           },
           "hours": {
             "type": "array",
-            "description": "The last 24 whole hours, the oldest first. Partial: both online and offline in that hour",
+            "description": "The last 24 whole hours, the oldest first. Partial: both online and offline in that hour. Failed: its scans failed. Unknown: there was no scan",
             "items": {
               "type": "string",
               "enum": [
                 "online",
                 "partial",
                 "offline",
+                "failed",
                 "unknown"
               ]
             }
@@ -1747,7 +1748,8 @@
         "description": "Not in the list of devices, nor where one is added or split off",
         "required": [
           "percentages",
-          "timeline"
+          "timeline",
+          "failures"
         ],
         "properties": {
           "percentages": {
@@ -1791,6 +1793,27 @@
                     "offline"
                   ]
                 },
+                "from": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "until": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "failures": {
+            "type": "array",
+            "description": "When scans failed in the last 90 days, from the first to the last in a row. The timeline counts where both have a time",
+            "items": {
+              "type": "object",
+              "required": [
+                "from",
+                "until"
+              ],
+              "properties": {
                 "from": {
                   "type": "string",
                   "format": "date-time"

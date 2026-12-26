@@ -23,6 +23,9 @@ type TargetState struct {
 	configured bool   // from ADDITIONAL_SUBNETS_TO_SCAN, and not from the interface's own address
 }
 
+// defaultRoute is what fails if the interface to scan can't be found, and was never known.
+const defaultRoute = "default route"
+
 // logTargets logs what is scanned at first, and when it changes.
 func (m *Monitor) logTargets(states []TargetState) {
 	names := func(states []TargetState) string {
@@ -107,7 +110,7 @@ func (m *Monitor) resolve(before []TargetState) ([]arp.Target, []TargetState) {
 	if len(interfaces) == 0 {
 		name, err := m.network.DefaultInterface()
 		if err != nil {
-			l.addFailed("", "default route", err)
+			l.addFailed("", defaultRoute, err)
 		} else {
 			interfaces = []string{name}
 		}

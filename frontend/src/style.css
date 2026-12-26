@@ -26,7 +26,7 @@
     --online: light-dark(#166534, #4ade80);
     --new: light-dark(#92400e, #fbbf24);
     --partial: light-dark(#c08400, #fbbf24);
-    --unknown: light-dark(#cbd5e1, #475569);
+    --failed: light-dark(#dc2626, #f87171);
     --problem: light-dark(#b91c1c, #fca5a5);
     --sky: light-dark(#075985, #38bdf8);
     --violet: light-dark(#5b21b6, #c4b5fd);
@@ -1270,10 +1270,10 @@ td.uptime {
     background: var(--quiet);
 }
 
-.timeline .unknown,
-.swatch-unknown {
-    fill: var(--unknown);
-    background: var(--unknown);
+.timeline .failed,
+.swatch-failed {
+    fill: var(--failed);
+    background: var(--failed);
 }
 
 .legend {
