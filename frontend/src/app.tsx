@@ -102,7 +102,7 @@ function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
                         <summary aria-label={`Logged in as ${user().name}`}><Icon name="user" /><span class="wide">{user().name}</span></summary>
                         <div class="panel">
                             <b>{user().name}</b>
-                            <span class="quiet">{user().role === "admin" ? "Administrator" : "Viewer: may look, but not change anything"}</span>
+                            <span class="quiet">{user().role === "admin" ? "Administrator" : "Viewer"}</span>
                             <button type="button" onClick={() => void signOut()}>Log out</button>
                         </div>
                     </details>

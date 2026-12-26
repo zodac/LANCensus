@@ -28,8 +28,9 @@ There is no list of the routes here. Read the one you need, such as with
    own settings, as sessions already name their issuer.
 3. Access comes from groups: `OIDC_USER_GROUP` may view the devices, and `OIDC_ADMIN_GROUP` may do everything. Viewers have no
    Labels, Settings or API page (Decided), and the server refuses them the notification settings, the backup, and Swagger UI with the description of
-   the API. Neither group means no access. Groups are the only way in (Decided), so a provider without them, such as Google, can't be used. They are
-   read from the ID token or the user info, in the claim `OIDC_GROUPS_CLAIM`.
+   the API. Neither group means no access, and the login page says so, as it does when the provider itself answers `access_denied`. Groups are the
+   only way in (Decided), so a provider without them, such as Google, can't be used. They are read from the ID token or the user info, in the claim
+   `OIDC_GROUPS_CLAIM`.
 4. **It fails closed.** With OIDC enabled and the provider unreachable, nobody new signs in, and it is tried again at each sign-in. A missing OIDC
    setting stops startup. So does an issuer over http, even on this machine (Decided), as its answers could be forged, and an `APP_URL` over http
    (Decided), as others could read the session cookie. The app serves only http, so OIDC needs a reverse proxy or similar in front of it.

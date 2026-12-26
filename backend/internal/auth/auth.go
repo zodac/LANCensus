@@ -56,12 +56,13 @@ const (
 	longestLogged = 500 // of a text from outside, as anybody could otherwise fill the log
 
 	callbackPath = "/auth/callback"
+	accessDenied = "access_denied" // OAuth's error for a user whom the provider doesn't let in, such as by a rule about groups
 )
 
 // Why signing in failed, for the sign-in page (frontend/src/pages/sign-in.tsx). The log has the details.
 const (
 	failed      = "failed"
-	denied      = "denied" // signed in, but in neither group
+	denied      = "denied" // in neither group, or refused by the provider's own rules
 	unreachable = "unreachable"
 	expired     = "expired" // took too long, or came from another browser
 	signedOut   = "out"     // not a failure, but it stops the page from going straight back to the provider
@@ -174,7 +175,11 @@ func (a *Auth) Finish(w http.ResponseWriter, r *http.Request) {
 	}
 	if code := query.Get("error"); code != "" {
 		slog.Warn("The OIDC provider refused a sign-in", "error", shorten(code), "description", shorten(query.Get("error_description")))
-		a.giveUp(w, r, failed)
+		why := failed
+		if code == accessDenied {
+			why = denied
+		}
+		a.giveUp(w, r, why)
 		return
 	}
 	session, err := a.provider.finish(r.Context(), query.Get("code"), begun)

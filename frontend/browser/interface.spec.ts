@@ -293,7 +293,7 @@ test("a stranger sees only the sign-in page", async ({ page }) => {
     page.on("request", request => asked.push(new URL(request.url()).pathname))
     await pretendToBe(page, null)
     await page.goto("/devices/1?sign-in=denied")
-    await expect(page.getByRole("alert")).toHaveText("Your account isn't in a group that may use Tom & Jerry.")
+    await expect(page.getByRole("alert")).toHaveText("You are not authorised to view this application.")
     await expect(page.getByRole("link", { name: "Log in with Authelia" })).toHaveAttribute("href", "/auth/login?to=%2Fdevices%2F1")
     await expect(page.getByRole("navigation")).toHaveCount(0)
     expect(asked.filter(path => path.startsWith("/api/"))).toEqual(["/api/me"])
@@ -359,7 +359,7 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
         await expect(page.getByText("There is no such page.")).toBeVisible()
     }
     await page.getByLabel("Logged in as Zoë").click()
-    await expect(page.getByText("Viewer: may look")).toBeVisible()
+    await expect(page.getByText("Viewer", { exact: true })).toBeVisible()
     await expect(page.getByRole("button", { name: "Log out" })).toBeVisible()
 })
 

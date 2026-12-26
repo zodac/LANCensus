@@ -7,7 +7,7 @@ import { appTitle, begin, me } from "../state"
 // What the server puts in the address when signing in fails (backend/internal/auth/auth.go)
 const problems: Record<string, string> = {
     failed: "Logging in didn't work. The app's log says why.",
-    denied: `Your account isn't in a group that may use ${appTitle}.`,
+    denied: "You are not authorised to view this application.",
     unreachable: "The login service can't be reached. Try again in a moment.",
     expired: "That took too long, or began in another browser. Try again.",
 }

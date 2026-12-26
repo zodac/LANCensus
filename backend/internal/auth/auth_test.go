@@ -293,7 +293,7 @@ func TestBadSignInsAreRefused(t *testing.T) {
 		"another sign-in":  func(i *issuer) { i.token["nonce"] = "old" },
 		"too old":          func(i *issuer) { i.token["exp"] = time.Now().Add(-time.Minute).Unix() },
 		"another person":   func(i *issuer) { i.info["sub"] = "43" },
-		"refused":          func(i *issuer) { i.refuse = "access_denied" },
+		"refused":          func(i *issuer) { i.refuse = "server_error" },
 		"no ID in details": func(i *issuer) { i.info = map[string]any{} },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -305,6 +305,15 @@ func TestBadSignInsAreRefused(t *testing.T) {
 				t.Errorf("ended at %s with %d sessions", got, len(a.sessions))
 			}
 		})
+	}
+}
+
+func TestProviderCanDenyAccess(t *testing.T) {
+	i := newIssuer(t)
+	i.refuse = "access_denied"
+	a := newApp(t, i.server.URL, nil)
+	if got := a.open(a.server.URL + "/auth/login"); got != "/?sign-in=denied" || len(a.sessions) != 0 {
+		t.Errorf("ended at %s with %d sessions", got, len(a.sessions))
 	}
 }
 
