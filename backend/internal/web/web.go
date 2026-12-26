@@ -87,7 +87,7 @@ func checkDatabase(database Pinger) http.HandlerFunc {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
-		w.WriteHeader(http.StatusOK)
+		writeJSON(w, r, http.StatusOK, map[string]string{"status": "OK"})
 	}
 }
 

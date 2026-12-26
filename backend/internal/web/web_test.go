@@ -30,11 +30,12 @@ func TestHealth(t *testing.T) {
 		method, path string
 		err          error
 		want         int
+		body         string
 	}{
-		{http.MethodGet, "/healthz", nil, http.StatusOK},
-		{http.MethodGet, "/healthz", errors.New("password=hunter2"), http.StatusServiceUnavailable},
-		{http.MethodPost, "/healthz", nil, http.StatusMethodNotAllowed},
-		{http.MethodGet, "/", nil, http.StatusNotFound},
+		{http.MethodGet, "/healthz", nil, http.StatusOK, `{"status":"OK"}`},
+		{http.MethodGet, "/healthz", errors.New("password=hunter2"), http.StatusServiceUnavailable, ""},
+		{http.MethodPost, "/healthz", nil, http.StatusMethodNotAllowed, ""},
+		{http.MethodGet, "/", nil, http.StatusNotFound, ""},
 	} {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequestWithContext(t.Context(), test.method, test.path, http.NoBody)
@@ -42,8 +43,8 @@ func TestHealth(t *testing.T) {
 		if recorder.Code != test.want {
 			t.Errorf("%s %s with error %v: got %d, want %d", test.method, test.path, test.err, recorder.Code, test.want)
 		}
-		if test.path == "/healthz" && test.method == http.MethodGet && recorder.Body.Len() != 0 {
-			t.Errorf("the answer gives details: %q", recorder.Body)
+		if test.path == "/healthz" && test.method == http.MethodGet && strings.TrimSpace(recorder.Body.String()) != test.body {
+			t.Errorf("with error %v: got %q, want %q", test.err, recorder.Body, test.body)
 		}
 	}
 }

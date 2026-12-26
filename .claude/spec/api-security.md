@@ -15,7 +15,8 @@ There is no list of the routes here. Read the one you need, such as with
 `jq '.paths["/api/devices/{id}"]' backend/internal/web/openapi.json`, and never the whole file. What it leaves out:
 
 - `GET /auth/login` and `GET /auth/callback` are the OpenID Connect sign-in.
-- `GET /healthz` answers 200 if the database does, without a sign-in or any details.
+- `GET /healthz` answers 200 and `{"status":"OK"}` if the database does, and otherwise 503 with no body, without a sign-in or any details.
+- `GET /favicon.ico` is `/favicon` again, as browsers look there when an answer isn't a page, such as `/healthz`.
 - `GET /api/status` names a newer version only to administrators.
 
 ## Security

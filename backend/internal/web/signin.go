@@ -37,6 +37,7 @@ var open = map[string]bool{
 	"GET /api-docs":       true,
 	"GET /logo":           true,
 	"GET /favicon":        true,
+	"GET /favicon.ico":    true,
 	"GET /assets/{name}":  true,
 	"GET /icons/{name}":   true,
 }

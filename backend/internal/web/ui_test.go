@@ -36,6 +36,7 @@ func TestInterface(t *testing.T) {
 		{"/swagger-ui", "the API", "text/html", "no-cache", 200},
 		{"/logo", "<svg/>", "image/svg+xml", "no-cache", 200},
 		{"/favicon", "<svg/>", "image/svg+xml", "no-cache", 200},
+		{"/favicon.ico", "<svg/>", "image/svg+xml", "no-cache", 200},
 		{"/assets/index-abc.js", "script", "text/javascript", "public, max-age=31536000, immutable", 200},
 		{"/assets/tags-abc.js", string(compressed(t, "words")), "text/javascript", "public, max-age=31536000, immutable", 200},
 		{"/assets/text-a.woff2", "letters", "font/woff2", "public, max-age=31536000, immutable", 200},
@@ -77,6 +78,7 @@ func TestBrand(t *testing.T) {
 		{Brand{Logo: logo}, "/logo", "logo", "image/png"},
 		{Brand{Logo: logo}, "/favicon", "logo", "image/png"},
 		{Brand{Logo: logo, Favicon: icon}, "/favicon", "icon", "image/x-icon"},
+		{Brand{Logo: logo, Favicon: icon}, "/favicon.ico", "icon", "image/x-icon"},
 		{Brand{Favicon: icon}, "/logo", "<svg/>", "image/svg+xml"},
 	} {
 		recorder := httptest.NewRecorder()

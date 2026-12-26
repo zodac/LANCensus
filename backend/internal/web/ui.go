@@ -39,7 +39,9 @@ func registerUI(mux *routes, files fs.FS, brand Brand, icons Icons) {
 	}
 	mux.HandleFunc("GET /swagger-ui", serveSwagger(files))
 	mux.HandleFunc("GET /logo", serveImage(files, brand.Logo))
-	mux.HandleFunc("GET /favicon", serveImage(files, cmp.Or(brand.Favicon, brand.Logo)))
+	favicon := serveImage(files, cmp.Or(brand.Favicon, brand.Logo))
+	mux.HandleFunc("GET /favicon", favicon)
+	mux.HandleFunc("GET /favicon.ico", favicon) // where browsers look when an answer isn't a page, such as /healthz
 	mux.HandleFunc("GET /icons/{name}", icons.serve)
 	mux.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {
 		serveAsset(w, r, files, "assets/"+r.PathValue("name"))

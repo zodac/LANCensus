@@ -1470,7 +1470,25 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "The database answers"
+            "description": "The database answers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "OK"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "503": {
             "description": "The database doesn't answer"
