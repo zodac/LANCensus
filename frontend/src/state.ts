@@ -2,7 +2,7 @@
 import { batch, createMemo, createRoot, createSignal } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { get, post, setSignedOut, SignedOutError, type AppStatus, type Device, type DeviceType, type Label, type Me } from "./api"
-import { arrange, usualColumns, type ColumnChoice } from "./columns"
+import { arrange, drawnColumns, usualColumns, type ColumnChoice } from "./columns"
 import { pageSizes, usualPageSize, type Column, type Filters, type Sort } from "./devices"
 import { messageOf } from "./format"
 
@@ -153,14 +153,21 @@ interface View {
     pageSize: number
 }
 
-export const anyFilters: Filters = { tab: "all", deviceType: "", owner: "", room: "", target: "" }
+export const anyFilters: Filters = { tab: "all", deviceType: [], owner: [], room: [], target: [] }
+
+// A menu had only one value before, and "" for none.
+function rememberedFilters(saved: Partial<Record<keyof Filters, unknown>> = {}): Filters {
+    const values = (value: unknown): string[] => (Array.isArray(value) ? value as unknown[] : [value]).filter(one => typeof one === "string" && one !== "") as string[]
+    const tab = (["online", "offline", "new"] as const).find(one => one === saved.tab) ?? "all"
+    return { tab, deviceType: values(saved.deviceType), owner: values(saved.owner), room: values(saved.room), target: values(saved.target) }
+}
 
 function rememberedView(): View {
     const view: View = { filters: anyFilters, sort: { column: "ip", descending: false }, columns: usualColumns, pageSize: usualPageSize }
     try {
         const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}") as Partial<View>
         return {
-            filters: { ...view.filters, ...saved.filters }, sort: { ...view.sort, ...saved.sort }, columns: arrange(saved.columns),
+            filters: rememberedFilters(saved.filters), sort: { ...view.sort, ...saved.sort }, columns: arrange(saved.columns),
             pageSize: pageSizes.find(size => size === saved.pageSize) ?? usualPageSize,
         }
     } catch {
@@ -195,7 +202,9 @@ export function pageSize(): number {
     return view().pageSize
 }
 
-export const shownColumns = createRoot(() => createMemo((): Column[] => columns().filter(one => one.shown).map(one => one.column)))
+export const shownColumns = createRoot(() => createMemo((): Column[] => drawnColumns(columns(), state.devices), undefined, {
+    equals: (before, after) => before.join() === after.join(), // or each refresh would go through every row
+}))
 
 export function changeView(change: { filters?: Partial<Filters>, sort?: Sort, columns?: ColumnChoice[], pageSize?: number }): void {
     const next = {

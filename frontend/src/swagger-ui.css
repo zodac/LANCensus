@@ -3,6 +3,15 @@ body {
     margin: 0;
 }
 
+html {
+    scrollbar-color: #94a3b8 transparent;
+    scrollbar-width: thin;
+}
+
+html.dark-mode {
+    scrollbar-color: #475569 transparent;
+}
+
 html,
 html .swagger-ui {
     background: #ffffff;

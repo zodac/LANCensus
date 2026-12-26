@@ -2,15 +2,16 @@
 
 ## Devices
 
-- **List:** name, device type, owner, room, IP (a link to `http://<ip>`), MAC, vendor, last seen or online since, uptime of the last day, new,
-  online. Refreshes every minute without losing the search, filters, sort or an edit in progress.
-- **Search** by any text shown except times, and by DNS name. Every word must match. **Filter** by device type, owner, room, target, new and
-  online, in any combination. **Sort** by any column, with IPs in numeric order. Empty cells sort last. The browser remembers filters,
-  sort and columns.
+- **List:** name, device type, owner, room, IP and DNS name (links to `http://<ip>` and `http://<name>`), MAC, vendor, last seen or online since,
+  uptime of the last day, new, online. Refreshes every minute without losing the search, filters, sort or an edit in progress.
+- **Search** by name, MAC, IP with its DNS name, and vendor (Decided). Every word must match. **Filter** by device type, owner, room, target, new and
+  online, in any combination, and by several values of the first four at once (Decided). **Sort** by any column, with IPs in numeric order. Empty
+  cells sort last. The browser remembers filters, sort and columns.
 - **Counts** of total, online, offline and new devices, as the tiles in [Device list](interface.md#device-list) describe.
-- **Edit** name, device type, owner, room, vendor, notes, new and muted. The interface calls a device new until a person turns that off (Decided). The
-  database and the API store the opposite, `known`. A typed vendor is shown, searched and sorted by instead of the scanned ones, until it is cleared
-  (Decided). Names may hold any character, `/` included.
+- **Edit** name, device type, owner, room, vendor, DNS name, notes, new and muted. The interface calls a device new until a person turns that off
+  (Decided). The database and the API store the opposite, `known`. A typed vendor is shown, searched and sorted by instead of the scanned ones, until
+  it is cleared (Decided). So is a typed DNS name (Decided), which must be a host's, as it becomes a link. It creates no record in DNS. Names may
+  hold any character, `/` included.
 - **Add** a device by hand from its MAC, with an optional name. It doesn't start as new. A MAC that already exists returns the existing device and
   changes nothing.
 - **Delete** one or several, after a confirmation. A deleted device that is seen again returns as new.
@@ -37,8 +38,8 @@ the settings, gets the next preset.
 ## Backup and restore
 
 - **Backup** is one JSON file, exported on the Settings page: device types, owners, rooms, and devices with every detail that a person entered (name,
-  device type, owner, room, vendor, notes, known, muted) and each MAC with its vendor, DNS name, first and last seen, and last IP on each target.
-  A detail that becomes editable later goes in it too.
+  device type, owner, room, vendor, DNS name, notes, known, muted) and each MAC with its vendor, DNS name, first and last seen, and last IP on each
+  target. A detail that becomes editable later goes in it too.
 - The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
 - It leaves out presence, coverage, the scan interval and the notification settings. PostgreSQL's own `pg_dump` keeps everything.
 - **Restore** works on a system that has scanned already. Devices are matched by MAC, and the backup wins: its details, and which MACs are one

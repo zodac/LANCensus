@@ -58,7 +58,7 @@ You can name and categorise devices, and configure notifications for changes to 
 
 ### Device List
 
-Search for devices by name, address, vendor or label, and filter by status, device type, owner, room or network.
+Search for devices by name, MAC address, IP address, DNS name or vendor, and filter by status, device type, owner, room or network.
 
 <p align="center">
   <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/devices-phone.png" alt="The list of devices on a phone" width="260">
@@ -68,7 +68,7 @@ Search for devices by name, address, vendor or label, and filter by status, devi
 ### Device Page
 
 Each device has its own page, showing details like its MAC/IP addresses, device vendor, notes, uptime, a button to wake it up, and a scan for open
-ports. You can edit display details like name or vendor, and add labels.
+ports. You can edit display details like name, vendor or DNS name, and add labels.
 
 The 'uptime' option shows how frequently the device was online and available over a period of time.
 

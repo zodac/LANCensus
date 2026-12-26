@@ -1,6 +1,6 @@
 // The whole app in a real browser. It scans a network with two other containers, "laptop-wifi" and "laptop-cable".
 import { expect, test, type APIRequestContext } from "@playwright/test"
-import { devices, pretendToBe, problems, sidewaysScroll, watchForProblems, type FoundDevice } from "./app"
+import { devices, fillLabels, pick, pretendToBe, problems, sidewaysScroll, watchForProblems, type FoundDevice } from "./app"
 
 watchForProblems()
 
@@ -41,25 +41,25 @@ test("a refresh loses neither an edit in progress nor the filters", async ({ pag
     await page.clock.install()
     await page.goto(`/devices/${String(added.id)}`)
     await page.getByRole("button", { name: "Edit" }).click()
-    await page.getByLabel("Name").fill("AC/DC <b>speaker</b>")
-    await page.getByLabel("Device type").selectOption("Phone")
+    await page.getByLabel("Name", { exact: true }).fill("AC/DC <b>speaker</b>")
+    await pick(page, "Device type", "Phone")
     await request.patch(`/api/devices/${String(added.id)}`, { data: { name: "Changed elsewhere" } })
     const refreshed = page.waitForResponse("**/api/status")
     await page.clock.fastForward(61_000)
     await refreshed
     await expect(page.locator("h1")).toHaveText("Changed elsewhere")
-    await expect(page.getByLabel("Name")).toHaveValue("AC/DC <b>speaker</b>")
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("AC/DC <b>speaker</b>")
     await page.getByRole("button", { name: "Save" }).click()
     await expect(page.locator("h1")).toHaveText("AC/DC <b>speaker</b>")
 
     await page.getByRole("link", { name: "Devices", exact: true }).click()
-    await page.getByLabel("Device type").selectOption("Phone")
-    await expect(page.getByLabel("Scan target")).toHaveCount(0) // there is only one
+    await pick(page, "Device type", "Phone")
+    await expect(page.getByRole("button", { name: /^Scan target/ })).toHaveCount(0) // there is only one
     await page.getByLabel("Search devices").fill("ac/dc")
     await page.getByRole("button", { name: "Offline" }).click()
     await expect(page.locator("tbody tr:visible")).toHaveCount(1)
     await page.reload()
-    await expect(page.getByLabel("Device type")).toHaveValue(/\d+/)
+    await expect(page.getByRole("button", { name: "Device type: Phone" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Offline" })).toHaveAttribute("aria-pressed", "true")
     await expect(page.locator("tbody tr:visible")).toHaveCount(1)
 })
@@ -143,9 +143,9 @@ test("a device's page shows its uptime, and it can be muted", async ({ page, req
     await expect(page.locator(".facts")).toContainText(/Online for\s*(Less than a minute|\d+ minutes?)(?! ago)/)
     await page.getByRole("button", { name: "24 hours" }).click()
     await expect(page.getByText("Each bar is an hour")).toBeVisible()
-    await expect(page.locator(".legend li")).toHaveText(["Online", "Partly online", "Offline", "Failed scan"])
+    await expect(page.locator(".legend li")).toHaveText(["Online"]) // the only one in the bars
     await page.locator("svg.timeline").hover({ position: { x: 2, y: 5 } })
-    await expect(page.locator("svg.timeline title")).toHaveText(/^Unknown: .* \d\d:00:00 to /) // before it was first seen
+    await expect(page.getByRole("tooltip")).toHaveText(/^Unknown: .* \d\d:00:00 to /) // before it was first seen
     await expect(page.getByRole("img", { name: "Online in the last 24 hours: 100%" })).toBeVisible()
 
     // Only if there is somewhere to send notifications to
@@ -255,7 +255,7 @@ test("the columns keep their widths, whatever the filters hide", async ({ page, 
     await page.getByRole("button", { name: "All", exact: true }).click()
     const all = await widths()
     await page.getByLabel("Search devices").fill("no such device")
-    await expect(page.getByText("No device matches.")).toBeVisible()
+    await expect(page.getByText("No matches")).toBeVisible()
     expect(await widths()).toEqual(all)
     expect((await page.locator(".hidden-row").boundingBox())?.height).toBe(0)
     await request.delete(`/api/devices/${String(added.id)}`)
@@ -271,13 +271,13 @@ test("every column fits in a window of 1280 pixels, and the vendor is cut short 
     await request.patch(`/api/devices/${String(device)}`, { data: { ownerId: owner, roomId: room, vendorName: `${long}, and then some more` } })
     await page.goto("/")
     const vendor = page.locator("tbody tr:visible").filter({ hasText: "and then some more" }).locator("td.vendor")
-    await expect(vendor.locator("span")).toHaveAttribute("title", /some more$/)
+    await expect(vendor).toBeVisible()
     for (const width of [1280, 1366, 1440, 1600, 1920]) {
         await page.setViewportSize({ width, height: 800 })
         expect(await page.locator(".table").evaluate(table => table.scrollWidth - table.clientWidth), String(width)).toBe(0)
     }
     await page.setViewportSize({ width: 1280, height: 800 })
-    expect(await vendor.evaluate(cell => cell.scrollWidth > cell.clientWidth)).toBe(true)
+    expect(await vendor.locator("span").evaluate(cell => cell.scrollWidth > cell.clientWidth)).toBe(true)
     await request.delete(`/api/devices/${String(device)}`)
     await request.delete(`/api/owners/${String(owner)}`)
     await request.delete(`/api/rooms/${String(room)}`)
@@ -339,7 +339,7 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
     await pretendToBe(page, { name: "Zoë", role: "viewer" })
     const [first] = await devices(request)
     // Every button that is left. The user menu is a <summary>
-    const allowed = /^(All|Online|Offline|New|Device.*|Owner|Room|IP address.*|Vendor|Status|Uptime.*|Last seen|Columns|\d+ new|Menu|Collapse the sidebar|Dark mode|(24 hours|\d+ days)\s+.+)$/
+    const allowed = /^(All.*|Online|Offline|New|Device.*|Owner|Room|IP address.*|Vendor|Status|Uptime.*|Last seen|Columns|\d+ new|Menu|Collapse the sidebar|Dark mode|(24 hours|\d+ days)\s+.+)$/
     for (const path of ["/", `/devices/${String(first?.id)}`]) {
         await page.goto(path)
         await expect(page.locator("main .panel").first()).toBeVisible()
@@ -405,11 +405,12 @@ test("a newer version is offered beside the version", async ({ page }) => {
 
 test("the list shows each device's last day, and fills the window", async ({ page }) => {
     // The app has only just started, and the current hour isn't shown
+    const labels = { deviceTypeId: 1, ownerId: 1, roomId: 1 } // or their columns would be hidden
     const hours = [...Array<string>(22).fill("unknown", 1).fill("failed", 0, 1), "partial", "online"]
     await page.route("**/api/devices", async route => {
         const response = await route.fetch()
         const devices = await response.json() as object[]
-        await route.fulfill({ response, json: devices.map(device => ({ ...device, hours, hoursUntil: new Date(2026, 0, 2, 5).toISOString() })) })
+        await route.fulfill({ response, json: devices.map(device => ({ ...device, ...labels, hours, hoursUntil: new Date(2026, 0, 2, 5).toISOString() })) })
     })
     await page.goto("/")
     const row = page.getByRole("row").filter({ hasText: process.env["WIFI_IP"] })
@@ -420,7 +421,7 @@ test("the list shows each device's last day, and fills the window", async ({ pag
     // The last bar, which says its hour under the mouse
     await expect(day.locator("path.online")).toHaveAttribute("d", "M138 0h5v20h-5z")
     await day.hover({ position: { x: ((await day.boundingBox())?.width ?? 0) - 3, y: 5 } })
-    await expect(day.locator("title")).toHaveText("Online: 04:00 to 05:00")
+    await expect(page.getByRole("tooltip")).toHaveText("Online: 04:00 to 05:00")
     for (const width of [820, 1024, 1280, 1920, 2560]) {
         await page.setViewportSize({ width, height: 800 })
         const panel = await page.locator(".table").boundingBox()
@@ -440,11 +441,12 @@ test("the list shows each device's last day, and fills the window", async ({ pag
 
 test("columns are moved on the table's header, and hidden, and stay so", async ({ page }) => {
     const headers = async (): Promise<string[]> => (await page.locator("th.column").allInnerTexts()).map(text => text.replace(/[▲▼]/, "").trim())
-    const usual = ["Device", "Device type", "Owner", "Room", "IP address", "Vendor", "Status", "Uptime (24h)", "Last seen"]
+    const usual = ["Device Name", "Device type", "Owner", "Room", "IP address", "Vendor", "Status", "Last seen", "Uptime (24h)"]
     const middle = async (name: string): Promise<{ x: number, y: number, width: number }> => {
         const box = await page.locator("th.column").filter({ hasText: name }).boundingBox()
         return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width } : { x: 0, y: 0, width: 0 }
     }
+    await fillLabels(page)
     await page.goto("/")
     await expect.poll(headers).toEqual(usual)
     const sorted = page.locator("th[aria-sort]")
@@ -458,7 +460,7 @@ test("columns are moved on the table's header, and hidden, and stay so", async (
     await page.mouse.move(to.x - to.width / 4, to.y, { steps: 5 })
     await expect(page.locator(".drop-before")).toContainText("Owner")
     await page.mouse.up()
-    const moved = ["Device", "Device type", "Status", "Owner", "Room", "IP address", "Vendor", "Uptime (24h)", "Last seen"]
+    const moved = ["Device Name", "Device type", "Status", "Owner", "Room", "IP address", "Vendor", "Last seen", "Uptime (24h)"]
     await expect.poll(headers).toEqual(moved)
     await expect(sorted).toContainText("IP address")
     await expect(page.locator("tbody tr").first().locator("td").nth(3)).toHaveText(/Online|Offline|Unknown/)
@@ -469,15 +471,15 @@ test("columns are moved on the table's header, and hidden, and stay so", async (
     await page.getByRole("button", { name: "Columns" }).focus()
     await page.keyboard.press("Enter")
     const menu = page.getByRole("group", { name: "Columns" })
-    await expect(menu.getByLabel("Device", { exact: true })).toBeDisabled()
+    await expect(menu.getByLabel("Device Name", { exact: true })).toBeDisabled()
     await menu.getByLabel("Room", { exact: true }).uncheck()
-    const left = menu.getByRole("button", { name: "Move Last seen left" })
+    const left = menu.getByRole("button", { name: "Move Uptime (24h) left" })
     await left.focus()
     await page.keyboard.press("Enter")
     await expect(left).toBeFocused()
     await page.keyboard.press("Escape")
     await expect(menu).toBeHidden()
-    const chosen = ["Device", "Device type", "Status", "Owner", "IP address", "Vendor", "Last seen", "Uptime (24h)"]
+    const chosen = ["Device Name", "Device type", "Status", "Owner", "IP address", "Vendor", "Uptime (24h)", "Last seen"]
     await expect.poll(headers).toEqual(chosen)
     await page.reload()
     await expect.poll(headers).toEqual(chosen)

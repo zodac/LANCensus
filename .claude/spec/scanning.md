@@ -7,7 +7,7 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 
 | Table | Columns |
 | ----- | ------- |
-| `device` | `id`, `name`, `device_type_id`, `owner_id`, `room_id`, `vendor_name` (shown instead of its MACs' vendors, or empty), `notes`, `known`, `muted`, `offline_alert` (`sent` or `skipped` while it is offline for long, otherwise `none`), `created_at` |
+| `device` | `id`, `name`, `device_type_id`, `owner_id`, `room_id`, `vendor_name` (shown instead of its MACs' vendors, or empty), `dns_name` (the same for their DNS names), `notes`, `known`, `muted`, `offline_alert` (`sent` or `skipped` while it is offline for long, otherwise `none`), `created_at` |
 | `device_mac` | `mac` (primary key), `device_id`, `vendor`, `dns_name`, `first_seen`, `last_seen`, `tracked_from` (when the scans here first saw it) |
 | `mac_address` | `mac` and `target` (primary key together), `ip`, `last_seen`, `missed` (successful scans in a row without an answer) |
 | `presence` | `mac`, `online_from`, `online_until` (null while online) |
@@ -51,7 +51,8 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
    treated the same way, so a short one changes nothing. With a cron schedule the grace period counts back over the scheduled times, so a
    planned pause, such as a night, is never a gap. A new interval counts from when it is saved, without a restart. Until the round after that ends,
    the longer grace period of the old and the new one counts, so that a shorter interval doesn't take the wait so far for a gap.
-8. A new MAC creates a device with `known` false, named from reverse DNS if there is a name, and otherwise with an empty name. Reverse DNS has a
+8. A new MAC creates a device with `known` false and an empty name, which only a person fills (Decided). Its reverse DNS name is kept with the MAC
+   and shown beside the IP, and notifications use it for a device without a name. Reverse DNS has a
    short timeout and never delays the scan loop. A MAC is looked up when it is new or has another address. Online MACs without a DNS name are also
    looked up again at the first scan that finds a device after a start, and then once a day.
 9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow, and each scan writes it again.

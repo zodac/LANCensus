@@ -18,6 +18,7 @@
     --page: light-dark(#f1f5f9, #0f172a);
     --panel: light-dark(#ffffff, #1e293b);
     --border: light-dark(#e2e8f0, #334155);
+    --scrollbar: light-dark(#94a3b8, #475569);
     --text: light-dark(#0f172a, #f1f5f9);
     --quiet: light-dark(#475569, #94a3b8);
     --accent: light-dark(#0369a1, #38bdf8);
@@ -51,6 +52,13 @@
     color-scheme: dark;
 }
 
+/* Registered, so that it can change gradually */
+@property --sidebar-shown {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 180px;
+}
+
 /* Clicks reach the page while it fades to the other theme */
 ::view-transition {
     pointer-events: none;
@@ -58,15 +66,20 @@
 
 * {
     box-sizing: border-box;
+    scrollbar-width: thin;
 }
 
-/* Also where a page is too short to scroll, or a filter that leaves few devices would make the table wider */
+/* Only where there is something to scroll */
 html {
-    overflow-y: scroll;
+    overflow-y: auto; /* so that the body can clip for itself */
+    scroll-padding-top: 64px; /* or a table's header would cover what the keyboard reaches */
+    scrollbar-color: var(--scrollbar) var(--page);
 }
 
 body {
     margin: 0;
+    overflow-x: clip;
+    scrollbar-color: var(--scrollbar) transparent;
     background: var(--page);
     color: var(--text);
 
@@ -288,7 +301,7 @@ input[type="number"] {
     font-weight: 500;
 }
 
-/* Always one line. Its title has the whole name */
+/* Always one line. Its tooltip has the whole name */
 .pill.label {
     display: inline-block;
     max-width: 220px;
@@ -377,6 +390,7 @@ button.pill:hover {
 
     display: grid;
     grid-template-columns: var(--sidebar-shown) minmax(0, 1fr);
+    width: 100vw; /* also below the scrollbar, which covers a part of the empty edge, so that nothing moves when it appears */
     min-height: 100vh;
 }
 
@@ -432,6 +446,22 @@ button.pill:hover {
     font-weight: 700;
 }
 
+.brand img {
+    flex: none;
+}
+
+/* On one line and cut off by the edge, so that nothing moves up or down while the sidebar collapses */
+.sidebar .word {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: opacity 0.2s;
+}
+
+.brand .word {
+    text-overflow: ellipsis;
+}
+
 .brand:hover {
     text-decoration: none;
 }
@@ -447,6 +477,24 @@ button.pill:hover {
     border-block: 1px solid var(--border);
     color: var(--quiet);
     font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
+    transition: padding 0.2s;
+}
+
+.network .split {
+    gap: 0;
+    justify-content: center;
+}
+
+/* Pushes the count to the right, and lets it go to the middle when the sidebar collapses */
+.network .split .word {
+    flex: 1 1 0;
+    transition: flex-grow 0.2s, opacity 0.2s;
+}
+
+.network .split.word {
+    justify-content: space-between;
 }
 
 progress {
@@ -475,6 +523,7 @@ progress::-moz-progress-bar {
 
 .links {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
     padding: 12px;
 }
@@ -483,7 +532,8 @@ progress::-moz-progress-bar {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 9px 12px;
+    min-height: 39px;
+    padding: 9px 10px;
     border-radius: 8px;
     color: var(--quiet);
     font-weight: 500;
@@ -504,7 +554,7 @@ progress::-moz-progress-bar {
     align-items: center;
     gap: 6px;
     margin-top: auto;
-    padding: 16px 16px 8px 24px;
+    padding: 16px 16px 16px 24px;
     font-size: 12px;
 }
 
@@ -512,6 +562,7 @@ progress::-moz-progress-bar {
     display: flex;
     align-items: center;
     gap: 6px;
+    min-height: 18px;
     color: var(--quiet);
     white-space: pre;
 }
@@ -532,13 +583,30 @@ progress::-moz-progress-bar {
     color: var(--accent);
 }
 
-/* In the same place with and without the words, so that it can be clicked again */
-.collapse-button {
+/* A tab on the sidebar's edge, in the empty space beside the page */
+button.collapse-button {
+    position: fixed;
+    z-index: 2;
+    top: 50vh;
+    left: calc(var(--sidebar-shown) - 1px);
     display: grid;
-    margin: 0 0 12px 13px;
-    padding: 8px;
-    width: 38px;
+    place-items: center;
+    width: 16px;
+    height: 48px;
+    padding: 0;
+    border-color: var(--border);
+    border-left: 0;
+    border-radius: 0 8px 8px 0;
+    background: var(--panel);
     color: var(--quiet);
+    translate: 0 -50%;
+}
+
+/* Large enough for a finger */
+.collapse-button::after {
+    position: absolute;
+    inset: 0 -8px 0 0;
+    content: "";
 }
 
 .collapse-button:hover {
@@ -547,6 +615,8 @@ progress::-moz-progress-bar {
 
 /* Turned the other way round, clockwise when the sidebar opens */
 .collapse-button .icon {
+    width: 14px;
+    height: 14px;
     transition: rotate 0.25s;
 }
 
@@ -560,28 +630,29 @@ progress::-moz-progress-bar {
         --sidebar-shown: 64px;
     }
 
+    /* Not while its edge is dragged, which it would trail behind */
+    .layout:not(:has(.splitter:active)) {
+        transition: --sidebar-shown 0.2s ease-out;
+    }
+
     .collapsed .sidebar .word {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
+        opacity: 0;
     }
 
     .collapsed .network {
         padding-inline: 6px;
         font-size: 11px;
-        text-align: center;
-        white-space: nowrap;
     }
 
-    .collapsed .network .split {
-        justify-content: center;
+    .collapsed .network .split .word {
+        flex-grow: 0;
     }
 
-    .collapsed .links a {
-        justify-content: center;
-        padding-inline: 0;
+    .collapsed .version .word {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
     }
 
     /* A newer version is above the logo */
@@ -703,6 +774,31 @@ main {
     padding: 24px;
 }
 
+/* In the page's empty bottom edge once it is at its end, where it covers nothing */
+.to-top {
+    position: fixed;
+    z-index: 1;
+    right: 24px;
+    bottom: 16px;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-color: var(--quiet);
+    animation: appear 0.15s;
+}
+
+@keyframes appear {
+    from {
+        opacity: 0;
+    }
+}
+
+.layout:has(.to-top) main {
+    padding-bottom: 72px;
+}
+
 .panel {
     min-width: 0;
     padding: 16px;
@@ -744,6 +840,8 @@ main {
 }
 
 .tabs {
+    position: relative;
+    isolation: isolate;
     display: flex;
     gap: 2px;
     padding: 2px;
@@ -753,16 +851,32 @@ main {
 }
 
 .tabs button {
+    position: relative;
+    z-index: 0;
     min-height: 30px;
     padding-block: 3px;
     border-color: transparent;
     border-radius: 6px;
+    background: none;
     color: var(--quiet);
 }
 
 .tabs button[aria-pressed="true"] {
-    background: var(--border);
+    z-index: -1; /* what slides is below the other words */
     color: var(--text);
+}
+
+/* A part of its own, as it slides to another tab (device-list.tsx) */
+.tabs button[aria-pressed="true"]::before {
+    position: absolute;
+    z-index: -1;
+    top: -1px;
+    bottom: -1px;
+    left: -1px;
+    width: calc(100% + 2px);
+    border-radius: inherit;
+    background: var(--border);
+    content: "";
 }
 
 .search {
@@ -782,10 +896,88 @@ main {
 .search input {
     width: 100%;
     padding-left: 36px;
+    text-overflow: ellipsis;
 }
 
-.controls select {
-    max-width: 180px;
+.pick {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    max-width: 200px;
+    padding-right: 8px;
+}
+
+.pick > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pick .icon {
+    width: 16px;
+    height: 16px;
+    color: var(--quiet);
+}
+
+.pick.active {
+    border-color: var(--accent);
+}
+
+/* Placed by pick.tsx */
+.pick-list {
+    position: absolute;
+    inset: auto;
+    max-width: 300px;
+    margin: 0;
+    padding: 4px;
+    border-radius: 8px;
+    color: var(--text);
+    overflow-y: auto;
+}
+
+.pick-list [role="option"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 4px 8px 4px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+/* Not every focus: a clicked row keeps that, and would look chosen */
+.pick-list [role="option"]:focus-visible {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    outline-offset: -2px;
+}
+
+.pick-list [role="option"]:focus:not(:focus-visible) {
+    outline: none;
+}
+
+/* A finger's last tap stays a hover */
+@media (hover: hover) {
+    .pick-list [role="option"]:hover {
+        background: color-mix(in srgb, var(--text) 7%, transparent);
+    }
+}
+
+.pick-mark {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    color: var(--accent);
+}
+
+.pick-mark .icon {
+    display: block;
+    width: 16px;
+    height: 16px;
+}
+
+.pill.label .icon {
+    margin-right: 6px;
+    vertical-align: -2px;
 }
 
 /* Only a phone hides the search and menus, behind this button */
@@ -822,9 +1014,48 @@ main {
     container-type: inline-size;
 }
 
+/* Then its header can stay at the top of the window (pinned-header.ts) */
+.table.fits {
+    overflow: clip;
+}
+
+thead {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    background: var(--panel);
+}
+
+/* Over the first row's line, which scrolls away */
+thead::after {
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 1px;
+    background: var(--border);
+    content: "";
+}
+
+/* A grid, as a table can't give all the space that is left to one column. The widths are in columns.ts */
 table {
+    --vendor: 80px; /* at least */
+
+    display: grid;
     width: 100%;
-    border-collapse: collapse;
+    min-width: min-content;
+}
+
+thead,
+tbody,
+tr {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+}
+
+tr {
+    align-items: center;
 }
 
 th {
@@ -848,6 +1079,40 @@ th[aria-sort] button {
 .column {
     position: relative;
     user-select: none;
+}
+
+.resize-handle {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    right: -5px;
+    bottom: 0;
+    width: 9px;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.resize-handle::after {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 3px;
+    width: 3px;
+    background: var(--accent);
+    content: "";
+    opacity: 0;
+}
+
+.resize-handle:hover::after,
+.resize-handle:active::after {
+    opacity: 1;
+}
+
+/* A finger scrolls the table instead */
+@media (pointer: coarse) {
+    .resize-handle {
+        display: none;
+    }
 }
 
 .column.dragged {
@@ -876,7 +1141,6 @@ th[aria-sort] button {
 .columns-cell {
     position: sticky;
     right: 0;
-    width: 44px;
     background: var(--panel);
 }
 
@@ -922,6 +1186,8 @@ th[aria-sort] button {
 
 th,
 td {
+    display: block;
+    min-width: 0;
     padding: 9px 10px;
 }
 
@@ -936,7 +1202,6 @@ tbody tr.ticked {
 }
 
 .tick {
-    width: 40px;
     padding: 0;
 }
 
@@ -962,7 +1227,41 @@ td.device {
     gap: 12px;
 }
 
-/* Devices that the filters hide, or on other pages. They only keep the columns as wide as all devices need */
+/* Only the hidden row and the headers make a column wider, so that no page, filter or refresh does. What got longer meanwhile is cut short */
+tbody:not(.hidden-row) td {
+    contain: inline-size;
+}
+
+tbody:not(.hidden-row) td .pill.label {
+    max-width: 100%;
+}
+
+/* Above the IP */
+.dns {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+}
+
+td.ip .dns {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Can be cut short in a small window, unlike the IP */
+.hidden-row td.ip .dns {
+    white-space: normal;
+}
+
+td.ip .mono {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+}
+
+/* The widest of all devices */
 .hidden-row {
     visibility: hidden;
 }
@@ -982,7 +1281,7 @@ td.device {
 }
 
 .hidden-row td.device {
-    display: table-cell;
+    display: block;
 }
 
 .hidden-row td.device > div {
@@ -1035,6 +1334,11 @@ td.device {
     gap: 2px 8px;
 }
 
+/* As high with the "New" badge as without */
+td.device .name-line {
+    min-height: 22px;
+}
+
 .name {
     color: var(--text);
     font-weight: 600;
@@ -1059,11 +1363,14 @@ td .mono {
     white-space: nowrap;
 }
 
-/* So that every column fits in a window of 1280 pixels. The vendor gets what the others leave, and is the first to be cut short. A phone scrolls */
+td.uptime {
+    min-width: 110px;
+}
+
+/* So that every column fits in a window of 1280 pixels. The vendor can be cut short. A phone scrolls */
 @media (width > 800px) {
-    td.vendor {
-        width: 15%;
-        max-width: 0;
+    td.vendor span {
+        display: block;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -1131,24 +1438,30 @@ td .mono {
     height: 48px;
 }
 
-/* The same width for all, as one takes the place of another: Cancel must cover all of Delete */
-.device-buttons {
-    display: flex;
-    gap: 8px;
-    margin-left: auto;
+/* In the middle of the icon's height, as the buttons are */
+.device-header .name-line {
+    align-content: center;
+    gap: 6px 12px;
+    min-height: 48px;
 }
 
-.device-buttons button {
+/* The same width for all, as one takes the place of another: Cancel must cover all of Delete */
+.device-buttons {
+    margin: 6px 0 6px auto;
+}
+
+.device-buttons,
+.label-buttons {
+    display: flex;
+    gap: 8px;
+}
+
+.device-buttons button,
+.label-buttons button {
     min-width: 78px;
 }
 
-/* Also without any labels, so that editing, which offers them, moves nothing */
-.labels-line {
-    min-height: 22px;
-    margin-top: 4px;
-}
-
-/* Typed where the text was. The invisible text gives the size, and the field's border and padding go around it */
+/* Typed where the text was, on a faint ground with a dashed line below. The invisible text gives the size, and the field's padding goes around it */
 .in-place {
     position: relative;
     display: block;
@@ -1165,11 +1478,25 @@ td .mono {
     inset: -1px -6px;
     width: calc(100% + 12px);
     min-height: 0;
-    padding: 0 4px 0 5px; /* a pixel for the cursor after the last letter */
-    border-color: var(--quiet);
-    border-radius: 4px;
-    background: none;
+    padding: 1px 5px 0 6px; /* a pixel for the cursor after the last letter */
+    border: 0;
+    border-bottom: 1px dashed var(--quiet);
+    border-radius: 4px 4px 0 0;
+    background: color-mix(in srgb, var(--text) 5%, transparent);
     font-weight: inherit;
+}
+
+.in-place input:hover {
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+/* The line shows the focus, as an outline would cover what is beside it */
+.in-place input:focus {
+    padding-top: 2px;
+    border-bottom: 2px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    outline: 0 solid transparent;
+    outline-offset: 0;
 }
 
 .name-line .in-place {
@@ -1177,29 +1504,19 @@ td .mono {
     font-weight: 700;
 }
 
-/* The menu is invisible and covers its label, which so looks as it does without editing */
+/* Only its label shows, which so looks as it does without editing */
 .label-choice {
-    position: relative;
     display: inline-flex;
     min-width: 0;
-}
-
-.label-choice select {
-    position: absolute;
-    inset: -2px 0;
-    width: 100%;
     min-height: 0;
     padding: 0;
-    opacity: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
 }
 
 .label-choice:hover .pill {
     border-color: currentcolor;
-}
-
-.label-choice:has(:focus-visible) .pill {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
 }
 
 textarea.notes {
@@ -1211,6 +1528,7 @@ textarea.notes {
 .facts {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    grid-auto-rows: 1fr; /* one with a second line makes them all as high */
     gap: 12px;
     margin-top: 16px;
 }
@@ -1224,6 +1542,59 @@ textarea.notes {
 .facts dd {
     font-size: 14px;
     font-weight: 600;
+}
+
+.address-lines {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 21px;
+    align-content: start;
+}
+
+.address-lines a {
+    justify-self: start;
+}
+
+/* On one line, with all of it in the tooltip */
+.address-lines .dns,
+.address-label .in-place span,
+.address-lines .in-place span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.in-place.small {
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.address-label {
+    display: flex;
+    gap: 14px;
+}
+
+.address-label > span:first-child {
+    flex: none;
+}
+
+.address-label .in-place {
+    flex: 1;
+    color: var(--text);
+}
+
+/* All the width for typing */
+.address-label:has(input:focus) > span:first-child {
+    display: none;
+}
+
+.facts dt {
+    margin-bottom: 2px;
+}
+
+/* Clear of the field above it while editing */
+.facts dd + dd {
+    margin-top: 5px;
 }
 
 .facts .scanned {
@@ -1264,12 +1635,26 @@ dt {
     margin-top: 8px;
 }
 
-h2 + h3 {
+/* Side by side, with a line between them, if there is room */
+.network-tools {
+    container-type: inline-size;
+}
+
+.tools {
+    display: grid;
+    gap: 20px;
     margin-top: 12px;
 }
 
-.tool + h3 {
-    margin-top: 20px;
+@container (width >= 680px) {
+    .tools {
+        grid-template-columns: 1fr 2fr;
+    }
+
+    .tools > div + div {
+        padding-left: 20px;
+        border-left: 1px solid var(--border);
+    }
 }
 
 .ports {
@@ -1300,11 +1685,6 @@ h2 + h3 {
     display: block;
     width: 100%;
     height: 28px;
-}
-
-td.uptime {
-    min-width: 110px;
-    width: 160px;
 }
 
 .timeline.hours {
@@ -1378,6 +1758,15 @@ summary {
     border-top: 1px solid var(--border);
 }
 
+.columns .search {
+    display: block;
+    margin-top: 12px;
+}
+
+.columns .pager {
+    margin-top: 12px;
+}
+
 /* The states line up beside the longest target */
 .targets {
     display: grid;
@@ -1449,6 +1838,23 @@ main:has(.api-docs) {
 }
 
 /* Dialogs */
+
+/* Placed by tooltip.ts. Clicks reach what is below it */
+.tooltip {
+    position: fixed;
+    inset: auto;
+    width: max-content;
+    max-width: min(400px, calc(100vw - 16px));
+    margin: 0;
+    padding: 6px 10px;
+    border: 1px solid var(--quiet);
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--text);
+    font-size: 15px;
+    line-height: 1.4;
+    pointer-events: none;
+}
 
 dialog {
     width: min(460px, calc(100vw - 32px));
@@ -1625,7 +2031,7 @@ input[type="range"] {
     }
 
     .splitter,
-    .collapse-button {
+    button.collapse-button {
         display: none;
     }
 
@@ -1741,7 +2147,7 @@ input[type="range"] {
         flex-basis: 100%;
     }
 
-    .controls select {
+    .controls .pick {
         flex: 1 1 130px;
         max-width: none;
         min-width: 0;
@@ -1754,6 +2160,11 @@ input[type="range"] {
 
     td .device-icon {
         display: none;
+    }
+
+    /* Two lines for most, as the table scrolls anyway */
+    table {
+        --vendor: 150px;
     }
 
     /* So that more columns fit */
@@ -1788,6 +2199,10 @@ input[type="range"] {
         flex-basis: 100%;
         order: 1;
     }
+
+    .device-header .name-line {
+        min-height: 0;
+    }
 }
 
 /* A narrow phone has room only for the button's icon, and how many are in use */
@@ -1815,13 +2230,18 @@ input[type="range"] {
 
 @media (prefers-reduced-motion: reduce) {
     .fading,
+    .layout:not(:has(.splitter:active)),
     .sidebar,
+    .sidebar .word,
+    .network,
+    .network .split .word,
     .splitter::after,
     .collapse-button .icon {
         transition: none;
     }
 
-    .device-page {
+    .device-page,
+    .to-top {
         animation: none;
     }
 }

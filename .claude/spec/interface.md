@@ -2,16 +2,27 @@
 
 ## Layout
 
-- **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (device types, owners and
-  rooms), **Settings** and **API**. The logo and title lead to the devices. The version is at the bottom, with
-  GitHub's logo, and leads to the repository. After it, only for administrators, an arrow leads to a newer release, if the
-  [update check](notifications.md#update-check) found one. The sidebar is at first as narrow as it can be
-  (Decided). Its edge can be dragged, or moved with the arrow keys, to make it wider. A small arrow at the bottom collapses it to its icons, and
-  turns around (Decided): the names are then tooltips, the network is only the count above its bar, and the arrow of a newer release is above
-  GitHub's logo. The browser remembers both. On a phone it is hidden behind a menu button instead.
+- **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (device types, owners and rooms),
+  **Settings** and **API**. The logo and title lead to the devices. The version is at the bottom, with GitHub's logo, and leads to the repository.
+  After it, only for administrators, an arrow leads to a newer release, if the [update check](notifications.md#update-check) found one. The sidebar
+  is at first as narrow as it can be (Decided). Its edge can be dragged, or moved with the arrow keys, to make it wider. A small tab on that edge,
+  halfway down, collapses it to its icons, and its arrow turns around (Decided): the names are then tooltips, the network is only the count above its
+  bar, and the arrow of a newer release is above GitHub's logo. Nothing else in it moves up or down (Decided), so a long title is cut short. Its
+  width changes gradually (Decided). The browser remembers both. On a phone it is hidden behind a menu button instead.
 - **Top bar:** devices online out of the total, a "new" count, **Scan now**, a button for dark or light mode, and the signed-in user with a
   sign-out menu. On a narrow phone **Scan now** is only its icon. A failed scan shows below it on every page. So does a server that can't be
-  reached, with a countdown to the next try: the refresh of every minute, or 5 seconds later while the app is starting (Decided).
+  reached, with a countdown to the next try: the refresh of every minute, or 5 seconds later while the app is starting (Decided). It scrolls
+  away with the page (Decided).
+- **Moving between pages:** the devices, labels, settings and API open with the animation of a [device's page](#device-page), but shorter (Decided).
+- **Tooltips** are the app's own everywhere, in 15 pixels, as the browser's are small, and missing on a phone and from the keyboard (Decided). They
+  show under the mouse and on the keyboard's focus. Text that is cut short in the list or on a device's page, also in a field or menu, always has
+  one with all of it (Decided), which a tap shows too, unless it is on a button, link, menu or field. A field's shows while it has the focus, until
+  somebody types.
+- **Scrollbars** are thin, in the app's colours, and only there if something scrolls (Decided). The page's own covers a part of its empty
+  edge, so that nothing moves when it appears and no gap is left without it (Decided).
+- **Back to top:** a button at the bottom right, once a page is scrolled, scrolls quickly to its top (Decided).
+- **Lists to choose a label or filter from** are the app's own (Decided), with each label in its colour and a device type's icon. They scroll, and
+  work from the keyboard, also by typing the start of a name. The few other menus, such as the page size, are the browser's.
 - **Content:** panels with rounded corners and a thin border on a slightly darker page. No shadows or gradients.
 
 ## Device list
@@ -19,52 +30,68 @@
 The home page, from top to bottom:
 
 1. Tiles for total (with how many are unknown, if any), online, offline and new. They follow the search and menus, but not the tabs.
-2. A row of controls, which wraps in a narrow window: tabs for all, online, offline and new, of which one is chosen at a time; search; and menus for
-   device type, owner, room and scan target. A menu with only one choice beside "All" isn't shown, and filters nothing
-   (Decided): the only network, or "No owner" without any owners. Then **Add device**. On a phone the search and menus are hidden until a
-   **Filter** button beside the tabs is pressed, which also shows how many of them are in use, and **Add device** is a plus sign on the same
-   line. On a narrow phone **Filter** is only its icon.
-3. The table. The **device** column holds the device type's icon, the name, a "New" badge and the MAC in small monospaced text ("+1" if there are more).
-   Then device type, owner and room as coloured pills (Decided), IP, vendor, status as a pill with a dot, uptime as a bar for each of
-   the last 24 hours, and last seen as relative time, with the exact time
-   on hover. Clicking a row opens the device, and clicking an IP opens it in the browser.
+2. A row of controls, which wraps in a narrow window: tabs for all, online, offline and new, of which one is chosen at a time, and whose background
+   slides to the next; search, in the name, MACs, IPs, DNS names and vendor only (Decided); and menus for device type, owner, room and scan target.
+   They only offer what some device has, and one with a single choice beside "All" isn't shown, and filters nothing (Decided): the only network, or
+   "No owner" if no device has one. Several values can be chosen in each, which shows devices with any of them (Decided). Then **Add device**. On a
+   phone the search and menus are hidden until a **Filter** button beside the tabs is pressed, which also shows how many of them are in use, and
+   **Add device** is a plus sign on the same line. On a narrow phone **Filter** is only its icon.
+3. The table. The **Device Name** column holds the device type's icon, the name, a "New" badge and the MAC in small monospaced text ("+1" if there
+   are more). Then device type, owner and room as coloured pills (Decided), IP, with the DNS name above it if there is one, both as links (Decided),
+   vendor, status as a pill with a dot, last seen as relative time, with the exact time on hover, and uptime as a bar for each of the last 24 hours.
+   Every row is as high, with and without a name or badge. Clicking a row opens the device, and clicking an IP or DNS name opens it in the browser.
 
-4. Below it, if there are more than 10 devices: how many a page has (10, 25, 50 or 100, and 25 at first), which ones these are, and buttons for the
-   pages before and after (Decided). The browser remembers the size, like the filters, the sorting and the columns. Another search, filter,
-   sorting or size starts at the first page. The server still sends every device, as the search, tiles and sorting need them all: pages only
-   limit what the browser draws.
+4. Below it, only if what the filters leave doesn't fit on one page (Decided): how many a page has (10, 25, 50 or 100, and 25 at first), which ones
+   these are, and buttons for the pages before and after. Once a page of 50 or 100 has them all, only that size stays, to go back. The browser
+   remembers the size, like the filters, the sorting and the columns. Another search, filter, sorting or size starts at the first page. The server
+   still sends every device, as the search, tiles and sorting need them all: pages only limit what the browser draws.
 
-Dragging a column's header with a mouse moves the column. A menu at the right end of the header, which stays there while the table scrolls, shows,
-hides and moves columns, also from the keyboard, and resets them. The device column can't be hidden. Hidden columns are still searched.
+The table's header stays at the top of the window while the page scrolls past the table (Decided).
+
+Dragging a column's header with a mouse moves the column. Dragging the header's right edge, which only shows under the mouse (Decided), or Shift and
+an arrow key on it, changes the width, which the browser remembers, and a double click on the edge resets it (Decided). A menu at the right end of
+the header, which stays there while the table scrolls, shows, hides and moves columns, also from the keyboard, and resets them. The device type,
+owner or room column is hidden while no device at all has one, whatever the filters show, unless somebody ticks it there (Decided). The device column
+can't be hidden. A hidden IP or vendor is still searched.
 
 "New" means that nobody has confirmed the device yet. Clicking the badge does, and removes it. Ticking rows shows a bar with **Merge** and
 **Delete**, which only ever act on ticked rows that the filters show. These can be on other pages too, which the bar counts. The box in the header
-ticks one page. The table takes the whole width of the window. All columns fit from 1280 pixels, for which the vendor is
-the first to be cut short, with the whole one on hover (Decided). In a narrower window it scrolls inside its panel. The columns are as wide as
-all devices need, also those that are filtered out or on another page, so neither changes the widths. One invisible row does
-that, whose cells have the few longest texts of their column. A phone has the same columns and menu, and the page itself never scrolls sideways.
+ticks one page. The table takes the whole width of the window. No column is wider than its longest text, and the uptime gets all that is left
+(Decided). All columns fit from 1280 pixels, for which the vendor is the first to be cut short, with the whole one on hover (Decided). In a narrower
+window it scrolls inside its panel. The columns are as wide as the longest text of all devices needs, also of those that are filtered out or on
+another page. They only change when somebody resizes them, the table is opened again, or the window's size does (Decided), and not with a page, a
+filter or the refresh of every minute: what got longer meanwhile wraps or is cut short. One invisible row does that, whose cells have the few widest
+texts of their column. A phone has the same columns and menu, and the page itself never scrolls sideways.
 
 ## Device page
 
 It opens with a short animation, except where the browser asks for reduced motion.
 
-1. A header panel: icon, name with status and "New" beside it, and device type, owner and room below it (Decided), with small boxes for IP, MAC,
+1. A header panel: icon, name, and on the same line status, "New" or "Known", device type, owner and room (Decided), with small boxes for IP, MAC,
    vendor, last seen or how long it is online, and 30-day uptime. The vendor is the typed one, with the scanned one small below it (Decided), or
    otherwise each different one of its MACs, or "Unknown". There is no back arrow (Decided): the browser's own and the sidebar do that.
-2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the bars below them. The bars differ in height, but
-   their legend only in colour (Decided). Unknown is a gap, and not in the legend (Decided)), **Addresses** (each MAC with its IP on each target, DNS
-   name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could otherwise not be split
-   (Decided)), **Network Tools** (**Wake on LAN**, with only its button, and **Port Scan** below it (Decided)), and **Notes** (only if there are any,
-   or while editing).
+2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the bars below them. The bars differ in height,
+   but their legend only in colour (Decided). It has only what the bars show (Decided), and unknown is a gap), **Addresses** (each MAC with its IP
+   on each target, DNS name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could
+   otherwise not be split (Decided)), **Network Tools** (**Wake on LAN**, with only its button, and **Port Scan** beside it, or below it in a narrow
+   window (Decided)), and **Notes** (only if there are any, or while editing).
 3. **Edit**, in the header, makes the details editable where they are, without a dialog, and the header looks the same and moves nothing (Decided):
-   the name and the vendor are typed in their place, and a click on a label opens its menu. A missing label is a grey, dashed "Device type", "Owner"
-   or "Room", as no real label is dashed. The status stays, and can't be changed. Beside it, only while editing, a green "Known" turns to "New" and
-   back, and **Notifications** is green with a bell, or red with a crossed-out one if the device is muted. That one is left out without
-   an Apprise address. No field is selected at first (Decided). The empty vendor field shows the scanned one. **Edit** and **Delete** become
-   **Save**, in the main button's colour, and **Cancel**, in the same place. On a phone they are above the name, which can wrap. A MAC can't be
-   split off meanwhile.
+   the name and the vendor are typed in their place, on a faint ground with a dashed line below, which is solid in the field with the focus
+   (Decided). A click on a label opens its list. Those that are missing come after the others. A missing label is a grey, dashed "Device type",
+   "Owner" or "Room", as no real label is dashed. The status stays, and can't be changed. Beside it, the green "Known" turns to "New" and back, and
+   after the labels **Notifications** is green with a bell, or red with a crossed-out one if the device is muted. That one is left out without an
+   Apprise address. No field is selected at first (Decided). The empty vendor field shows the scanned one. So does the one of the DNS name, which is
+   above the IP, or beside the box's label if there is none yet. The boxes are all as high as the one with the most lines, and none is kept free
+   (Decided). **Edit** and **Delete** become **Save**, in
+   the main button's colour, and **Cancel**, in the same place. On a phone they are above the name, which can wrap. A MAC can't be split off
+   meanwhile.
 4. **Delete**, next to it, asks without a dialog (Decided): **Edit** and **Delete** become **Confirm**, in the colour of **Delete**, and **Cancel**.
    **Cancel** is exactly where **Delete** was, so that a double click deletes nothing. **Confirm** then returns to the list.
+
+## Labels page
+
+A panel each for device types, owners and rooms. **Delete** asks in its place, as for a [device](#device-page), and **Confirm** says on hover how
+many devices use the label (Decided). A panel with more than 25 has pages of 25 and a search, by name or by a device type's icon (Decided).
 
 ## API page
 

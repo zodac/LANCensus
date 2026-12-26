@@ -1,10 +1,11 @@
-import { createResource, createSignal, For, Show, type JSX } from "solid-js"
+import { createMemo, createResource, createSignal, For, Show, type JSX } from "solid-js"
 import { change, type Device, type DeviceType, type Label } from "../api"
+import { pageOf, searchLabels } from "../devices"
 import { count } from "../format"
 import { findIcons, Icon, type IconTags } from "../icons"
 import { presets } from "../colour"
-import { DeviceTypeIcon, Field, FormDialog, LabelPill } from "../parts"
-import { refresh, state } from "../state"
+import { DeviceTypeIcon, Field, FormDialog, LabelPill, Pager } from "../parts"
+import { act, refresh, state } from "../state"
 import { ColourPicker } from "./colour-picker"
 
 type Kind = "deviceTypes" | "owners" | "rooms"
@@ -51,7 +52,7 @@ function IconPicker(props: { value: string, onChange(icon: string): void }): JSX
                 <legend class="name-line">Icon: <Icon name={props.value} />{props.value}</legend>
                 <For each={found()}>
                     {one => (
-                        <label title={one}>
+                        <label data-tip={one}>
                             <input type="radio" name="icon" aria-label={one} checked={props.value === one} onChange={() => { props.onChange(one) }} /><Icon name={one} />
                         </label>
                     )}
@@ -83,61 +84,88 @@ function LabelDialog(props: { kind: Kind, initial?: DeviceType | Label, initialC
     )
 }
 
-function DeleteDialog(props: { kind: Kind, label: DeviceType | Label, onClose(): void }): JSX.Element {
+// Edit and Delete, or whether to really delete it. Cancel is exactly where Delete was, so that a double click deletes nothing.
+function LabelButtons(props: { kind: Kind, label: DeviceType | Label, onEdit(): void }): JSX.Element {
+    const [deleting, setDeleting] = createSignal(false)
+    const [busy, setBusy] = createSignal(false)
+    let deleteButton: HTMLButtonElement | undefined
+    let cancelButton: HTMLButtonElement | undefined
     const used = (): number => state.devices.filter(device => idOf[props.kind](device) === props.label.id).length
+    const effect = (): string => used() === 0 ? "No device uses it" : `${count(used(), "device is", "devices are")} left without one`
+    const ask = (asking: boolean): void => {
+        setDeleting(asking)
+        const next = asking ? cancelButton : deleteButton
+        next?.focus()
+    }
     const remove = async (): Promise<void> => {
-        await change("DELETE", `${paths[props.kind]}/${String(props.label.id)}`)
-        await refresh()
+        const path = `${paths[props.kind]}/${String(props.label.id)}`
+        setBusy(true)
+        await act(() => change("DELETE", path))
+        setBusy(false)
     }
     return (
-        <FormDialog title={`Delete ${props.label.name}?`} submit="Delete" danger onSubmit={remove} onClose={props.onClose}>
-            <p>{used() === 0 ? "No device uses it." : `${count(used(), "device is", "devices are")} left without one.`}</p>
-        </FormDialog>
+        <div class="label-buttons">
+            <Show
+                when={deleting()} fallback={(
+                    <>
+                        <button type="button" aria-label={`Edit ${props.label.name}`} onClick={() => { props.onEdit() }}>Edit</button>
+                        <button ref={deleteButton} type="button" class="danger" aria-label={`Delete ${props.label.name}`} onClick={() => { ask(true) }}>Delete</button>
+                    </>
+                )}
+            >
+                <button type="button" class="danger" data-tip={effect()} aria-label={`Confirm deleting ${props.label.name}`} disabled={busy()} onClick={() => void remove()}>Confirm</button>
+                <button ref={cancelButton} type="button" aria-label={`Cancel deleting ${props.label.name}`} disabled={busy()} onClick={() => { ask(false) }}>Cancel</button>
+            </Show>
+        </div>
     )
 }
 
-interface LabelPanelProps {
-    title: string
-    empty: string
-    labels: Array<DeviceType | Label>
-    onAdd(): void
-    onEdit(label: DeviceType | Label): void
-    onDelete(label: DeviceType | Label): void
-}
+const PAGE_SIZE = 25
 
-function LabelPanel(props: LabelPanelProps): JSX.Element {
+function LabelPanel(props: { kind: Kind, title: string, empty: string, onAdd(): void, onEdit(label: DeviceType | Label): void }): JSX.Element {
+    const [query, setQuery] = createSignal("")
+    const [number, setNumber] = createSignal(1)
+    const labels = (): Array<DeviceType | Label> => state[props.kind]
+    const several = (): boolean => labels().length > PAGE_SIZE
+    // Without several pages there is no search to see, so it hides nothing
+    const found = createMemo(() => several() ? searchLabels(labels(), query()) : labels())
+    const current = createMemo(() => pageOf(found(), number(), PAGE_SIZE))
     return (
-        <section class="panel">
+        <section class="panel" aria-label={props.title}>
             <div class="split"><h2>{props.title}</h2><button type="button" onClick={() => { props.onAdd() }}>Add</button></div>
+            <Show when={several()}>
+                <label class="search">
+                    <Icon name="search" />
+                    <input
+                        type="search" placeholder={props.kind === "deviceTypes" ? "Search by name or icon…" : "Search by name…"} aria-label={`Search ${props.title}`}
+                        value={query()} onInput={event => {
+                            setQuery(event.currentTarget.value)
+                            setNumber(1)
+                        }}
+                    />
+                </label>
+            </Show>
             <ul class="labels">
-                <For each={props.labels} fallback={<li class="quiet">{props.empty}</li>}>
+                <For each={current().items} fallback={<li class="quiet">{several() ? "No matches" : props.empty}</li>}>
                     {label => (
                         <li>
                             <Show when={"icon" in label ? label : undefined}>{deviceType => <DeviceTypeIcon deviceType={deviceType()} />}</Show>
                             <span class="grow"><LabelPill label={label} /></span>
-                            <button type="button" aria-label={`Edit ${label.name}`} onClick={() => { props.onEdit(label) }}>Edit</button>
-                            <button type="button" class="danger" aria-label={`Delete ${label.name}`} onClick={() => { props.onDelete(label) }}>Delete</button>
+                            <LabelButtons kind={props.kind} label={label} onEdit={() => { props.onEdit(label) }} />
                         </li>
                     )}
                 </For>
             </ul>
+            <Show when={current().count > 1}><Pager label={`Pages of ${props.title}`} page={current()} total={found().length} onTurn={setNumber} /></Show>
         </section>
     )
 }
 
 export function Labels(): JSX.Element {
     const [editing, setEditing] = createSignal<Editing>()
-    const [deleting, setDeleting] = createSignal<Required<Editing>>()
     const panel = (kind: Kind, title: string, empty: string): JSX.Element => (
-        <LabelPanel
-            title={title} empty={empty} labels={state[kind]} onAdd={() => setEditing({ kind })}
-            onEdit={label => setEditing({ kind, label })} onDelete={label => setDeleting({ kind, label })}
-        />
+        <LabelPanel kind={kind} title={title} empty={empty} onAdd={() => setEditing({ kind })} onEdit={label => setEditing({ kind, label })} />
     )
-    const close = (): void => {
-        setEditing(undefined)
-        setDeleting(undefined)
-    }
     return (
         <>
             <h1>Labels</h1>
@@ -147,9 +175,8 @@ export function Labels(): JSX.Element {
                 {panel("rooms", "Rooms", "None yet. A room is where a device is.")}
             </div>
             <Show when={editing()} keyed>
-                {({ kind, label }) => <LabelDialog kind={kind} initial={label} initialColour={label?.colour ?? nextPreset(kind)} onClose={close} />}
+                {({ kind, label }) => <LabelDialog kind={kind} initial={label} initialColour={label?.colour ?? nextPreset(kind)} onClose={() => setEditing(undefined)} />}
             </Show>
-            <Show when={deleting()}>{one => <DeleteDialog kind={one().kind} label={one().label} onClose={close} />}</Show>
         </>
     )
 }

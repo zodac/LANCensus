@@ -17,7 +17,41 @@ export async function devices(request: APIRequestContext): Promise<FoundDevice[]
 
 // How far the page itself scrolls sideways.
 export async function sidewaysScroll(page: Page): Promise<number> {
-    return await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    return await page.evaluate(() => {
+        const before = scrollX
+        scrollTo({ left: 10_000, behavior: "instant" })
+        const furthest = scrollX
+        scrollTo({ left: before, behavior: "instant" })
+        return furthest
+    })
+}
+
+// Answers as if other devices than the laptop's Wi-Fi had a device type, owner and room, as their columns are hidden otherwise.
+export async function fillLabels(page: Page): Promise<void> {
+    await page.route("**/api/devices", async route => {
+        const response = await route.fetch()
+        const found = await response.json() as Array<{ ip: string }>
+        const labels = { deviceTypeId: 1, ownerId: 1, roomId: 1 }
+        await route.fulfill({ response, json: found.map(device => device.ip === process.env["WIFI_IP"] ? device : { ...device, ...labels }) })
+    })
+}
+
+// Chooses from one of the app's own lists. The filters' stay open for another choice.
+export async function pick(page: Page, menu: string, ...options: string[]): Promise<void> {
+    await page.getByRole("button", { name: `${menu}: ` }).click()
+    const list = page.getByRole("listbox", { name: menu })
+    for (const name of options) {
+        await list.getByRole("option", { name, exact: true }).click()
+    }
+    if (await list.isVisible()) {
+        await page.keyboard.press("Escape")
+    }
+    await expect(list).toBeHidden()
+}
+
+// Waits until the page has opened, as it moves until then.
+export async function opened(page: Page): Promise<void> {
+    await page.locator("main").evaluate(async main => { await Promise.all(main.getAnimations({ subtree: true }).map(one => one.finished)) })
 }
 
 // Answers as if this user were signed in, or nobody.

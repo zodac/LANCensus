@@ -33,6 +33,14 @@ const (
 	manualScan    = "manual"
 )
 
+// levelOf keeps the scans that nobody asked for out of the usual log, which they would fill.
+func levelOf(kind string) slog.Level {
+	if kind == scheduledScan {
+		return slog.LevelDebug
+	}
+	return slog.LevelInfo
+}
+
 // Network is what the monitor needs from the network. The real one is arp.Scanner.
 type Network interface {
 	DefaultInterface() (string, error)
@@ -185,7 +193,7 @@ func (m *Monitor) wait(ctx context.Context) string {
 }
 
 // begin marks and logs the start of a round, and returns why it runs.
-func (m *Monitor) begin(kind string) string {
+func (m *Monitor) begin(ctx context.Context, kind string) string {
 	m.lock.Lock()
 	defer m.lock.Unlock()
 	m.scanning = true
@@ -194,13 +202,13 @@ func (m *Monitor) begin(kind string) string {
 		kind = manualScan
 	default:
 	}
-	slog.Info("Starting a scan", "type", kind)
+	slog.Log(ctx, levelOf(kind), "Starting a scan", "type", kind)
 	return kind
 }
 
 func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	began := time.Now()
-	kind = m.begin(kind)
+	kind = m.begin(ctx, kind)
 	before := m.State().Targets
 	targets, states := m.resolve(before)
 	m.logTargets(states)
@@ -221,7 +229,7 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	m.lock.Lock()
 	m.scanning, m.lastScan, m.states, m.earlier = false, &now, states, nil
 	m.lock.Unlock()
-	slog.Info("Finished a scan", "type", kind, "devices", answered, "new", len(recorded.New), "failedTargets", failed,
+	slog.Log(ctx, levelOf(kind), "Finished a scan", "type", kind, "devices", answered, "new", len(recorded.New), "failedTargets", failed,
 		"took", now.Sub(began).Round(time.Millisecond))
 	if len(recorded.Moved) > 0 {
 		m.group.Go(func() { m.followUp(ctx, recorded, from) })

@@ -1,6 +1,6 @@
 // The interface in a phone's small window, and with a finger.
 import { expect, test } from "@playwright/test"
-import { sidewaysScroll, watchForProblems, type FoundDevice } from "./app"
+import { fillLabels, pick, sidewaysScroll, watchForProblems, type FoundDevice } from "./app"
 
 watchForProblems()
 
@@ -35,15 +35,16 @@ test("a phone never scrolls sideways, and has a menu", async ({ page, request })
 })
 
 test("a phone hides the search and menus behind a button, and has every column", async ({ page }) => {
+    await fillLabels(page)
     await page.setViewportSize({ width: 390, height: 800 })
     await page.goto("/")
     const filter = page.getByRole("button", { name: /^Filter/ })
     const searchBox = page.getByLabel("Search devices")
     await expect(searchBox).toBeHidden()
-    await expect(page.getByLabel("Device type")).toBeHidden()
+    await expect(page.getByRole("button", { name: /^Device type: / })).toBeHidden()
     await filter.click()
     await searchBox.fill(process.env["WIFI_IP"] ?? "?")
-    await page.getByLabel("Device type").selectOption("No device type")
+    await pick(page, "Device type", "No device type")
     await filter.click()
     await expect(searchBox).toBeHidden()
     await expect(filter).toHaveAccessibleName("Filter, 2 in use")
@@ -63,9 +64,9 @@ test("a phone hides the search and menus behind a button, and has every column",
     const button = page.getByRole("button", { name: "Columns" })
     await expect(button).toBeInViewport({ ratio: 1 })
     const before = await button.boundingBox()
-    await expect(page.locator("tbody tr:visible td.lastSeen")).not.toBeInViewport()
+    await expect(page.locator("tbody tr:visible td.uptime")).not.toBeInViewport()
     await page.locator(".table").evaluate(table => { table.scrollLeft = table.scrollWidth })
-    await expect(page.locator("tbody tr:visible td.lastSeen")).toBeInViewport({ ratio: 1 })
+    await expect(page.locator("tbody tr:visible td.uptime")).toBeInViewport({ ratio: 1 })
     expect(await button.boundingBox()).toEqual(before)
     await button.click()
     const menu = page.getByRole("group", { name: "Columns" })

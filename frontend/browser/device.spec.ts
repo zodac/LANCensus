@@ -1,6 +1,6 @@
 // Editing a device in its page, in a real browser.
 import { expect, test } from "@playwright/test"
-import { devices, problems, watchForProblems, type FoundDevice } from "./app"
+import { devices, opened, pick, problems, watchForProblems, type FoundDevice } from "./app"
 
 watchForProblems()
 
@@ -11,7 +11,7 @@ test("a device is edited in its page, and Cancel changes nothing", async ({ page
     await edit.click()
     await expect(page.getByRole("dialog")).toHaveCount(0)
     await expect(page.locator("form.device-header")).toBeFocused() // and no field
-    await page.getByLabel("Name").fill("Teapot")
+    await page.getByLabel("Name", { exact: true }).fill("Teapot")
     await page.getByLabel("Notes").fill("Broken")
     await page.getByRole("button", { name: "Cancel" }).click()
     await expect(edit).toBeFocused()
@@ -19,13 +19,13 @@ test("a device is edited in its page, and Cancel changes nothing", async ({ page
     await expect(page.getByRole("heading", { name: "Notes" })).toHaveCount(0)
 
     await edit.click()
-    await expect(page.getByLabel("Name")).toHaveValue("Kettle")
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Kettle")
     await page.getByLabel("Notes").fill("In the kitchen")
-    await page.getByLabel("Device type").selectOption("Phone")
+    await pick(page, "Device type", "Phone")
     await page.getByLabel("Vendor").fill("Acme")
     await page.getByRole("button", { name: "Known" }).click()
     await expect(page.getByRole("button", { name: "New", exact: true })).toBeVisible()
-    await page.getByLabel("Name").fill("Teapot")
+    await page.getByLabel("Name", { exact: true }).fill("Teapot")
     await page.route(`**/api/devices/${String(added.id)}`, route => route.fulfill({ status: 500, json: { error: "it broke" } }))
     await page.keyboard.press("Enter")
     await expect(page.getByRole("alert")).toHaveText(/it broke/i)
@@ -35,7 +35,7 @@ test("a device is edited in its page, and Cancel changes nothing", async ({ page
     await page.getByRole("button", { name: "Save" }).click()
     await expect(page.locator("h1")).toHaveText("Teapot")
     await expect(page.locator(".notes")).toHaveText("In the kitchen")
-    await expect(page.locator(".device-header .name-line").nth(1)).toHaveText("Phone") // below the name
+    await expect(page.locator(".device-header .name-line")).toHaveText(/^Teapot.*NewPhone$/) // all on one line
     await expect(page.locator(".facts")).toContainText(/Vendor\s*Acme/)
     await page.getByRole("button", { name: "New: mark as no longer new" }).click()
     await expect(page.getByRole("button", { name: /^New/ })).toHaveCount(0)
@@ -49,22 +49,23 @@ test("editing a device moves nothing in its header", async ({ page, request }) =
     const scanned = await find()
     const path = `/api/devices/${String(scanned?.id)}`
     const [type] = await (await request.get("/api/device-types")).json() as Array<{ id: number }>
+    const roomId = (await (await request.post("/api/rooms", { data: { name: "Pantry" } })).json() as { id: number }).id
     await request.patch(path, { data: { name: "Kettle", known: true, deviceTypeId: type?.id } })
     await page.goto(`/devices/${String(scanned?.id)}`)
-    await page.locator(".device-page").evaluate(async opened => { await Promise.all(opened.getAnimations().map(one => one.finished)) })
+    await opened(page)
     const places = async (): Promise<unknown[]> => await Promise.all([
-        page.locator(".device-icon"), page.locator(".pill.online").first(), page.locator(".labels-line .pill").first(), page.locator(".facts"),
+        page.locator(".device-icon"), page.locator(".pill.online").first(), page.locator(".pill.known"), page.locator(".pill.label").first(), page.locator(".facts"),
         page.locator(".facts > div").nth(2), page.locator(".device-buttons"), page.locator(".device-buttons button").first(),
         page.locator(".device-buttons button").last(), page.getByRole("heading", { name: "Uptime" }),
     ].map(one => one.boundingBox()))
-    for (const labels of [{ deviceTypeId: type?.id }, { name: "" }]) {
+    for (const labels of [{ deviceTypeId: type?.id }, { name: "" }, { roomId, deviceTypeId: null }]) {
         await request.patch(path, { data: labels })
         await page.reload()
         await expect(page.locator(".facts")).toContainText("%")
-        await page.locator(".device-page").evaluate(async opened => { await Promise.all(opened.getAnimations().map(one => one.finished)) })
+        await opened(page)
         const before = await places()
         await page.getByRole("button", { name: "Edit" }).click()
-        await expect(page.locator(".pill.unset")).toHaveText(["Owner", "Room"])
+        await expect(page.locator(".pill.unset")).toHaveText("roomId" in labels ? ["Device type", "Owner"] : ["Owner", "Room"])
         expect(await places()).toEqual(before)
         await page.getByRole("button", { name: "Cancel" }).click()
         await expect(page.locator(".pill.unset")).toHaveCount(0)
@@ -77,4 +78,43 @@ test("editing a device moves nothing in its header", async ({ page, request }) =
     await page.getByRole("button", { name: "Edit" }).click()
     expect(await buttons.boundingBox()).toEqual(before)
     await request.patch(path, { data: { deviceTypeId: null, known: false } })
+    await request.delete(`/api/rooms/${String(roomId)}`)
+})
+
+test("a focused field in the header covers nothing beside it", async ({ page, request }) => {
+    const wifi = (await devices(request)).find(device => device.ip === process.env["WIFI_IP"])
+    const path = `/api/devices/${String(wifi?.id)}`
+    await request.patch(path, { data: { vendorName: "Acme" } })
+    await page.route("**/api/devices", async route => {
+        const found = await (await route.fetch()).json() as Array<{ macs: object[] }>
+        await route.fulfill({ json: found.map(device => ({ ...device, macs: device.macs.map(mac => ({ ...mac, vendor: "Scanned vendor" })) })) })
+    })
+    await page.goto(`/devices/${String(wifi?.id)}`)
+    await page.getByRole("button", { name: "Edit" }).click()
+    await opened(page)
+    // As far as its outline goes
+    const edges = async (label: string): Promise<{ right: number, bottom: number }> => {
+        const field = page.getByLabel(label, { exact: true })
+        await field.focus()
+        return await field.evaluate(input => {
+            const { right, bottom } = input.getBoundingClientRect()
+            const { outlineWidth, outlineOffset } = getComputedStyle(input)
+            const outline = parseFloat(outlineWidth) + parseFloat(outlineOffset)
+            return { right: right + outline, bottom: bottom + outline }
+        })
+    }
+    expect((await edges("Vendor")).bottom).toBeLessThan((await page.locator(".scanned").boundingBox())?.y ?? 0)
+    expect((await edges("Name")).right).toBeLessThan(((await page.locator(".device-header .pill.online").boundingBox())?.x ?? 0) - 2)
+    await request.patch(path, { data: { vendorName: "" } })
+})
+
+test("the network tools are side by side if there is room", async ({ page, request }) => {
+    const [first] = await devices(request)
+    await page.goto(`/devices/${String(first?.id)}`)
+    for (const [width, beside] of [[1280, true], [390, false]] as const) {
+        await page.setViewportSize({ width, height: 800 })
+        await opened(page)
+        const [wake, scan] = [await page.getByRole("heading", { name: "Wake on LAN" }).boundingBox(), await page.getByRole("heading", { name: "Port Scan" }).boundingBox()]
+        expect(wake?.y === scan?.y, String(width)).toBe(beside)
+    }
 })

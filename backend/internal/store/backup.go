@@ -14,13 +14,14 @@ import (
 
 const (
 	backupFormat  = "lancensus-backup"
-	backupVersion = 7
+	backupVersion = 8 // since 8, a device has a DNS name of its own
 )
 
 // Backup is everything about the devices except when each was online. It has their last addresses too, as after a loss not every
 // device may be back on the network. Device types, owners and rooms are named, not numbered, as another database numbers them differently.
 //
-// Raise backupVersion when an older program would misread the file. Those before 7 are from before the first release, and are refused.
+// Raise backupVersion with every new field, as an older program refuses one that it doesn't know, and then says why.
+// Those before 7 are from before the first release, and are refused.
 type Backup struct {
 	Format      string             `json:"format"`
 	Version     int                `json:"version"`
@@ -51,6 +52,7 @@ type BackupDevice struct {
 	Owner      string      `json:"owner"`      // empty: none
 	Room       string      `json:"room"`       // empty: none
 	VendorName string      `json:"vendorName"` // empty: those of its MACs
+	DNSName    string      `json:"dnsName"`    // empty: those of its MACs
 	Notes      string      `json:"notes"`
 	Known      bool        `json:"known"`
 	Muted      bool        `json:"muted"`
@@ -153,7 +155,7 @@ func backupDevices(ctx context.Context, tx pgx.Tx) ([]BackupDevice, error) {
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), coalesce(r.name, ''), d.vendor_name, d.notes, d.known, d.muted,
+		SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), coalesce(r.name, ''), d.vendor_name, d.dns_name, d.notes, d.known, d.muted,
 			m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
 		FROM device d JOIN device_mac m ON m.device_id = d.id
 		LEFT JOIN device_type c ON c.id = d.device_type_id LEFT JOIN owner o ON o.id = d.owner_id
@@ -169,7 +171,7 @@ func backupDevices(ctx context.Context, tx pgx.Tx) ([]BackupDevice, error) {
 		m          BackupMAC
 	)
 	into := []any{
-		&id, &d.Name, &d.DeviceType, &d.Owner, &d.Room, &d.VendorName, &d.Notes, &d.Known, &d.Muted,
+		&id, &d.Name, &d.DeviceType, &d.Owner, &d.Room, &d.VendorName, &d.DNSName, &d.Notes, &d.Known, &d.Muted,
 		&m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen,
 	}
 	_, err = pgx.ForEachRow(rows, into, func() error {
@@ -241,6 +243,7 @@ func (d *BackupDevice) check(deviceTypes, owners, rooms, macs map[string]bool) e
 	if err := cmp.Or(
 		validText("name", d.Name, longestName),
 		validText("vendor", d.VendorName, longestName),
+		validHost(d.DNSName),
 		validText("notes", d.Notes, longestNotes),
 	); err != nil {
 		return err
@@ -396,10 +399,11 @@ func restoreDevice(
 		return 0, false, err
 	}
 	if _, err = tx.Exec(ctx, `
-		UPDATE device SET name = $2, device_type_id = $3, owner_id = $4, notes = $5, known = $6, muted = $7, room_id = $8, vendor_name = $9
+		UPDATE device SET name = $2, device_type_id = $3, owner_id = $4, notes = $5, known = $6, muted = $7, room_id = $8, vendor_name = $9,
+			dns_name = $10
 		WHERE id = $1`,
 		id, d.Name, labels.deviceTypes[d.DeviceType], labels.owners[d.Owner], d.Notes, d.Known, d.Muted,
-		labels.rooms[d.Room], d.VendorName); err != nil {
+		labels.rooms[d.Room], d.VendorName, d.DNSName); err != nil {
 		return 0, false, err
 	}
 	for _, m := range d.MACs {

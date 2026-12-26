@@ -11,8 +11,9 @@ import { CloseButton } from "./parts"
 import { deviceId, Link, navigate, path } from "./router"
 import { signedOut } from "./api"
 import { SignIn } from "./pages/sign-in"
+import { ToTop } from "./pages/to-top"
 import { CollapseButton, sidebarCollapsed, sidebarWidth, Splitter } from "./splitter"
-import { isDark, switchTheme } from "./theme"
+import { isDark, lessMotion, switchTheme } from "./theme"
 import {
     actionProblem, anyFilters, appTitle, begin, changeView, mayEdit, me, nextTry, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signOut, state,
 } from "./state"
@@ -24,14 +25,14 @@ const REPOSITORY = "https://github.com/zodac/LANCensus"
 function Version(): JSX.Element {
     return (
         <div class="version">
-            <a href={REPOSITORY} target="_blank" rel="noreferrer" title="View the source on GitHub">
+            <a href={REPOSITORY} target="_blank" rel="noreferrer" data-tip="View the source on GitHub">
                 <GitHubLogo /><span class="word">LANCensus<Show when={state.status}>{status => <> v{status().version}</>}</Show></span>
             </a>
             <Show when={state.status?.newerVersion}>
                 {newer => {
                     const text = (): string => `Update available: v${newer().replace(/^v/, "")}`
                     return (
-                        <a class="update" href={`${REPOSITORY}/releases/tag/${newer()}`} target="_blank" rel="noreferrer" title={text()} aria-label={text()}>
+                        <a class="update" href={`${REPOSITORY}/releases/tag/${newer()}`} target="_blank" rel="noreferrer" data-tip={text()} aria-label={text()}>
                             <Icon name="circle-arrow-up" />
                         </a>
                     )
@@ -50,22 +51,21 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
                 props.onLeave()
             }
         }}>
-            <Link to="/" class="brand" title={hint(appTitle)}><img src="/logo" alt="" width="32" height="32" /><span class="word">{appTitle}</span></Link>
-            <div class="network" title={hint(`${String(counts().online)} online, ${String(counts().offline)} offline`)}>
+            <Link to="/" class="brand" tip={appTitle}><img src="/logo" alt="" width="32" height="32" /><span class="word">{appTitle}</span></Link>
+            <div class="network" data-tip={hint(`${String(counts().online)} online, ${String(counts().offline)} offline`)}>
                 <div class="split"><span class="word">Network</span><span>{counts().online}/{counts().total}</span></div>
                 <progress max={Math.max(counts().total, 1)} value={counts().online} aria-label="Devices online" />
                 <div class="split word"><span class="text-online">{counts().online} online</span><span>{counts().offline} offline</span></div>
             </div>
             <div class="links">
-                <Link to="/" current={path() === "/" || deviceId(path()) !== undefined} title={hint("Devices")}><Icon name="list" /><span class="word">Devices</span></Link>
+                <Link to="/" current={path() === "/" || deviceId(path()) !== undefined} tip={hint("Devices")}><Icon name="list" /><span class="word">Devices</span></Link>
                 <Show when={mayEdit()}>
-                    <Link to="/labels" current={path() === "/labels"} title={hint("Labels")}><Icon name="tag" /><span class="word">Labels</span></Link>
-                    <Link to="/settings" current={path() === "/settings"} title={hint("Settings")}><Icon name="settings" /><span class="word">Settings</span></Link>
-                    <Link to="/api-docs" current={path() === "/api-docs"} title={hint("API")}><Icon name="braces" /><span class="word">API</span></Link>
+                    <Link to="/labels" current={path() === "/labels"} tip={hint("Labels")}><Icon name="tag" /><span class="word">Labels</span></Link>
+                    <Link to="/settings" current={path() === "/settings"} tip={hint("Settings")}><Icon name="settings" /><span class="word">Settings</span></Link>
+                    <Link to="/api-docs" current={path() === "/api-docs"} tip={hint("API")}><Icon name="braces" /><span class="word">API</span></Link>
                 </Show>
             </div>
             <Version />
-            <CollapseButton />
         </nav>
     )
 }
@@ -83,7 +83,7 @@ function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
             </button>
             <span class="online-count"><b class="text-online">{counts().online}</b> / {counts().total} <span class="wide">devices online</span></span>
             <Show when={counts().new > 0}>
-                <button type="button" class="pill new" title="Show the new devices" onClick={showNew}>{counts().new} new</button>
+                <button type="button" class="pill new" data-tip="Show the new devices" onClick={showNew}>{counts().new} new</button>
             </Show>
             <span class="grow" />
             <Show when={mayEdit()}>
@@ -91,7 +91,7 @@ function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
                     <Icon name="search" /><span class="scan-word">{scanning() ? "Scanning…" : "Scan now"}</span>
                 </button>
             </Show>
-            <button type="button" class="plain theme-button" aria-label="Dark mode" aria-pressed={isDark()} title={isDark() ? "Switch to light mode" : "Switch to dark mode"} onClick={switchTheme}>
+            <button type="button" class="plain theme-button" aria-label="Dark mode" aria-pressed={isDark()} data-tip={isDark() ? "Switch to light mode" : "Switch to dark mode"} onClick={switchTheme}>
                 <Icon name={isDark() ? "sun" : "moon"} />
             </button>
             <Show when={me()?.user}>
@@ -102,7 +102,7 @@ function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
                             event.currentTarget.open = false
                         }
                     }}>
-                        <summary aria-label={`Logged in as ${user().name}`}><Icon name="user" /><span class="wide">{user().name}</span></summary>
+                        <summary aria-label={`Logged in as ${user().name}`}><Icon name="user" /><span class="wide" data-cut>{user().name}</span></summary>
                         <div class="panel">
                             <b>{user().name}</b>
                             <span class="quiet">{user().role === "admin" ? "Administrator" : "Viewer"}</span>
@@ -193,6 +193,12 @@ function Pages(): JSX.Element {
     })
     // Otherwise the focus stays on a link that is gone, and a screen reader says nothing
     createEffect(on(path, () => main?.focus({ preventScroll: true }), { defer: true }))
+    // A device's page has a longer animation of its own (style.css)
+    createEffect(on(path, to => {
+        if (deviceId(to) === undefined && !lessMotion.matches) {
+            main?.animate([{ opacity: 0, transform: "scale(0.98)" }, {}], { duration: 120, easing: "ease-out" })
+        }
+    }, { defer: true }))
 
     return (
         <div class="layout" classList={{ collapsed: sidebarCollapsed() }} style={{ "--sidebar": `${String(sidebarWidth())}px` }} onKeyDown={event => {
@@ -202,6 +208,7 @@ function Pages(): JSX.Element {
         }}>
             <Sidebar open={menuOpen()} onLeave={() => setMenuOpen(false)} />
             <Show when={!sidebarCollapsed()}><Splitter /></Show>
+            <CollapseButton />
             <Show when={menuOpen()}><div class="backdrop" onClick={() => setMenuOpen(false)} /></Show>
             <div class="content">
                 <TopBar menuOpen={menuOpen()} onMenu={() => setMenuOpen(open => !open)} />
@@ -218,6 +225,7 @@ function Pages(): JSX.Element {
                     </Show>
                 </main>
             </div>
+            <ToTop onUse={() => main?.focus({ preventScroll: true })} />
             <Show when={signedOut()}><SessionExpired /></Show>
         </div>
     )

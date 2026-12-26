@@ -53,7 +53,7 @@ export function CollapseButton(): JSX.Element {
         }
     }
     return (
-        <button type="button" class="plain collapse-button" title={label()} onClick={toggle}>
+        <button type="button" class="plain collapse-button" data-tip={label()} onClick={toggle}>
             <Icon name="chevron-left" /><span class="hidden">{label()}</span>
         </button>
     )
@@ -73,7 +73,7 @@ export function Splitter(): JSX.Element {
     }
     return (
         <div
-            class="splitter" role="separator" tabindex="0" title="Drag to resize, or double-click to reset"
+            class="splitter" role="separator" tabindex="0" data-tip="Drag to resize, or double-click to reset"
             aria-label="Sidebar width" aria-orientation="vertical" aria-controls="sidebar"
             aria-valuemin={NARROWEST} aria-valuemax={WIDEST} aria-valuenow={sidebarWidth()}
             onKeyDown={press}

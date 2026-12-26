@@ -27,6 +27,19 @@ func macsOf(devices ...store.Device) string {
 	return strings.Join(macs, ", ")
 }
 
+// dnsNameOf returns the DNS name that a person gave a device, or otherwise the first of its MACs, or "".
+func dnsNameOf(device store.Device) string {
+	if device.DNSName != "" {
+		return device.DNSName
+	}
+	for _, one := range device.MACs {
+		if one.DNSName != "" {
+			return one.DNSName
+		}
+	}
+	return ""
+}
+
 func (a *API) deleteDevice(r *http.Request, id int64) (int, any, error) {
 	device, err := a.device(r, id) // for the log and the notification
 	if err != nil {
@@ -38,7 +51,7 @@ func (a *API) deleteDevice(r *http.Request, id int64) (int, any, error) {
 	logAction(r, "Deleted a device", "id", id, "name", device.Name, "macs", macsOf(device))
 	if !device.Muted {
 		macs := macsOf(device)
-		a.Notifier.Deleted(notify.Item{Name: cmp.Or(device.Name, macs), Details: []notify.Detail{
+		a.Notifier.Deleted(notify.Item{Name: cmp.Or(device.Name, dnsNameOf(device), macs), Details: []notify.Detail{
 			{Label: "IP", Value: device.IP}, {Label: "MAC", Value: macs}, {Label: "Deleted by", Value: actor(r)},
 		}})
 	}
@@ -95,6 +108,7 @@ func (a *API) editDevice(r *http.Request, id int64) (int, any, error) {
 	var body struct {
 		Name         *string                `json:"name"`
 		VendorName   *string                `json:"vendorName"`
+		DNSName      *string                `json:"dnsName"`
 		Notes        *string                `json:"notes"`
 		Known        *bool                  `json:"known"`
 		Muted        *bool                  `json:"muted"`
@@ -106,7 +120,7 @@ func (a *API) editDevice(r *http.Request, id int64) (int, any, error) {
 		return 0, nil, err
 	}
 	if err := a.Store.UpdateDevice(r.Context(), id, store.Changes{
-		Name: body.Name, VendorName: body.VendorName, Notes: body.Notes, Known: body.Known, Muted: body.Muted,
+		Name: body.Name, VendorName: body.VendorName, DNSName: body.DNSName, Notes: body.Notes, Known: body.Known, Muted: body.Muted,
 		DeviceTypeID: body.DeviceTypeID, OwnerID: body.OwnerID, RoomID: body.RoomID,
 	}); err != nil {
 		return 0, nil, err

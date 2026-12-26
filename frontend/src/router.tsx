@@ -19,7 +19,7 @@ export function deviceId(address: string): number | undefined {
     return id === undefined ? undefined : Number(id)
 }
 
-type LinkProps = ParentProps<{ to: string, class?: string, current?: boolean, label?: string, title?: string }>
+type LinkProps = ParentProps<{ to: string, class?: string, current?: boolean, label?: string, tip?: string }>
 
 // An ordinary link, except that a plain click doesn't load the whole app again.
 export function Link(props: LinkProps): JSX.Element {
@@ -30,7 +30,7 @@ export function Link(props: LinkProps): JSX.Element {
         }
     }
     return (
-        <a href={props.to} class={props.class} onClick={follow} title={props.title} aria-label={props.label} aria-current={props.current === true ? "page" : undefined}>
+        <a href={props.to} class={props.class} onClick={follow} data-tip={props.tip} aria-label={props.label} aria-current={props.current === true ? "page" : undefined}>
             {props.children}
         </a>
     )

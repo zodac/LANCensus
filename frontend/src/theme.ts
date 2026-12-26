@@ -30,7 +30,7 @@ function apply(theme: Theme | undefined): void {
 }
 
 apply(chosen())
-const lessMotion = matchMedia("(prefers-reduced-motion: reduce)")
+export const lessMotion = matchMedia("(prefers-reduced-motion: reduce)")
 
 // Fades from the page as it was to how a change makes it, also what is in a frame. At once in a browser that can't, or was asked not to.
 function fade(change: () => void): void {

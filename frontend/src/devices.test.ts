@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Device, Mac } from "./api"
-import { countDevices, hasSeveralAddresses, mainMac, menuChoices, narrow, pageOf, search, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
+import { countDevices, dnsNameOf, hasSeveralAddresses, mainMac, menuChoices, narrow, pageOf, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
 import { ago, lasting } from "./format"
 
 const labels = {
@@ -8,7 +8,7 @@ const labels = {
     owners: [{ id: 5, name: "Zoë", colour: "pink" }],
     rooms: [{ id: 7, name: "Kitchen", colour: "#1e90ff" }],
 }
-const anything: Filters = { tab: "all", deviceType: "", owner: "", room: "", target: "" }
+const anything: Filters = { tab: "all", deviceType: [], owner: [], room: [], target: [] }
 
 function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Partial<Mac> = {}): Mac {
     return {
@@ -19,7 +19,7 @@ function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Part
 
 function device(id: number, more: Partial<Device> = {}): Device {
     return {
-        id, name: "", deviceTypeId: null, ownerId: null, roomId: null, vendorName: "", notes: "", known: true, muted: false, createdAt: "", status: "online", ip: "",
+        id, name: "", deviceTypeId: null, ownerId: null, roomId: null, vendorName: "", dnsName: "", notes: "", known: true, muted: false, createdAt: "", status: "online", ip: "",
         firstSeen: null, lastSeen: null, onlineSince: null, hours: [], hoursUntil: "", macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
     }
 }
@@ -34,45 +34,65 @@ function ids(list: Device[]): number[] {
     return list.map(one => one.id)
 }
 
-test("the search looks at every text, and needs every word", () => {
-    const find = (query: string): number[] => ids(search(devices, query, anything, labels))
+test("the search looks at the name, MACs, IPs with their DNS names, and vendor, and needs every word", () => {
+    const find = (query: string): number[] => ids(search(devices, query, anything))
     expect(find("")).toEqual([1, 2, 3])
     expect(find("ROUTER")).toEqual([1, 2])
-    expect(find("  router phone ")).toEqual([2])
-    expect(find("zoë")).toEqual([2])
-    expect(find("kitchen")).toEqual([1])
+    expect(find("  router 0.9 ")).toEqual([2])
+    for (const other of ["phone", "zoë", "kitchen", "offline", "new"]) {
+        expect(find(other), other).toEqual([])
+    }
     expect(find("00:00:03")).toEqual([3])
     expect(find("10.0.0.1")).toEqual([1])
     expect(find("unnamed")).toEqual([3])
     expect(find("nothing")).toEqual([])
+    const scanned = device(4, { macs: [mac("00:00:00:00:00:04", "", "", { dnsName: "tv.lan" })] })
+    const typed = { ...scanned, dnsName: "typed.lan" }
+    expect([scanned, typed].map(dnsNameOf)).toEqual(["tv.lan", "typed.lan"])
+    expect(["tv.lan", "typed.lan"].map(query => search([scanned, typed], query, anything))).toEqual([[scanned], [typed]])
 })
 
 test("filters combine", () => {
     const find = (filters: Partial<Filters>): number[] => {
         const all = { ...anything, ...filters }
-        return ids(narrow(search(devices, "", all, labels), all))
+        return ids(narrow(search(devices, "", all), all))
     }
-    expect(find({ deviceType: "1" })).toEqual([2])
-    expect(find({ deviceType: "none" })).toEqual([1, 3])
-    expect(find({ deviceType: "none", tab: "offline" })).toEqual([1])
-    expect(find({ owner: "5", tab: "offline" })).toEqual([])
-    expect(find({ room: "7" })).toEqual([1])
-    expect(find({ room: "none" })).toEqual([2, 3])
+    expect(find({ deviceType: ["1"] })).toEqual([2])
+    expect(find({ deviceType: ["none"] })).toEqual([1, 3])
+    expect(find({ deviceType: ["none"], tab: "offline" })).toEqual([1])
+    expect(find({ owner: ["5"], tab: "offline" })).toEqual([])
+    expect(find({ room: ["7"] })).toEqual([1])
+    expect(find({ room: ["none"] })).toEqual([2, 3])
+    expect(find({ room: ["none", "7"] })).toEqual([1, 2, 3])
+    expect(find({ room: ["none", "7"], owner: ["5"] })).toEqual([2])
     expect(find({ tab: "new" })).toEqual([3])
-    expect(find({ tab: "new", deviceType: "1" })).toEqual([])
-    expect(find({ target: "eth0:10.0.0.0/8" })).toEqual([1, 2])
+    expect(find({ tab: "new", deviceType: ["1"] })).toEqual([])
+    expect(find({ target: ["eth0:10.0.0.0/8"] })).toEqual([1, 2])
 })
 
-test("a menu is left out if it has only one choice, and then filters nothing", () => {
+test("labels are found by name, or by a device type's icon", () => {
+    const types = [...labels.deviceTypes, { id: 2, name: "Fridge", icon: "refrigerator", colour: "sky" }]
+    const find = (query: string): number[] => searchLabels(types, query).map(({ id }) => id)
+    expect(find("")).toEqual([1, 2])
+    expect(find(" FRID ")).toEqual([2])
+    expect(find("refrig")).toEqual([2])
+    expect(find("nothing")).toEqual([])
+    expect(searchLabels(labels.owners, "zoë")).toEqual(labels.owners)
+})
+
+test("a menu offers what the devices have, is left out if that is only one choice, and then filters nothing", () => {
     const values = (all: Labels): string[][] => Object.values(menuChoices(devices, all)).map(menu => menu.map(({ value }) => value))
     expect(values(labels)).toEqual([["1", "none"], ["5", "none"], ["7", "none"], []])
     expect(values({ deviceTypes: [], owners: [], rooms: [] })).toEqual([[], [], [], []])
+    // Labels that no device has
+    expect(values({ ...labels, rooms: [...labels.rooms, { id: 8, name: "Attic", colour: "sky" }] })[2]).toEqual(["7", "none"])
+    expect(Object.values(menuChoices([device(1), device(2)], labels)).flat()).toEqual([])
     const elsewhere = device(4, { macs: devices[0]?.macs.map(mac => ({ ...mac, addresses: mac.addresses.map(one => ({ ...one, target: "eth1:10.1.0.0/16" })) })) ?? [] })
     expect(menuChoices([...devices, elsewhere], labels).target.map(({ value }) => value)).toEqual(["eth0:10.0.0.0/8", "eth1:10.1.0.0/16"])
 
-    const chosen: Filters = { tab: "new", deviceType: "1", owner: "none", room: "99", target: "eth0:10.0.0.0/8" }
-    expect(usableFilters(chosen, menuChoices(devices, labels))).toEqual({ ...chosen, room: "", target: "" })
-    expect(usableFilters(chosen, menuChoices([], { ...labels, owners: [] }))).toEqual({ ...chosen, owner: "", room: "", target: "" })
+    const chosen: Filters = { tab: "new", deviceType: ["1", "98"], owner: ["none"], room: ["99"], target: ["eth0:10.0.0.0/8"] }
+    expect(usableFilters(chosen, menuChoices(devices, labels))).toEqual({ ...chosen, deviceType: ["1"], room: [], target: [] })
+    expect(usableFilters(chosen, menuChoices(devices, { ...labels, owners: [] }))).toEqual({ ...chosen, deviceType: ["1"], owner: [], room: [], target: [] })
 })
 
 test("an unknown device is counted, but neither as online nor offline", () => {
@@ -96,7 +116,7 @@ test("a page has its share of the devices, and the last one stands in for those 
     const many = Array.from({ length: 23 }, (_, index) => device(index + 1))
     const summary = (number: number, list = many): number[] => {
         const page = pageOf(list, number, 10)
-        return [page.number, page.count, page.first, page.devices.length, page.devices[0]?.id ?? 0]
+        return [page.number, page.count, page.first, page.items.length, page.items[0]?.id ?? 0]
     }
     expect(summary(1)).toEqual([1, 3, 1, 10, 1])
     expect(summary(3)).toEqual([3, 3, 21, 3, 21])
@@ -106,13 +126,13 @@ test("a page has its share of the devices, and the last one stands in for those 
 })
 
 test("a few devices decide a column's width: those with its longest texts and words", () => {
-    const now = new Date("2026-03-10T12:00:00Z")
+    const letters = (text: string): number => text.length
     const many = Array.from({ length: 1000 }, (_, index) => device(index + 1, { name: `TV ${String(index)}` }))
     const special = [
         device(2001, { name: "A name of many short words" }), device(2002, { name: "Averyveryverylongword" }), device(2003, { vendorName: "The longest vendor of all" }),
         device(2004, { ip: "192.168.100.200" }), device(2005, { deviceTypeId: 1 }), device(2006, { ownerId: 5 }), device(2007, { roomId: 7 }),
     ]
-    const found = (column: Column): number[] => ids(widest([...many, ...special], column, labels, now))
+    const found = (column: Column): number[] => ids(widest([...many, ...special], column, labels, letters))
     expect(found("device")).toEqual(expect.arrayContaining([2001, 2002]))
     expect(found("device").length).toBeLessThanOrEqual(12)
     expect(found("deviceType")).toContain(2005)
@@ -120,10 +140,12 @@ test("a few devices decide a column's width: those with its longest texts and wo
     expect(found("ip")).toContain(2004)
     expect(found("owner")).toContain(2006)
     expect(found("room")).toContain(2007)
-    // One is enough where every text is the same
-    expect(found("uptime")).toHaveLength(1)
-    expect(found("status")).toHaveLength(1)
-    expect(widest([], "device", labels, now)).toEqual([])
+    // These are as wide for every device
+    expect([...found("uptime"), ...found("status"), ...found("lastSeen")]).toEqual([])
+    // A wide text can have fewer letters than many others
+    const wide = (text: string): number => text === "WWW" ? 100 : text.length
+    expect(ids(widest([...many, ...special, device(2008, { vendorName: "WWW" })], "vendor", labels, wide))).toContain(2008)
+    expect(widest([], "device", labels, letters)).toEqual([])
 })
 
 test("the MAC shown is the one with the IP shown", () => {
@@ -157,8 +179,8 @@ test("a typed vendor is shown, found and sorted by, instead of those of the MACs
     expect(vendorsOf({ ...typed, vendorName: " " })).toEqual(["Realtek", "Intel"])
     expect(vendorsOf(device(3))).toEqual([])
     const both = [scanned, typed]
-    expect(ids(search(both, "intel", anything, labels))).toEqual([1])
-    expect(ids(search(both, "dell", anything, labels))).toEqual([2])
+    expect(ids(search(both, "intel", anything))).toEqual([1])
+    expect(ids(search(both, "dell", anything))).toEqual([2])
     expect(ids(sortDevices(both, { column: "vendor", descending: false }, labels))).toEqual([2, 1])
 })
 

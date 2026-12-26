@@ -69,9 +69,9 @@ func fill(f fixture) Backup {
 	if err = f.Merge(t.Context(), laptop.ID, []int64{f.deviceOf(0, macB).ID}); err != nil {
 		t.Fatal(err)
 	}
-	name, vendor, notes, on := `AC/DC "laptop"`, "Tom & Jerry", "one\ntwo", true
+	name, vendor, dnsName, notes, on := `AC/DC "laptop"`, "Tom & Jerry", "laptop.lan", "one\ntwo", true
 	if err = f.UpdateDevice(t.Context(), laptop.ID, Changes{
-		Name: &name, VendorName: &vendor, Notes: &notes, Known: &on, Muted: &on,
+		Name: &name, VendorName: &vendor, DNSName: &dnsName, Notes: &notes, Known: &on, Muted: &on,
 		DeviceTypeID: to(&deviceType.ID), OwnerID: to(&owner.ID), RoomID: to(&room.ID),
 	}); err != nil {
 		t.Fatal(err)
@@ -151,7 +151,8 @@ func TestRestoreAfterAScan(t *testing.T) {
 		t.Errorf("got %+v", done)
 	}
 	laptop := f.deviceOf(11, macA)
-	if laptop.Name != `AC/DC "laptop"` || !laptop.Known || laptop.VendorName != "Tom & Jerry" || laptop.Notes != "one\ntwo" ||
+	if laptop.Name != `AC/DC "laptop"` || !laptop.Known || laptop.VendorName != "Tom & Jerry" || laptop.DNSName != "laptop.lan" ||
+		laptop.Notes != "one\ntwo" ||
 		len(laptop.MACs) != 2 || laptop.OwnerID == nil || laptop.RoomID == nil {
 		t.Errorf("got %+v", laptop)
 	}

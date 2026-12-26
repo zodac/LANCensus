@@ -37,6 +37,7 @@ type Device struct {
 	OwnerID      *int64     `json:"ownerId"`
 	RoomID       *int64     `json:"roomId"`
 	VendorName   string     `json:"vendorName"` // to show instead of the vendors of its MACs, or empty
+	DNSName      string     `json:"dnsName"`    // to show instead of the DNS names of its MACs, or empty
 	Notes        string     `json:"notes"`
 	Known        bool       `json:"known"`
 	Muted        bool       `json:"muted"` // send no notifications about it
@@ -127,14 +128,14 @@ func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int
 // readDevices returns the devices without their MACs. Nil reads all of them, here and in the functions below.
 func readDevices(ctx context.Context, tx pgx.Tx, id *int64) ([]Device, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT id, name, device_type_id, owner_id, room_id, vendor_name, notes, known, muted, created_at FROM device
+		SELECT id, name, device_type_id, owner_id, room_id, vendor_name, dns_name, notes, known, muted, created_at FROM device
 		WHERE $1::bigint IS NULL OR id = $1 ORDER BY id`, id)
 	if err != nil {
 		return nil, err
 	}
 	devices := []Device{}
 	var d Device
-	into := []any{&d.ID, &d.Name, &d.DeviceTypeID, &d.OwnerID, &d.RoomID, &d.VendorName, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt}
+	into := []any{&d.ID, &d.Name, &d.DeviceTypeID, &d.OwnerID, &d.RoomID, &d.VendorName, &d.DNSName, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt}
 	_, err = pgx.ForEachRow(rows, into, func() error {
 		devices = append(devices, d)
 		return nil
@@ -305,6 +306,7 @@ func (o *Optional[T]) UnmarshalJSON(content []byte) error {
 type Changes struct {
 	Name         *string
 	VendorName   *string // empty: show the vendors of its MACs
+	DNSName      *string // empty: show the DNS names of its MACs
 	Notes        *string
 	Known        *bool
 	Muted        *bool
@@ -325,6 +327,11 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, c Changes) error {
 			return err
 		}
 	}
+	if c.DNSName != nil {
+		if err := validHost(*c.DNSName); err != nil {
+			return err
+		}
+	}
 	if c.Notes != nil {
 		if err := validText("notes", *c.Notes, longestNotes); err != nil {
 			return err
@@ -335,9 +342,10 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, c Changes) error {
 			device_type_id = CASE WHEN @set_device_type THEN @device_type ELSE device_type_id END,
 			owner_id = CASE WHEN @set_owner THEN @owner ELSE owner_id END,
 			room_id = CASE WHEN @set_room THEN @room ELSE room_id END,
-			muted = coalesce(@muted, muted), vendor_name = coalesce(@vendor_name, vendor_name)
+			muted = coalesce(@muted, muted), vendor_name = coalesce(@vendor_name, vendor_name),
+			dns_name = coalesce(@dns_name, dns_name)
 		WHERE id = @id`, pgx.StrictNamedArgs{
-		"id": id, "name": c.Name, "notes": c.Notes, "known": c.Known, "muted": c.Muted, "vendor_name": c.VendorName,
+		"id": id, "name": c.Name, "notes": c.Notes, "known": c.Known, "muted": c.Muted, "vendor_name": c.VendorName, "dns_name": c.DNSName,
 		"set_device_type": c.DeviceTypeID.Set, "device_type": c.DeviceTypeID.Value,
 		"set_owner": c.OwnerID.Set, "owner": c.OwnerID.Value,
 		"set_room": c.RoomID.Set, "room": c.RoomID.Value,
@@ -411,8 +419,8 @@ func (s *Store) Split(ctx context.Context, id int64, mac string) (int64, error) 
 			return ConflictError("a device's only MAC address can't be split off")
 		}
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO device (name, known, muted, offline_alert)
-			SELECT m.dns_name, d.known, d.muted, 'skipped' -- if it is offline, that isn't news
+			INSERT INTO device (known, muted, offline_alert)
+			SELECT d.known, d.muted, 'skipped' -- if it is offline, that isn't news
 			FROM device d JOIN device_mac m ON m.device_id = d.id WHERE m.mac = $1::text::macaddr
 			RETURNING id`, mac).Scan(&created); err != nil {
 			return fmt.Errorf("create a device: %w", err)

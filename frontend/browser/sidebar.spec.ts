@@ -27,7 +27,7 @@ test("the sidebar can be made wider and narrower, and stays so", async ({ page }
     await splitter.focus()
     await page.keyboard.press("ArrowRight")
     await expect.poll(width).toBe(196)
-    await splitter.dblclick()
+    await splitter.dblclick({ position: { x: 5, y: 100 } }) // the middle has the tab that collapses it
     await expect.poll(width).toBe(180)
     await page.setViewportSize({ width: 390, height: 640 })
     await expect(splitter).toBeHidden()
@@ -40,15 +40,20 @@ test("the sidebar collapses to its icons, and stays so", async ({ page }) => {
     })
     const sidebar = page.locator("#sidebar")
     const width = async (): Promise<number | undefined> => (await sidebar.boundingBox())?.width
-    const turned = async (): Promise<string> => await sidebar.locator(".collapse-button .icon").evaluate(icon => getComputedStyle(icon).rotate)
+    const turned = async (): Promise<string> => await page.locator(".collapse-button .icon").evaluate(icon => getComputedStyle(icon).rotate)
     await page.goto("/")
     const collapse = page.getByRole("button", { name: "Collapse the sidebar" })
     const expand = page.getByRole("button", { name: "Expand the sidebar" })
-    const before = await collapse.boundingBox()
+    // On its edge, and collapsing it moves nothing up or down
+    const heights = async (): Promise<unknown[]> => await sidebar.locator(".brand, .network, progress, .links a, .version .logo")
+        .evaluateAll(parts => parts.map(part => [part.getBoundingClientRect().top, part.getBoundingClientRect().height]))
+    const before = await heights()
+    expect((await collapse.boundingBox())?.x).toBe(179)
     await collapse.click()
     await expect.poll(width).toBe(64)
     await expect.poll(turned).toBe("-180deg") // from 0, which is anticlockwise
-    expect(await expand.boundingBox()).toEqual(before)
+    expect((await expand.boundingBox())?.x).toBe(63)
+    expect(await heights()).toEqual(before)
     await page.reload()
     await expect.poll(width).toBe(64)
     await expect(page.getByRole("separator", { name: "Sidebar width" })).toHaveCount(0)

@@ -1,6 +1,6 @@
 // Device types, owners and rooms, in a real browser.
 import { expect, test } from "@playwright/test"
-import { problems, watchForProblems, type FoundDevice } from "./app"
+import { opened, problems, pick, watchForProblems, type FoundDevice } from "./app"
 
 watchForProblems()
 
@@ -14,36 +14,86 @@ test("device types, owners and rooms are added, renamed and deleted, also those 
         await expect(phone.locator(".pill")).toHaveClass(`pill label colour-${colour}`)
     }
     await page.getByRole("button", { name: "Add" }).first().click()
-    await page.getByLabel("Name").fill("Phone")
+    await page.getByLabel("Name", { exact: true }).fill("Phone")
     await page.getByRole("radio", { name: "camera" }).check()
     await page.getByRole("button", { name: "Save" }).click()
     await expect(page.getByRole("alert")).toHaveText("That name is already in use")
     problems.length = 0 // the browser itself reports the refusal
-    await page.getByLabel("Name").fill("Camera")
+    await page.getByLabel("Name", { exact: true }).fill("Camera")
     await page.getByRole("button", { name: "Save" }).click()
     await page.getByRole("button", { name: "Edit Camera" }).click()
     await expect(page.getByRole("radio", { name: "camera" })).toBeChecked()
     await page.getByLabel("Find an icon").fill("fridge")
     await page.getByRole("radio", { name: "refrigerator", exact: true }).check()
-    await page.getByLabel("Name").fill("Webcam")
+    await page.getByLabel("Name", { exact: true }).fill("Webcam")
     await page.getByRole("button", { name: "Save" }).click()
     const drawing = page.getByRole("listitem").filter({ hasText: "Webcam" }).locator(".icon")
     await expect(drawing).toHaveCSS("mask-image", /\/icons\/refrigerator\.svg/)
     const [fridge, plain] = await Promise.all(["refrigerator", "nonsense"].map(async name => (await page.request.get(`/icons/${name}.svg`)).text()))
     expect(fridge).toContain("<path")
     expect(fridge).not.toBe(plain)
-    await page.getByRole("button", { name: "Delete Webcam" }).click()
-    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
+    // Asked in place, where a double click deletes nothing
+    const remove = page.getByRole("button", { name: "Delete Webcam" })
+    const cancel = page.getByRole("button", { name: "Cancel deleting Webcam" })
+    const place = await remove.boundingBox()
+    await remove.click()
+    await expect(cancel).toBeFocused()
+    expect(await cancel.boundingBox()).toEqual(place)
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Edit Webcam" })).toHaveCount(0)
+    await cancel.click()
+    await expect(remove).toBeFocused()
+    await remove.dblclick()
+    await expect(remove).toBeVisible()
+    await remove.click()
+    await page.getByRole("button", { name: "Confirm deleting Webcam" }).click()
     await expect(page.getByText("Webcam")).toHaveCount(0)
 
     for (const [index, name] of [[1, "Sam"], [2, "Attic"]] as const) { // an owner, then a room
         await page.getByRole("button", { name: "Add" }).nth(index).click()
-        await page.getByLabel("Name").fill(name)
+        await page.getByLabel("Name", { exact: true }).fill(name)
         await page.keyboard.press("Enter")
         await expect(page.getByRole("button", { name: `Edit ${name}` })).toBeVisible()
         await page.getByRole("button", { name: `Delete ${name}` }).click()
-        await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
+        await page.getByRole("button", { name: `Confirm deleting ${name}` }).click()
         await expect(page.getByRole("button", { name: `Edit ${name}` })).toHaveCount(0)
+    }
+})
+
+test("more labels than fit on a page have pages and a search", async ({ page, request }) => {
+    const rooms = page.getByRole("region", { name: "Rooms" })
+    const pager = page.getByRole("navigation", { name: "Pages of Rooms" })
+    const search = page.getByLabel("Search Rooms")
+    const added: number[] = []
+    const add = async (count: number): Promise<void> => {
+        for (let index = 0; index < count; index++) {
+            const name = `Paged ${String(added.length + 1).padStart(2, "0")}`
+            added.push((await (await request.post("/api/rooms", { data: { name } })).json() as { id: number }).id)
+        }
+    }
+    try {
+        await add(25 - (await (await request.get("/api/rooms")).json() as object[]).length)
+        await page.goto("/labels")
+        await expect(rooms.getByRole("listitem")).toHaveCount(25)
+        await expect(pager).toHaveCount(0)
+        await expect(search).toHaveCount(0)
+        await add(1)
+        await page.reload()
+        await expect(rooms.getByRole("listitem")).toHaveCount(25)
+        await expect(pager).toContainText("1–25 of 26")
+        await pager.getByRole("button", { name: "Next page" }).click()
+        await expect(rooms.getByRole("listitem")).toHaveCount(1)
+        await expect(pager).toContainText("26–26 of 26")
+        await search.fill("paged 02")
+        await expect(rooms.getByRole("listitem")).toHaveText([/Paged 02/])
+        await expect(pager).toHaveCount(0)
+        await search.fill("nonsense")
+        await expect(rooms.getByRole("listitem")).toHaveText(["No matches"])
+        await expect(page.getByLabel("Search Owners")).toHaveCount(0)
+    } finally {
+        for (const id of added) {
+            await request.delete(`/api/rooms/${String(id)}`)
+        }
     }
 })
 
@@ -108,16 +158,17 @@ test("a device is put in a room, and found by it", async ({ page, request }) => 
     const room = await (await request.post("/api/rooms", { data: { name: "Kitchen" } })).json() as { id: number }
     await page.goto(`/devices/${String(added.id)}`)
     await page.getByRole("button", { name: "Edit" }).click()
-    await page.getByLabel("Room").selectOption("Kitchen")
+    await pick(page, "Room", "Kitchen")
     await page.getByRole("button", { name: "Save" }).click()
     await expect(page.locator(".device-header")).toContainText("Kitchen")
     await page.getByRole("link", { name: "Devices", exact: true }).click()
-    await page.getByLabel("Room").selectOption("Kitchen")
+    await pick(page, "Room", "Kitchen")
     await expect(page.locator("tbody tr:visible")).toHaveCount(1)
     await expect(page.locator("tbody tr:visible")).toContainText("Kettle")
 
     // Its name stays on one line, however long
     const height = async (): Promise<number | undefined> => (await page.locator("td.room .pill:visible").boundingBox())?.height
+    await opened(page)
     const oneLine = await height()
     await request.patch(`/api/rooms/${String(room.id)}`, { data: { name: "The living room at the back of the house, by the garden" } })
     await page.reload()

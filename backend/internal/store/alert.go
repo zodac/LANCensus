@@ -47,12 +47,12 @@ func (s *Store) Alerts(ctx context.Context, now time.Time, rules OfflineRules) (
 					CASE WHEN s.online THEN 'none' WHEN $4 AND d.known AND NOT d.muted THEN 'sent' ELSE 'skipped' END
 				FROM state s
 				WHERE s.id = d.id AND CASE WHEN s.before = 'none' THEN s.silent AND NOT s.online ELSE s.online END
-				RETURNING d.id, d.name, s.online,
+				RETURNING d.id, d.name, d.dns_name, s.online,
 					CASE WHEN s.online THEN s.before = 'sent' AND NOT d.muted ELSE d.offline_alert = 'sent' END AS tell
 			)
-			SELECT c.id, c.name, m.mac::text, coalesce(m.ip, ''), c.online, m.last_seen
+			SELECT c.id, coalesce(nullif(c.name, ''), nullif(c.dns_name, ''), m.dns_name), m.mac::text, coalesce(m.ip, ''), c.online, m.last_seen
 			FROM changed c CROSS JOIN LATERAL (
-				SELECT m.mac, host(a.ip) AS ip, m.last_seen
+				SELECT m.mac, m.dns_name, host(a.ip) AS ip, m.last_seen
 				FROM device_mac m LEFT JOIN mac_address a ON a.mac = m.mac
 				WHERE m.device_id = c.id AND m.last_seen IS NOT NULL ORDER BY a.last_seen DESC NULLS LAST, a.ip LIMIT 1) m
 			WHERE c.tell ORDER BY c.id`, rules.Missed, now.Add(-rules.Grace), now.Add(-rules.After), rules.Tell)

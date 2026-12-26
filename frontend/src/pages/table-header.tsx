@@ -1,15 +1,61 @@
 // The device list's header: a click sorts, a drag moves a column, and the menu at its end shows, hides and moves them.
 import { createSignal, createUniqueId, For, onCleanup, Show, type JSX } from "solid-js"
-import { alwaysShown, move, usualColumns } from "../columns"
+import { alwaysShown, move, resize, RESIZE_STEP, usualColumns } from "../columns"
 import type { Column } from "../devices"
 import { Icon } from "../icons"
 import { changeView, columns, shownColumns, sort } from "../state"
 
 export const columnLabels: Record<Column, string> = {
-    device: "Device", deviceType: "Device type", owner: "Owner", room: "Room", ip: "IP address", vendor: "Vendor", status: "Status", uptime: "Uptime (24h)", lastSeen: "Last seen",
+    device: "Device Name", deviceType: "Device type", owner: "Owner", room: "Room", ip: "IP address", vendor: "Vendor", status: "Status", uptime: "Uptime (24h)", lastSeen: "Last seen",
 }
 
 const DRAG_FROM = 5 // pixels. Less is a click
+
+// The right edge of a header. A finger has no such thin thing to grab, and scrolls the table instead. The keyboard does the same on the header.
+function ResizeHandle(props: { column: Column }): JSX.Element {
+    let from: { x: number, width: number, least: number } | undefined
+    const set = (width?: number, least?: number): void => {
+        changeView({ columns: resize(columns(), props.column, width, least) })
+    }
+    return (
+        <span
+            class="resize-handle" aria-hidden="true" data-tip="Drag to resize, or double-click to reset"
+            onDblClick={() => { set() }}
+            onPointerDown={event => {
+                event.stopPropagation() // or the column moves
+                const header = event.currentTarget.closest("th")
+                if (event.button === 0 && header) {
+                    event.preventDefault()
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                    from = { x: event.clientX, ...sizeOf(header) }
+                }
+            }}
+            onPointerMove={event => {
+                if (from && event.currentTarget.hasPointerCapture(event.pointerId) && event.clientX !== from.x) {
+                    set(from.width + event.clientX - from.x, from.least)
+                }
+            }}
+            onLostPointerCapture={() => { from = undefined }}
+        />
+    )
+}
+
+// How wide a column is, and what its header needs at least.
+function sizeOf(header: HTMLElement): { width: number, least: number } {
+    const { paddingLeft, paddingRight } = getComputedStyle(header)
+    const button = header.querySelector("button")
+    return { width: header.getBoundingClientRect().width, least: Math.ceil((button?.offsetWidth ?? 0) + parseFloat(paddingLeft) + parseFloat(paddingRight)) }
+}
+
+function resizeByKey(event: KeyboardEvent, column: Column): void {
+    const by = event.shiftKey ? { ArrowLeft: -RESIZE_STEP, ArrowRight: RESIZE_STEP }[event.key] : undefined
+    const header = (event.currentTarget as Element).closest("th")
+    if (by !== undefined && header) {
+        event.preventDefault()
+        const { width, least } = sizeOf(header)
+        changeView({ columns: resize(columns(), column, width + by, least) })
+    }
+}
 
 export function ColumnHeaders(): JSX.Element {
     const [dragged, setDragged] = createSignal<Column>()
@@ -72,9 +118,13 @@ export function ColumnHeaders(): JSX.Element {
                         }}
                         onPointerDown={event => { grab(event, column) }}
                     >
-                        <button type="button" title="Click to sort, drag to move" onClick={() => { click(column) }}>
+                        <button
+                            type="button" data-tip="Click to sort, drag to move, or press Shift and an arrow key to resize"
+                            onClick={() => { click(column) }} onKeyDown={event => { resizeByKey(event, column) }}
+                        >
                             {columnLabels[column]}<span class="arrow" aria-hidden="true">{active() ? (sort().descending ? "▼" : "▲") : ""}</span>
                         </button>
+                        <ResizeHandle column={column} />
                     </th>
                 )
             }}
@@ -99,7 +149,7 @@ export function ColumnMenu(): JSX.Element {
         }
     }
     const show = (column: Column, shown: boolean): void => {
-        changeView({ columns: columns().map(one => one.column === column ? { column, shown } : one) })
+        changeView({ columns: columns().map(one => one.column === column ? { ...one, shown, evenEmpty: shown } : one) })
     }
     const step = (event: MouseEvent, column: Column, by: -1 | 1): void => {
         const to = order().indexOf(column) + by
@@ -110,7 +160,7 @@ export function ColumnMenu(): JSX.Element {
     }
     return (
         <>
-            <button ref={button} type="button" class="columns-button" title="Choose the columns" popovertarget={id}>
+            <button ref={button} type="button" class="columns-button" data-tip="Choose the columns" popovertarget={id}>
                 <Icon name="columns-3-cog" /><span class="hidden">Columns</span>
             </button>
             <div ref={menu} id={id} popover="auto" class="panel column-menu" role="group" aria-label="Columns" onBeforeToggle={toggle}>

@@ -2,7 +2,7 @@
 import { createSignal, createUniqueId, For, onCleanup, onMount, Show, type JSX, type ParentProps } from "solid-js"
 import type { DeviceType, Status } from "./api"
 import { isCustom } from "./colour"
-import type { Option } from "./devices"
+import type { Option, Page } from "./devices"
 import { ago, exact, messageOf } from "./format"
 import { Icon } from "./icons"
 import { mayEdit, state } from "./state"
@@ -14,14 +14,15 @@ export function StatusPill(props: { status: Status }): JSX.Element {
 }
 
 // A device type, owner or room in its colour. The style sheet keeps a custom one readable.
-export function LabelPill(props: { label: { name: string, colour: string }, title?: string }): JSX.Element {
+export function LabelPill(props: { label: { name: string, colour: string }, title?: string, icon?: string | undefined }): JSX.Element {
     const custom = (): boolean => isCustom(props.label.colour)
     return (
         <span
-            class={`pill label colour-${custom() ? "custom" : props.label.colour}`} title={props.title === undefined ? props.label.name : `${props.title}: ${props.label.name}`}
+            class={`pill label colour-${custom() ? "custom" : props.label.colour}`}
+            data-tip={props.title === undefined ? undefined : `${props.title}: ${props.label.name}`} data-cut
             style={{ "--custom": custom() ? props.label.colour : undefined }}
         >
-            {props.label.name}
+            <Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>{props.label.name}
         </span>
     )
 }
@@ -29,7 +30,7 @@ export function LabelPill(props: { label: { name: string, colour: string }, titl
 export function NewBadge(props: { label: string, onClick(): void }): JSX.Element {
     return (
         <Show when={mayEdit()} fallback={<span class="pill new">New</span>}>
-            <button type="button" class="pill new" title="Mark as no longer new" aria-label={props.label} onClick={() => { props.onClick() }}>New</button>
+            <button type="button" class="pill new" data-tip="Mark as no longer new" aria-label={props.label} onClick={() => { props.onClick() }}>New</button>
         </Show>
     )
 }
@@ -39,16 +40,29 @@ export function DeviceTypeIcon(props: { deviceType: DeviceType | undefined }): J
 }
 
 export function Ago(props: { time: string | null, title?: string }): JSX.Element {
-    return <time datetime={props.time ?? undefined} title={props.title ?? exact(props.time)}>{ago(props.time, state.now)}</time>
+    return <time datetime={props.time ?? undefined} data-tip={props.title ?? exact(props.time)}>{ago(props.time, state.now)}</time>
 }
 
 // A link to a web page on a device, in a new tab.
-export function AddressLink(props: { ip: string, port?: number }): JSX.Element {
+export function AddressLink(props: { ip: string, port?: number, class?: string }): JSX.Element {
     const address = (): string => {
         const secure = props.port === 443 || props.port === 8443
         return `${secure ? "https" : "http"}://${props.ip}${props.port === undefined ? "" : `:${String(props.port)}`}`
     }
-    return <a class="mono" href={address()} target="_blank" rel="noreferrer">{props.port ?? props.ip}</a>
+    return <a class={`mono ${props.class ?? ""}`} data-cut href={address()} target="_blank" rel="noreferrer">{props.port ?? props.ip}</a>
+}
+
+// A DNS name is whatever the network's DNS says, so it is only a link if it can be a host.
+const HOST = /^[\w-]+(\.[\w-]+)*$/
+
+// A device's DNS name, with its IP small below it, or the one that it has. Both are links.
+export function NamedAddress(props: { ip: string, name: string }): JSX.Element {
+    return (
+        <Show when={HOST.test(props.name)} fallback={<Show when={props.ip !== ""}><AddressLink ip={props.ip} /></Show>}>
+            <a class="dns" data-cut href={`http://${props.name}`} target="_blank" rel="noreferrer">{props.name}</a>
+            <Show when={props.ip !== ""}><AddressLink ip={props.ip} class="small" /></Show>
+        </Show>
+    )
 }
 
 export function Problem(props: { text: string }): JSX.Element {
@@ -96,9 +110,38 @@ export function createAction(): Action {
     return { busy, run, Outcome: () => <><span class="text-online" classList={{ fading: fading() }} role="status">{message()}</span><Problem text={problem()} /></> }
 }
 
+// Which items a page of a list has, and buttons for the pages beside it, if there are any. What is inside comes first.
+export function Pager(props: ParentProps<{ label: string, page: Page<unknown>, total: number, onTurn(to: number): void }>): JSX.Element {
+    const turn = (by: -1 | 1): void => {
+        const to = props.page.number + by
+        if (to >= 1 && to <= props.page.count) {
+            props.onTurn(to)
+        }
+    }
+    return (
+        <nav class="pager" aria-label={props.label}>
+            {props.children}
+            <Show when={props.page.count > 1}>
+                <div class="pager-turn">
+                    <span class="quiet" role="status">
+                        {props.page.first}–{props.page.first + props.page.items.length - 1} of {props.total}
+                    </span>
+                    {/* Not disabled at the ends, which would take the focus away */}
+                    <button type="button" data-tip="Previous page" aria-label="Previous page" aria-disabled={props.page.number === 1} onClick={() => { turn(-1) }}>
+                        <Icon name="chevron-left" />
+                    </button>
+                    <button type="button" data-tip="Next page" aria-label="Next page" aria-disabled={props.page.number === props.page.count} onClick={() => { turn(1) }}>
+                        <Icon name="chevron-right" />
+                    </button>
+                </div>
+            </Show>
+        </nav>
+    )
+}
+
 export function Choice(props: { label: string, value: string, options: Option[], onChange(value: string): void, class?: string, id?: string }): JSX.Element {
     return (
-        <select id={props.id} class={props.class} aria-label={props.label} onChange={event => { props.onChange(event.currentTarget.value) }}>
+        <select data-cut id={props.id} class={props.class} aria-label={props.label} onChange={event => { props.onChange(event.currentTarget.value) }}>
             <For each={props.options}>
                 {option => <option value={option.value} selected={option.value === props.value}>{option.label}</option>}
             </For>

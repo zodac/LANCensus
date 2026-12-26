@@ -1,22 +1,24 @@
 // Searching, filtering, sorting and counting the list of devices. Nothing here touches the page.
 import type { Device, DeviceType, Label, Mac, Status } from "./api"
-import { ago, macText } from "./format"
+import { macText } from "./format"
 
 export type Tab = "all" | "online" | "offline" | "new"
 export type Column = "device" | "deviceType" | "owner" | "room" | "ip" | "vendor" | "status" | "uptime" | "lastSeen"
 
-// The device type, owner and room are IDs as text: "" is any, and "none" those without one.
+// A device needs one of the values in each menu, of which an empty one filters nothing. The device type, owner and room are IDs as text, and "none"
+// is for those without one.
 export interface Filters {
     tab: Tab
-    deviceType: string
-    owner: string
-    room: string
-    target: string
+    deviceType: string[]
+    owner: string[]
+    room: string[]
+    target: string[]
 }
 
 export interface Option {
     value: string
     label: string
+    look?: { name: string, colour: string, icon?: string } // of a label
 }
 
 export interface Sort {
@@ -40,7 +42,7 @@ export interface Counts {
 
 // Options for device types, owners or rooms, whose IDs are numbers.
 export function labelOptions(labels: Label[]): Option[] {
-    return labels.map(({ id, name }) => ({ value: String(id), label: name }))
+    return labels.map(label => ({ value: String(label.id), label: label.name, look: label }))
 }
 
 export const UNNAMED = "Unnamed device"
@@ -53,6 +55,15 @@ export function displayName(device: Device): string {
 export function mainMac(device: Device): Mac | undefined {
     const holders = device.macs.filter(mac => mac.addresses.some(address => address.ip === device.ip))
     return holders.find(mac => mac.status === "online") ?? holders[0] ?? device.macs[0]
+}
+
+// The DNS name that somebody typed, or otherwise the one of the address shown, or "".
+export function dnsNameOf(device: Device): string {
+    return filled(device.dnsName) ?? scannedDnsName(device)
+}
+
+export function scannedDnsName(device: Device): string {
+    return mainMac(device)?.dnsName ?? ""
 }
 
 // Whether its addresses need a list. Several MACs always do, even with one IP, as only the list can split them again.
@@ -85,21 +96,25 @@ export function roomOf(device: Device, rooms: Label[]): Label | undefined {
 
 export type Menu = "deviceType" | "owner" | "room" | "target"
 
-// What each menu can filter by, beside everything. One with a single choice is empty, and isn't shown, as it would change nothing worth asking.
+// What each menu can filter by, beside everything: only what some device has. One with a single choice is empty, and isn't shown, as it would change
+// nothing.
 export function menuChoices(devices: Device[], labels: Labels): Record<Menu, Option[]> {
     const several = (options: Option[]): Option[] => options.length > 1 ? options : []
-    const orNone = (list: Label[], none: string): Option[] => several([...labelOptions(list), { value: "none", label: none }])
+    const orNone = (list: Label[], none: string, idOf: (device: Device) => number | null): Option[] => {
+        const used = new Set(devices.map(device => String(idOf(device) ?? "none")))
+        return several([...labelOptions(list), { value: "none", label: none }].filter(({ value }) => used.has(value)))
+    }
     return {
-        deviceType: orNone(labels.deviceTypes, "No device type"),
-        owner: orNone(labels.owners, "No owner"),
-        room: orNone(labels.rooms, "No room"),
+        deviceType: orNone(labels.deviceTypes, "No device type", device => device.deviceTypeId),
+        owner: orNone(labels.owners, "No owner", device => device.ownerId),
+        room: orNone(labels.rooms, "No room", device => device.roomId),
         target: several(targetsOf(devices).map(target => ({ value: target, label: target }))),
     }
 }
 
 // The filters without those that no menu offers now: one for something that has been deleted since would hide every device.
 export function usableFilters(filters: Filters, choices: Record<Menu, Option[]>): Filters {
-    const usable = (menu: Menu): string => choices[menu].some(choice => choice.value === filters[menu]) ? filters[menu] : ""
+    const usable = (menu: Menu): string[] => filters[menu].filter(value => choices[menu].some(choice => choice.value === value))
     return { ...filters, deviceType: usable("deviceType"), owner: usable("owner"), room: usable("room"), target: usable("target") }
 }
 
@@ -108,37 +123,39 @@ export function targetsOf(devices: Device[]): string[] {
     return [...new Set(targets)].sort()
 }
 
-function matchesLabel(id: number | null, wanted: string): boolean {
-    return wanted === "" || (id === null ? "none" : String(id)) === wanted
+function matchesLabel(id: number | null, wanted: string[]): boolean {
+    return wanted.length === 0 || wanted.includes(id === null ? "none" : String(id))
 }
 
-function matchesSearch(device: Device, words: string[], labels: Labels): boolean {
+function matchesSearch(device: Device, words: string[]): boolean {
     if (words.length === 0) {
         return true
     }
     const text = [
         displayName(device),
-        device.status,
-        device.known ? "" : "new",
         device.ip,
-        deviceTypeOf(device, labels.deviceTypes)?.name ?? "",
-        ownerOf(device, labels.owners)?.name ?? "",
-        roomOf(device, labels.rooms)?.name ?? "",
+        dnsNameOf(device),
         ...vendorsOf(device),
-        ...device.macs.flatMap(mac => [mac.mac, mac.dnsName, ...mac.addresses.map(address => address.ip)]),
+        ...device.macs.flatMap(mac => [mac.mac, device.dnsName === "" ? mac.dnsName : "", ...mac.addresses.map(address => address.ip)]),
     ].join("\n").toLowerCase()
     return words.every(word => text.includes(word))
 }
 
 // What the search and the menus leave. The tiles count these.
-export function search(devices: Device[], query: string, filters: Filters, labels: Labels): Device[] {
+export function search(devices: Device[], query: string, filters: Filters): Device[] {
     const words = query.toLowerCase().split(/\s+/).filter(word => word !== "")
     return devices.filter(device =>
         matchesLabel(device.deviceTypeId, filters.deviceType)
         && matchesLabel(device.ownerId, filters.owner)
         && matchesLabel(device.roomId, filters.room)
-        && (filters.target === "" || targetsOf([device]).includes(filters.target))
-        && matchesSearch(device, words, labels))
+        && (filters.target.length === 0 || targetsOf([device]).some(target => filters.target.includes(target)))
+        && matchesSearch(device, words))
+}
+
+// By name, or by the name of a device type's icon.
+export function searchLabels<T extends Label | DeviceType>(labels: T[], query: string): T[] {
+    const wanted = query.trim().toLowerCase()
+    return labels.filter(label => [label.name, "icon" in label ? label.icon : ""].some(text => text.toLowerCase().includes(wanted)))
 }
 
 // What the chosen tab leaves of those.
@@ -160,25 +177,25 @@ export function countDevices(devices: Device[]): Counts {
 export const pageSizes = [10, 25, 50, 100]
 export const usualPageSize = 25
 
-export interface Page {
-    devices: Device[]
+export interface Page<T> {
+    items: T[]
     number: number // from 1
     count: number
-    first: number // the place of its first device among all of them, from 1
+    first: number // the place of its first item among all of them, from 1
 }
 
-// One page of the devices. There can be fewer pages than there were, and then it is the last one.
-export function pageOf(devices: Device[], number: number, size: number): Page {
-    const count = Math.max(1, Math.ceil(devices.length / size))
+// One page of a list. There can be fewer pages than there were, and then it is the last one.
+export function pageOf<T>(all: T[], number: number, size: number): Page<T> {
+    const count = Math.max(1, Math.ceil(all.length / size))
     const usable = Math.min(Math.max(1, number), count)
     const start = (usable - 1) * size
-    return { devices: devices.slice(start, start + size), number: usable, count, first: start + 1 }
+    return { items: all.slice(start, start + size), number: usable, count, first: start + 1 }
 }
 
-const WIDEST = 3 // texts by each measure, as the longest isn't always the widest
+const WIDEST = 3 // texts by each measure, as a badge or another font can make the next one wider
 
-// The texts in each column, one for each part that stays on a line of its own. The hours are as wide for every device.
-const columnTexts: Record<Column, (device: Device, labels: Labels, now: Date) => string[]> = {
+// The texts in each column, one for each part that stays on a line of its own. The other columns are as wide for every device.
+const columnTexts: Partial<Record<Column, (device: Device, labels: Labels) => string[]>> = {
     device: device => {
         const more = device.macs.length > 1 ? ` +${String(device.macs.length - 1)}` : ""
         return [displayName(device) + (device.known ? "" : " New"), `${macText(mainMac(device)?.mac)}${more}`]
@@ -186,33 +203,27 @@ const columnTexts: Record<Column, (device: Device, labels: Labels, now: Date) =>
     deviceType: (device, labels) => [nameOf(deviceTypeOf(device, labels.deviceTypes))],
     owner: (device, labels) => [nameOf(ownerOf(device, labels.owners))],
     room: (device, labels) => [nameOf(roomOf(device, labels.rooms))],
-    ip: device => [device.ip],
+    ip: device => [device.ip, dnsNameOf(device)],
     vendor: device => [vendorsOf(device)[0] ?? ""],
-    status: device => [device.status],
-    uptime: () => [""],
-    lastSeen: (device, _, now) => [ago(device.lastSeen, now)],
 }
 
 function nameOf(label: Label | undefined): string {
     return label?.name ?? ""
 }
 
-function longestWord(text: string): number {
-    return Math.max(...text.split(/\s+/).map(word => word.length))
-}
-
 // The few devices that decide how wide a column is, so that not all of them have to be drawn for that. It is at least as wide as its longest
-// word, and at best as its longest text.
-export function widest(devices: Device[], column: Column, labels: Labels, now: Date): Device[] {
+// word, and at best as its longest text. widthOf: in the font that draws it, as the text with the most letters isn't always the widest.
+export function widest(devices: Device[], column: Column, labels: Labels, widthOf: (text: string) => number): Device[] {
+    const longestWord = (text: string): number => Math.max(...text.split(/\s+/).map(widthOf))
     const parts: Array<Map<string, Device>> = [] // for each, a device with each different text
     for (const device of devices) {
-        columnTexts[column](device, labels, now).forEach((text, part) => {
+        columnTexts[column]?.(device, labels).forEach((text, part) => {
             (parts[part] ??= new Map<string, Device>()).set(text, device)
         })
     }
     const found = new Set<Device>()
     for (const texts of parts) {
-        for (const measure of [(text: string): number => text.length, longestWord]) {
+        for (const measure of [widthOf, longestWord]) {
             const longest = [...texts].map(([text, device]) => ({ device, length: measure(text) })).sort((a, b) => b.length - a.length)
             longest.slice(0, WIDEST).forEach(({ device }) => found.add(device))
         }

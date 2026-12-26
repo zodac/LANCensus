@@ -208,7 +208,7 @@ func TestScansAreLogged(t *testing.T) {
 	for kind, interval := range map[string]time.Duration{manualScan: time.Hour, scheduledScan: time.Second} {
 		t.Run(kind, func(t *testing.T) {
 			logged := &lockedLog{}
-			slog.SetDefault(slog.New(slog.NewTextHandler(logged, nil)))
+			slog.SetDefault(slog.New(slog.NewTextHandler(logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
 			m, _ := newMonitor(t, &fakeNetwork{}, func(o *Options) { o.Interval = schedule.Every(interval) })
 			ctx, stop := context.WithCancel(t.Context())
 			done := make(chan struct{})
@@ -254,11 +254,11 @@ func TestIntervalChangesWhileWaiting(t *testing.T) {
 	}
 }
 
-// A device on two targets counts once, and a failed target is mentioned.
+// A device on two targets counts once, and a failed target is mentioned. A scheduled scan is only for the debug log.
 func TestEndOfAScanIsLogged(t *testing.T) {
 	logged := &lockedLog{}
 	before := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(logged, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(logged, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	defer slog.SetDefault(before)
 	network := &fakeNetwork{replies: append(answers(1, "192.168.1.2", "192.168.5.2"), answers(2, "192.168.1.3")...)}
 	m, _ := newMonitor(t, network, func(o *Options) {
@@ -267,8 +267,11 @@ func TestEndOfAScanIsLogged(t *testing.T) {
 	m.scanAll(t.Context(), manualScan)
 	network.set(func() { network.scanError = errors.New("broken") })
 	m.scanAll(t.Context(), scheduledScan)
-	for _, want := range []string{"type=manual devices=2 new=2 failedTargets=0 took=", "type=scheduled devices=0 new=0 failedTargets=2 took="} {
-		if logged.count(`msg="Finished a scan" `+want) != 1 {
+	for _, want := range []string{
+		`level=INFO msg="Starting a scan" type=manual`, `level=INFO msg="Finished a scan" type=manual devices=2 new=2 failedTargets=0 took=`,
+		`level=DEBUG msg="Starting a scan" type=scheduled`, `level=DEBUG msg="Finished a scan" type=scheduled devices=0 new=0 failedTargets=2 took=`,
+	} {
+		if logged.count(want) != 1 {
 			t.Errorf("the log has no %q:\n%s", want, logged.text.String())
 		}
 	}
@@ -456,7 +459,7 @@ func TestOneMessageForOneScan(t *testing.T) {
 		t.Errorf("sent %+v", sent[0])
 	}
 	devices, err := s.Devices(t.Context(), time.Now(), m.Rules())
-	if err != nil || devices[0].Name != "phone.lan" {
+	if err != nil || devices[0].Name != "" || devices[0].MACs[0].DNSName != "phone.lan" {
 		t.Errorf("got %+v, error %v", devices, err)
 	}
 }
@@ -496,7 +499,7 @@ func TestMissingNamesAreRetriedOnceADay(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, d := range devices {
-		if want := known[d.IP]; d.Name != want || d.MACs[0].DNSName != want {
+		if want := known[d.IP]; d.Name != "" || d.MACs[0].DNSName != want {
 			t.Errorf("%s is called %q, with DNS name %q, want %q", d.IP, d.Name, d.MACs[0].DNSName, want)
 		}
 	}

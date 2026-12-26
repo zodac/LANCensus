@@ -1,7 +1,9 @@
 package store
 
 import (
+	"cmp"
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"testing"
@@ -256,8 +258,41 @@ func TestDNSName(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if a, b := f.deviceOf(0, macA), f.deviceOf(0, macB); a.Name != "phone.lan" || b.Name != "Mine" || b.MACs[0].DNSName != "phone.lan" {
+	a, b := f.deviceOf(0, macA), f.deviceOf(0, macB)
+	if a.Name != "" || a.MACs[0].DNSName != "phone.lan" || b.Name != "Mine" || b.MACs[0].DNSName != "phone.lan" {
 		t.Errorf("names %q and %q", a.Name, b.Name)
+	}
+	// A notification is about the DNS name if nobody gave the device another one
+	r := f.scan(2, lan, see(macA, "192.168.1.20"), see(macB, "192.168.1.21"))
+	names := []string{}
+	for _, one := range r.Readdressed {
+		names = append(names, one.Name)
+	}
+	slices.Sort(names)
+	if want := []string{"Mine", "phone.lan"}; !slices.Equal(names, want) {
+		t.Errorf("told about %q, want %q", names, want)
+	}
+	// Or about the one that a person typed, which no scan changes until it is cleared
+	for i, typed := range []string{"typed.lan", ""} {
+		minute := 4 + 2*i
+		if err := f.UpdateDevice(t.Context(), f.deviceOf(minute, macA).ID, Changes{DNSName: &typed}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.SetDNSName(t.Context(), macA, "phone.lan"); err != nil {
+			t.Fatal(err)
+		}
+		if d := f.deviceOf(minute, macA); d.DNSName != typed || d.MACs[0].DNSName != "phone.lan" {
+			t.Errorf("got %+v", d)
+		}
+		r = f.scan(minute, lan, see(macA, fmt.Sprintf("192.168.1.%d", 30+minute)))
+		if want := cmp.Or(typed, "phone.lan"); len(r.Readdressed) != 1 || r.Readdressed[0].Name != want {
+			t.Errorf("told about %+v, want %q", r.Readdressed, want)
+		}
+	}
+	for _, bad := range []string{"http://a", "a b", "a..b", ".a", "a/b"} {
+		if err := f.UpdateDevice(t.Context(), f.deviceOf(6, macA).ID, Changes{DNSName: &bad}); err == nil {
+			t.Errorf("%q was accepted as a DNS name", bad)
+		}
 	}
 }
 

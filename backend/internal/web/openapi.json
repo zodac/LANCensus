@@ -169,6 +169,11 @@
                     "maxLength": 200,
                     "description": "To show instead of the vendors of its MACs. Empty: show those"
                   },
+                  "dnsName": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "To show instead of the DNS names of its MACs. Empty: show those. Only letters, digits, hyphens and underscores, with dots between them"
+                  },
                   "notes": {
                     "type": "string",
                     "maxLength": 10000
@@ -1542,6 +1547,7 @@
           "ownerId",
           "roomId",
           "vendorName",
+          "dnsName",
           "notes",
           "known",
           "muted",
@@ -1583,6 +1589,10 @@
           "vendorName": {
             "type": "string",
             "description": "To show instead of the vendors of its MACs. Empty: show those"
+          },
+          "dnsName": {
+            "type": "string",
+            "description": "To show instead of the DNS names of its MACs. Empty: show those. Only letters, digits, hyphens and underscores, with dots between them"
           },
           "notes": {
             "type": "string"
@@ -2094,6 +2104,9 @@
                   "description": "Its name, or empty"
                 },
                 "vendorName": {
+                  "type": "string"
+                },
+                "dnsName": {
                   "type": "string"
                 },
                 "notes": {

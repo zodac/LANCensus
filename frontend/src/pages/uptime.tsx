@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show, type JSX } from "solid-js"
+import { createMemo, createSignal, For, type JSX } from "solid-js"
 import type { Hour, Uptime } from "../api"
 import { clock, exact } from "../format"
 import { statusNames } from "../parts"
@@ -18,13 +18,12 @@ function Bars(props: { bars: Hour[], label: string, class?: string, times(index:
         const index = Math.floor((event.clientX - box.left) / box.width * props.bars.length)
         setPointed(Math.min(Math.max(index, 0), props.bars.length - 1))
     }
-    const describe = (index: number): string => `${barNames[props.bars[index] ?? "unknown"]}: ${props.times(index)}`
+    const describe = (index: number | undefined): string => index === undefined ? "" : `${barNames[props.bars[index] ?? "unknown"]}: ${props.times(index)}`
     return (
         <svg
             class={`timeline ${props.class ?? ""}`} viewBox={`0 0 ${String(props.bars.length * BAR - 1)} 20`} preserveAspectRatio="none" onPointerMove={point}
-            role="img" aria-label={props.label}
+            role="img" aria-label={props.label} data-tip={describe(pointed())}
         >
-            <Show when={pointed() !== undefined}><title>{describe(pointed() ?? 0)}</title></Show>
             <For each={barKinds}>{kind => <path class={kind} d={bars(props.bars, kind)} />}</For>
         </svg>
     )
@@ -48,6 +47,7 @@ export function UptimePanel(props: { uptime: Uptime | undefined }): JSX.Element 
     const percent = (of: number): string => props.uptime ? percentText(props.uptime.percentages.find(one => one.days === of)?.percent) : "…"
     const chosen = createMemo(() => windows.find(one => one.days === days()) ?? windows[0])
     const all = createMemo(() => blocks(props.uptime ?? { timeline: [], failures: [] }, days(), chosen()?.hours ?? 1, state.now))
+    const drawn = createMemo(() => barKinds.filter(kind => all().some(block => block.status === kind)))
     const times = (index: number): string => {
         const at = (milliseconds = 0): string => exact(new Date(milliseconds).toISOString())
         return `${at(all()[index]?.from)} to ${at(all()[index]?.until)}`
@@ -67,10 +67,7 @@ export function UptimePanel(props: { uptime: Uptime | undefined }): JSX.Element 
             <Bars bars={all().map(block => block.status)} label={`Online in the last ${chosen()?.name ?? ""}: ${percent(days())}`} times={times} />
             <div class="split quiet small"><span>{chosen()?.name} ago</span><span>Each bar is {chosen()?.bar}</span><span>Now</span></div>
             <ul class="legend small">
-                <li><span class="swatch-online" />Online</li>
-                <li><span class="swatch-partial" />Partly online</li>
-                <li><span class="swatch-offline" />Offline</li>
-                <li><span class="swatch-failed" />Failed scan</li>
+                <For each={drawn()}>{kind => <li><span class={`swatch-${kind}`} />{barNames[kind]}</li>}</For>
             </ul>
         </section>
     )

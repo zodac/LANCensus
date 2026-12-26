@@ -170,7 +170,7 @@ func cover(ctx context.Context, tx pgx.Tx, target string, at, limit time.Time) e
 // findChanges compares a scan with what is stored.
 func findChanges(ctx context.Context, tx pgx.Tx, target string, seen []Sighting, macs []string, recorded *Recorded) error {
 	rows, err := tx.Query(ctx, `
-		SELECT m.mac::text, coalesce(host(a.ip), ''), d.id, d.name, d.muted
+		SELECT m.mac::text, coalesce(host(a.ip), ''), d.id, coalesce(nullif(d.name, ''), nullif(d.dns_name, ''), m.dns_name), d.muted
 		FROM device_mac m JOIN device d ON d.id = m.device_id LEFT JOIN mac_address a ON a.mac = m.mac AND a.target = $2
 		WHERE m.mac = ANY ($1::text[]::macaddr[])`, macs, target)
 	if err != nil {
@@ -201,14 +201,12 @@ func findChanges(ctx context.Context, tx pgx.Tx, target string, seen []Sighting,
 	return nil
 }
 
-// SetDNSName stores the name that DNS gives a MAC's address. A device without a name takes it.
+// SetDNSName stores the name that DNS gives a MAC's address. The device's own name is only ever a person's.
 func (s *Store) SetDNSName(ctx context.Context, mac, name string) error {
 	if err := validText("DNS name", name, longestName); err != nil {
 		return err
 	}
-	if _, err := s.pool.Exec(ctx, `
-		WITH m AS (UPDATE device_mac SET dns_name = $2 WHERE mac = $1::text::macaddr RETURNING device_id)
-		UPDATE device d SET name = $2 FROM m WHERE d.id = m.device_id AND d.name = '' AND NOT d.known`, mac, name); err != nil {
+	if _, err := s.pool.Exec(ctx, "UPDATE device_mac SET dns_name = $2 WHERE mac = $1::text::macaddr", mac, name); err != nil {
 		return fmt.Errorf("store a DNS name: %w", err)
 	}
 	return nil

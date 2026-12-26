@@ -158,9 +158,10 @@ func TestDevicesAPI(t *testing.T) {
 	path := fmt.Sprintf("/api/devices/%d", added.ID)
 
 	deviceType := decode[store.DeviceType](t, s.ask("POST", "/api/device-types", `{"name":"TV"}`, 201))
-	s.ask("PATCH", path, fmt.Sprintf(`{"deviceTypeId":%d,"notes":"<b>","vendorName":"Acme"}`, deviceType.ID), 200)
+	s.ask("PATCH", path, fmt.Sprintf(`{"deviceTypeId":%d,"notes":"<b>","vendorName":"Acme","dnsName":"tv.lan"}`, deviceType.ID), 200)
+	s.ask("PATCH", path, `{"dnsName":"http://tv.lan/"}`, 400)
 	edited := decode[store.Device](t, s.ask("PATCH", path, `{"known":false}`, 200)) // leaves the rest alone
-	if edited.DeviceTypeID == nil || edited.Notes != "<b>" || edited.VendorName != "Acme" ||
+	if edited.DeviceTypeID == nil || edited.Notes != "<b>" || edited.VendorName != "Acme" || edited.DNSName != "tv.lan" ||
 		edited.MACs[0].Vendor != "Maker" || edited.Known || edited.Name != "TV / lounge" {
 		t.Errorf("got %+v", edited)
 	}

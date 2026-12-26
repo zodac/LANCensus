@@ -87,6 +87,16 @@ func validText(what, text string, longest int) error {
 	return nil
 }
 
+var hostPattern = regexp.MustCompile(`^[\w-]+(\.[\w-]+)*$`)
+
+// validHost checks a DNS name that a person typed. It becomes a link, so it must be the name of a host, or empty.
+func validHost(name string) error {
+	if name != "" && !hostPattern.MatchString(name) {
+		return InvalidError("the DNS name can only have letters, digits, hyphens and underscores, with dots between them")
+	}
+	return validText("DNS name", name, longestName)
+}
+
 func isCode(err error, code string) bool {
 	databaseError, ok := errors.AsType[*pgconn.PgError](err)
 	return ok && databaseError.Code == code

@@ -41,12 +41,12 @@ export function ColourPicker(props: { value: string, name: string, onChange(colo
                 <legend class="name-line">Colour: <LabelPill label={{ name: props.name.trim() || "Preview", colour: props.value }} /></legend>
                 <For each={presets}>
                     {one => (
-                        <label title={one}>
+                        <label data-tip={one}>
                             <input type="radio" name="colour" aria-label={one} checked={props.value === one} onChange={() => { props.onChange(one) }} /><span class={`swatch colour-${one}`} />
                         </label>
                     )}
                 </For>
-                <label title="Custom colour">
+                <label data-tip="Custom colour">
                     <input type="radio" name="colour" aria-label="Custom colour" checked={isCustom(props.value)} onChange={() => { pick(hsvOf(props.value)) }} /><span class="swatch any" />
                 </label>
             </fieldset>
