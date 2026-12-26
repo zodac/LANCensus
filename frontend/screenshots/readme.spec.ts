@@ -33,6 +33,45 @@ test.describe("on a computer", () => {
             await openLaptop(page)
             await shoot(page, `device-${theme}`, true)
         })
+
+        test(`the labels, ${theme}`, async ({ page }) => {
+            await page.emulateMedia({ colorScheme: theme })
+            await page.goto("/labels")
+            await shoot(page, `labels-${theme}`, true)
+        })
+
+        test(`the settings, ${theme}`, async ({ page }) => {
+            await page.emulateMedia({ colorScheme: theme })
+            // The invented home's network, and not the one between the containers
+            await page.route("**/api/status", async route => {
+                const response = await route.fetch()
+                const status = await response.json() as Record<string, unknown>
+                const targets = [{ target: "eth0:192.168.1.0/24", found: 8, error: "", failingSince: null }]
+                await route.fulfill({ response, json: { ...status, scanInterval: "5m", targets } })
+            })
+            await page.goto("/settings")
+            await page.getByText("Working").waitFor()
+            await shoot(page, `settings-${theme}`, true)
+        })
+
+        test(`the API, ${theme}`, async ({ page }) => {
+            await page.emulateMedia({ colorScheme: theme })
+            await page.goto("/api-docs")
+            await page.frameLocator("iframe").locator(".opblock").first().waitFor()
+            await shoot(page, `api-${theme}`, false)
+        })
+
+        // The app runs without a sign-in here, so only its answer about that is invented
+        test(`the login page, ${theme}`, async ({ page }) => {
+            await page.emulateMedia({ colorScheme: theme })
+            await page.setViewportSize({ width: 800, height: 600 })
+            await page.route("**/api/me", route => route.fulfill({
+                json: { signIn: true, oidc: true, provider: "Authelia", password: true, user: null },
+            }))
+            await page.goto("/")
+            await page.getByRole("link", { name: "Log in with Authelia" }).waitFor()
+            await shoot(page, `login-${theme}`, false)
+        })
     }
 })
 
