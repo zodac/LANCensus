@@ -258,7 +258,7 @@ This product includes software developed at CoreOS, Inc.
 
 
 ================================================================================
-github.com/go-jose/go-jose/v4 v4.1.8 (LICENSE)
+github.com/go-jose/go-jose/v4 v4.1.9 (LICENSE)
 ================================================================================
 
 
@@ -466,7 +466,7 @@ github.com/go-jose/go-jose/v4 v4.1.8 (LICENSE)
 
 
 ================================================================================
-github.com/go-jose/go-jose/v4 v4.1.8 (json/LICENSE)
+github.com/go-jose/go-jose/v4 v4.1.9 (json/LICENSE)
 ================================================================================
 
 Copyright (c) 2012 The Go Authors. All rights reserved.
@@ -555,7 +555,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ================================================================================
-github.com/jackc/pgx/v5 v5.13.0 (LICENSE)
+github.com/jackc/pgx/v5 v5.14.0 (LICENSE)
 ================================================================================
 
 Copyright (c) 2013-2021 Jack Christensen
@@ -583,7 +583,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ================================================================================
-github.com/jackc/puddle/v2 v2.2.3 (LICENSE)
+github.com/jackc/puddle/v2 v2.2.4 (LICENSE)
 ================================================================================
 
 Copyright (c) 2018 Jack Christensen
@@ -671,7 +671,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 ================================================================================
-golang.org/x/sync v0.22.0 (LICENSE)
+golang.org/x/sync v0.25.0 (LICENSE)
 ================================================================================
 
 Copyright 2009 The Go Authors.
@@ -704,7 +704,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 ================================================================================
-golang.org/x/text v0.41.0 (LICENSE)
+golang.org/x/text v0.45.0 (LICENSE)
 ================================================================================
 
 Copyright 2009 The Go Authors.
