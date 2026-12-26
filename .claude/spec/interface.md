@@ -2,7 +2,7 @@
 
 ## Layout
 
-- **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (categories, owners and
+- **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (device types, owners and
   rooms), **Settings**, **API** and **About**. The logo and title lead to the devices. The version is at the bottom, with
   GitHub's logo, and leads to the repository. After it, only for administrators, an arrow leads to a newer release, if the
   [update check](notifications.md#update-check) found one. The sidebar's edge can be dragged, or moved with the
@@ -17,11 +17,12 @@ The home page, from top to bottom:
 
 1. Tiles for total (with how many are unknown, if any), online, offline and new. They follow the search and menus, but not the tabs.
 2. A row of controls, which wraps in a narrow window: tabs for all, online, offline and new, of which one is chosen at a time; search; and menus for
-   category, owner, room and scan target. Then **Add device**. On a phone the search and menus are hidden until a **Filter** button beside the tabs
-   is pressed, which also shows how many of them are in use, and **Add device** is a plus sign on the same line. On a narrow phone **Filter** is
-   only its icon.
-3. The table. The **device** column holds the category's icon, the name, a "New" badge, the MAC in small monospaced text ("+1" if there are more)
-   and the category as a coloured pill. Then owner, room, IP, vendor, status as a pill with a dot, uptime as a bar for each of
+   device type, owner, room and scan target. A menu with only one choice beside "All" isn't shown, and filters nothing
+   (Decided): the only network, or "No owner" without any owners. Then **Add device**. On a phone the search and menus are hidden until a
+   **Filter** button beside the tabs is pressed, which also shows how many of them are in use, and **Add device** is a plus sign on the same
+   line. On a narrow phone **Filter** is only its icon.
+3. The table. The **device** column holds the device type's icon, the name, a "New" badge, the MAC in small monospaced text ("+1" if there are more)
+   and the device type as a coloured pill. Then owner, room, IP, vendor, status as a pill with a dot, uptime as a bar for each of
    the last 24 hours, and last seen as relative time, with the exact time
    on hover. Clicking a row opens the device, and clicking an IP opens it in the browser.
 
@@ -43,13 +44,13 @@ that, whose cells have the few longest texts of their column. A phone has the sa
 
 It opens with a short animation, except where the browser asks for reduced motion.
 
-1. A header panel: icon, name with status and "New" beside it, and category, owner and room below it (Decided), with small boxes for IP, MAC, vendor,
-   last seen or how long it is online, and 30-day uptime. The status is left out while editing. The vendor is the typed one, or otherwise each
+1. A header panel: icon, name with status and "New" beside it, and device type, owner and room below it (Decided), with small boxes for IP, MAC,
+   vendor, last seen or how long it is online, and 30-day uptime. The status is left out while editing. The vendor is the typed one, or otherwise each
    different one of its MACs, and its box is left out if there is none.
 2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the bars below them), **Addresses** (each MAC with
    its IP on each target, DNS name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could
    otherwise not be split (Decided)), **Notes** (only if there are any, or while editing), and **Network tools** (Wake-on-LAN and port scan).
-3. **Edit**, in the header, turns the details into fields where they are, without a dialog (Decided): name, category, owner, room, vendor, new
+3. **Edit**, in the header, turns the details into fields where they are, without a dialog (Decided): name, device type, owner, room, vendor, new
    and notifications off in the header, and the notes in their panel. No field is selected at first (Decided). The empty vendor field shows
    the scanned one. **Edit** and **Delete** become **Save**, in the main button's colour, and
    **Cancel**. A MAC can't be split off meanwhile.

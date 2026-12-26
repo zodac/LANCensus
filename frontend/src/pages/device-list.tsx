@@ -1,9 +1,9 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show, type JSX } from "solid-js"
 import { change, post, type Device } from "../api"
-import { categoryOf, countDevices, displayName, mainMac, narrow, ownerOf, pageOf, pageSizes, roomOf, search, sortDevices, targetsOf, vendorsOf, widest, type Column, type Labels, type Page, type Tab } from "../devices"
+import { countDevices, deviceTypeOf, displayName, mainMac, menuChoices, narrow, ownerOf, pageOf, pageSizes, roomOf, search, sortDevices, usableFilters, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
 import { count, exact, macText } from "../format"
 import { Icon } from "../icons"
-import { AddressLink, Ago, CategoryIcon, Choice, Field, FormDialog, labelOptions, LabelPill, NewBadge, StatusPill } from "../parts"
+import { AddressLink, Ago, Choice, DeviceTypeIcon, Field, FormDialog, LabelPill, NewBadge, StatusPill } from "../parts"
 import { Link, navigate } from "../router"
 import { act, changeView, filters, mayEdit, page, pageSize, query, refresh, setPage, setQuery, shownColumns, sort, state } from "../state"
 import { DeleteDialog, describe } from "./delete-dialog"
@@ -15,6 +15,13 @@ const tabs: Array<{ tab: Tab, label: string }> = [
     { tab: "online", label: "Online" },
     { tab: "offline", label: "Offline" },
     { tab: "new", label: "New" },
+]
+
+const menus: Array<{ menu: Menu, label: string, all: string }> = [
+    { menu: "deviceType", label: "Device type", all: "All device types" },
+    { menu: "owner", label: "Owner", all: "All owners" },
+    { menu: "room", label: "Room", all: "All rooms" },
+    { menu: "target", label: "Scan target", all: "All networks" },
 ]
 
 function Tile(props: { label: string, value: number, class?: string, hint?: string }): JSX.Element {
@@ -40,10 +47,9 @@ function Tiles(props: { devices: Device[] }): JSX.Element {
 }
 
 // active: how many of the search and menus narrow the list. A phone hides those behind a button, which shows it
-function Controls(props: { active: number, onAdd(): void }): JSX.Element {
+function Controls(props: { active: number, choices: Record<Menu, Option[]>, onAdd(): void }): JSX.Element {
     const id = createUniqueId()
     const [open, setOpen] = createSignal(false)
-    const targets = createMemo(() => targetsOf(state.devices))
     return (
         <div class="controls">
             <div class="tabs" role="group" aria-label="Show">
@@ -64,22 +70,16 @@ function Controls(props: { active: number, onAdd(): void }): JSX.Element {
                     <Icon name="search" />
                     <input type="search" placeholder="Search devices…" aria-label="Search devices" value={query()} onInput={event => setQuery(event.currentTarget.value)} />
                 </label>
-                <Choice
-                    label="Category" value={filters().category} onChange={category => { changeView({ filters: { category } }) }}
-                    options={[{ value: "", label: "All categories" }, ...labelOptions(state.categories), { value: "none", label: "No category" }]}
-                />
-                <Choice
-                    label="Owner" value={filters().owner} onChange={owner => { changeView({ filters: { owner } }) }}
-                    options={[{ value: "", label: "All owners" }, ...labelOptions(state.owners), { value: "none", label: "No owner" }]}
-                />
-                <Choice
-                    label="Room" value={filters().room} onChange={room => { changeView({ filters: { room } }) }}
-                    options={[{ value: "", label: "All rooms" }, ...labelOptions(state.rooms), { value: "none", label: "No room" }]}
-                />
-                <Choice
-                    label="Scan target" value={filters().target} onChange={target => { changeView({ filters: { target } }) }}
-                    options={[{ value: "", label: "All networks" }, ...targets().map(target => ({ value: target, label: target }))]}
-                />
+                <For each={menus}>
+                    {({ menu, label, all }) => (
+                        <Show when={props.choices[menu].length > 0}>
+                            <Choice
+                                label={label} value={filters()[menu]} options={[{ value: "", label: all }, ...props.choices[menu]]}
+                                onChange={value => { changeView({ filters: { [menu]: value } }) }}
+                            />
+                        </Show>
+                    )}
+                </For>
             </div>
             <Show when={mayEdit()}>
                 <button type="button" class="main add-button" aria-label="Add device" title="Add device" onClick={() => { props.onAdd() }}>
@@ -93,7 +93,7 @@ function Controls(props: { active: number, onAdd(): void }): JSX.Element {
 const addressOf = (device: Device): string => `/devices/${String(device.id)}`
 
 function Cell(props: { device: Device, column: Column }): JSX.Element {
-    const category = (): ReturnType<typeof categoryOf> => categoryOf(props.device, state.categories)
+    const deviceType = (): ReturnType<typeof deviceTypeOf> => deviceTypeOf(props.device, state.deviceTypes)
     const markKnown = (): void => {
         const path = `/api/devices/${String(props.device.id)}`
         void act(() => change("PATCH", path, { known: true }))
@@ -104,7 +104,7 @@ function Cell(props: { device: Device, column: Column }): JSX.Element {
     const cells: Record<Column, () => JSX.Element> = {
         device: () => (
             <>
-                <CategoryIcon category={category()} />
+                <DeviceTypeIcon deviceType={deviceType()} />
                 <div>
                     <div class="name-line">
                         <Link to={addressOf(props.device)} class={props.device.name.trim() === "" ? "name quiet" : "name"}>{displayName(props.device)}</Link>
@@ -116,7 +116,7 @@ function Cell(props: { device: Device, column: Column }): JSX.Element {
                         <span class="mono small quiet">
                             {macText(mainMac(props.device)?.mac)}<Show when={props.device.macs.length > 1}> +{props.device.macs.length - 1}</Show>
                         </span>
-                        <Show when={category()}>{found => <LabelPill label={found()} />}</Show>
+                        <Show when={deviceType()}>{found => <LabelPill label={found()} />}</Show>
                     </div>
                 </div>
             </>
@@ -240,7 +240,7 @@ function MergeDialog(props: { devices: Device[], onDone(): void, onClose(): void
     return (
         <FormDialog title={`Merge ${count(props.devices.length, "device")} into one`} submit="Merge" onSubmit={merge} onClose={props.onClose}>
             <fieldset>
-                <legend>Which one's name, category, owner, room and notes should stay?</legend>
+                <legend>Which one's name, device type, owner, room and notes should stay?</legend>
                 <For each={props.devices}>
                     {device => (
                         <label class="option">
@@ -257,20 +257,10 @@ function MergeDialog(props: { devices: Device[], onDone(): void, onClose(): void
 export function DeviceList(): JSX.Element {
     const [ticked, setTicked] = createSignal<ReadonlySet<number>>(new Set())
     const [dialog, setDialog] = createSignal<"add" | "merge" | "delete">()
-    const labels = (): Labels => ({ categories: state.categories, owners: state.owners, rooms: state.rooms })
-    // A filter for something that has been deleted since would hide every device
-    const usable = createMemo(() => {
-        const has = (list: Array<{ id: number }>, id: string): boolean => id === "none" || list.some(one => String(one.id) === id)
-        const { category, owner, room, target } = filters()
-        return {
-            ...filters(),
-            category: has(state.categories, category) ? category : "",
-            owner: has(state.owners, owner) ? owner : "",
-            room: has(state.rooms, room) ? room : "",
-            target: targetsOf(state.devices).includes(target) ? target : "",
-        }
-    })
-    const active = (): number => [query().trim(), usable().category, usable().owner, usable().room, usable().target].filter(one => one !== "").length
+    const labels = (): Labels => ({ deviceTypes: state.deviceTypes, owners: state.owners, rooms: state.rooms })
+    const choices = createMemo(() => menuChoices(state.devices, labels()))
+    const usable = createMemo(() => usableFilters(filters(), choices()))
+    const active = (): number => [query().trim(), usable().deviceType, usable().owner, usable().room, usable().target].filter(one => one !== "").length
     const found = createMemo(() => search(state.devices, query(), usable(), labels()))
     const shown = createMemo(() => sortDevices(narrow(found(), usable()), sort(), labels()))
     const current = createMemo(() => pageOf(shown(), page(), pageSize()))
@@ -313,7 +303,7 @@ export function DeviceList(): JSX.Element {
         <>
             <h1 class="hidden">Devices</h1>
             <Tiles devices={found()} />
-            <Controls active={active()} onAdd={() => setDialog("add")} />
+            <Controls active={active()} choices={choices()} onAdd={() => setDialog("add")} />
             <Show when={selected().length > 0}>
                 <div class="panel selection" role="group" aria-label="Selected devices">
                     <span>{selected().length} selected<Show when={elsewhere() > 0}>, {elsewhere()} on other pages</Show></span>

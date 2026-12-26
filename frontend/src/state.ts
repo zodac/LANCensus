@@ -1,7 +1,7 @@
 // What the whole app shares: the last answers of the server, and keeping them fresh.
 import { batch, createMemo, createRoot, createSignal } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
-import { get, post, setSignedOut, SignedOutError, type AppStatus, type Category, type Device, type Label, type Me } from "./api"
+import { get, post, setSignedOut, SignedOutError, type AppStatus, type Device, type DeviceType, type Label, type Me } from "./api"
 import { arrange, usualColumns, type ColumnChoice } from "./columns"
 import { pageSizes, usualPageSize, type Column, type Filters, type Sort } from "./devices"
 import { messageOf } from "./format"
@@ -16,14 +16,14 @@ const SCAN_POLL_EVERY = 1000
 interface State {
     loaded: boolean
     devices: Device[]
-    categories: Category[]
+    deviceTypes: DeviceType[]
     owners: Label[]
     rooms: Label[]
     status: AppStatus | undefined
     now: Date
 }
 
-const [state, setState] = createStore<State>({ loaded: false, devices: [], categories: [], owners: [], rooms: [], status: undefined, now: new Date() })
+const [state, setState] = createStore<State>({ loaded: false, devices: [], deviceTypes: [], owners: [], rooms: [], status: undefined, now: new Date() })
 export { state }
 
 // Why the last refresh failed, or "".
@@ -70,9 +70,9 @@ let applied = 0
 export async function refresh(): Promise<void> {
     const turn = ++started
     try {
-        const [devices, categories, owners, rooms, status] = await Promise.all([
+        const [devices, deviceTypes, owners, rooms, status] = await Promise.all([
             get<Device[]>("/api/devices"),
-            get<Category[]>("/api/categories"),
+            get<DeviceType[]>("/api/device-types"),
             get<Label[]>("/api/owners"),
             get<Label[]>("/api/rooms"),
             get<AppStatus>("/api/status"),
@@ -84,7 +84,7 @@ export async function refresh(): Promise<void> {
         batch(() => {
             // Reconciled, so that only what changed is drawn again
             setState("devices", reconcile(devices))
-            setState("categories", reconcile(categories))
+            setState("deviceTypes", reconcile(deviceTypes))
             setState("owners", reconcile(owners))
             setState("rooms", reconcile(rooms))
             setState("status", reconcile(status))
@@ -146,7 +146,7 @@ interface View {
     pageSize: number
 }
 
-export const anyFilters: Filters = { tab: "all", category: "", owner: "", room: "", target: "" }
+export const anyFilters: Filters = { tab: "all", deviceType: "", owner: "", room: "", target: "" }
 
 function rememberedView(): View {
     const view: View = { filters: anyFilters, sort: { column: "ip", descending: false }, columns: usualColumns, pageSize: usualPageSize }

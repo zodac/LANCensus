@@ -95,7 +95,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 	if seeded {
-		warnOfUnknownIcons(settings.Categories, icons)
+		warnOfUnknownIcons(settings.DeviceTypes, icons)
 	}
 
 	// Either the scans or the web server ending ends the other, and everything finishes before the database closes
@@ -152,13 +152,13 @@ func openDatabase(ctx context.Context, settings *pgxpool.Config) (*pgxpool.Pool,
 // seed stores the settings that only a new instance takes from the environment. It tells whether the labels were among them, and
 // returns the scan interval in use.
 func seed(ctx context.Context, devices *store.Store, settings config.Config) (bool, schedule.Schedule, error) {
-	seeded, err := devices.Seed(ctx, settings.Categories, settings.Owners, settings.Rooms)
+	seeded, err := devices.Seed(ctx, settings.DeviceTypes, settings.Owners, settings.Rooms)
 	if err != nil {
-		return false, schedule.Schedule{}, fmt.Errorf("store the categories, owners and rooms: %w", err)
+		return false, schedule.Schedule{}, fmt.Errorf("store the device types, owners and rooms: %w", err)
 	}
 	if seeded {
 		slog.Info("The database is new, and was filled from the settings",
-			"categories", len(settings.Categories), "owners", len(settings.Owners), "rooms", len(settings.Rooms))
+			"deviceTypes", len(settings.DeviceTypes), "owners", len(settings.Owners), "rooms", len(settings.Rooms))
 	}
 	if err = seedNotifications(ctx, devices, settings.Notifications); err != nil {
 		return false, schedule.Schedule{}, err
@@ -168,10 +168,10 @@ func seed(ctx context.Context, devices *store.Store, settings config.Config) (bo
 }
 
 // warnOfUnknownIcons does nothing without the interface, which has the icons.
-func warnOfUnknownIcons(categories []config.Category, icons web.Icons) {
-	for _, category := range categories {
-		if _, ok := icons[category.Icon]; !ok && len(icons) > 0 {
-			slog.Warn("CATEGORIES names an icon that doesn't exist, so a plain one is drawn", "category", category.Name, "icon", category.Icon)
+func warnOfUnknownIcons(deviceTypes []config.DeviceType, icons web.Icons) {
+	for _, deviceType := range deviceTypes {
+		if _, ok := icons[deviceType.Icon]; !ok && len(icons) > 0 {
+			slog.Warn("DEVICE_TYPES names an icon that doesn't exist, so a plain one is drawn", "deviceType", deviceType.Name, "icon", deviceType.Icon)
 		}
 	}
 }

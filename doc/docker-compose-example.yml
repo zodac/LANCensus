@@ -47,7 +47,7 @@ services:
       # Only for the first start of a new instance. After that, change it on the Settings page
       SCAN_INTERVAL: "5m"  # the wait between scans, such as 30s or 1h, or a cron schedule, such as @hourly or */15 * * * *
       # Only for the first start of a new instance. After that, change these on the Labels page
-      CATEGORIES: "Phone:smartphone,Laptop:laptop,Desktop:monitor,Server:server,Network:network,TV:tv,Printer:printer,Smart home:house"  # name:icon. Every icon: https://lucide.dev/icons
+      DEVICE_TYPES: "Phone:smartphone,Laptop:laptop,Desktop:monitor,Server:server,Network:network,TV:tv,Printer:printer,Smart home:house"  # name:icon. Every icon: https://lucide.dev/icons
       OWNERS: "${OWNERS:-}"  # people, separated by commas, such as Alice,Ben
       ROOMS: ""  # separated by commas, such as Kitchen,Office
       # Notifications, through your own Apprise API server. Also only for the first start: after that, change these on the Settings page

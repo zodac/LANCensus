@@ -37,9 +37,9 @@ type Config struct {
 	OfflineAfterMissedScans int
 	PresenceRetentionDays   int
 
-	Categories []Category
-	Owners     []string
-	Rooms      []string
+	DeviceTypes []DeviceType
+	Owners      []string
+	Rooms       []string
 
 	Notifications Notifications // of a new instance
 
@@ -67,8 +67,8 @@ type Scan struct {
 	Subnet    netip.Prefix
 }
 
-// Category is a category that a new database starts with.
-type Category struct {
+// DeviceType is one that a new database starts with.
+type DeviceType struct {
 	Name string
 	Icon string
 }
@@ -100,13 +100,13 @@ const databaseConnections = 10
 var sslModes = []string{"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
 
 const (
-	largestSubnetBits = 16 // a /16 is 65,536 addresses, about a minute of requests
-	shortestPassword  = 12
-	largestImage      = 1 << 20
-	shortestSession   = 5 * time.Minute
-	longestSession    = 365 * 24 * time.Hour // browsers keep a cookie for 400 days at most
-	maxInterfaceName  = 15                   // IFNAMSIZ, without its closing zero
-	defaultCategories = "Phone:smartphone,Laptop:laptop,Desktop:monitor,Server:server,Network:network,TV:tv,Printer:printer,Smart home:house"
+	largestSubnetBits  = 16 // a /16 is 65,536 addresses, about a minute of requests
+	shortestPassword   = 12
+	largestImage       = 1 << 20
+	shortestSession    = 5 * time.Minute
+	longestSession     = 365 * 24 * time.Hour // browsers keep a cookie for 400 days at most
+	maxInterfaceName   = 15                   // IFNAMSIZ, without its closing zero
+	defaultDeviceTypes = "Phone:smartphone,Laptop:laptop,Desktop:monitor,Server:server,Network:network,TV:tv,Printer:printer,Smart home:house"
 )
 
 var imageTypes = map[string]string{
@@ -116,7 +116,7 @@ var imageTypes = map[string]string{
 
 var iconName = regexp.MustCompile(`^[a-z0-9-]{1,50}$`)
 
-// LongestLabel is the most characters in the name of a category, owner or room.
+// LongestLabel is the most characters in the name of a device type, owner or room.
 const LongestLabel = 200
 
 // ValidIcon tells whether an icon can have this name. It needn't exist.
@@ -146,7 +146,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		ScanInterval:            r.schedule("SCAN_INTERVAL", "5m"),
 		OfflineAfterMissedScans: r.number("OFFLINE_AFTER_MISSED_SCANS", 3, 1000),
 		PresenceRetentionDays:   r.number("PRESENCE_RETENTION_DAYS", 365, 36_500),
-		Categories:              r.categories(),
+		DeviceTypes:             r.deviceTypes(),
 		Owners:                  r.labels("OWNERS", r.list("OWNERS", "")),
 		Rooms:                   r.labels("ROOMS", r.list("ROOMS", "")),
 		Notifications:           r.notifications(),
@@ -422,19 +422,19 @@ func (r *reader) scans() []Scan {
 	return scans
 }
 
-func (r *reader) categories() []Category {
-	categories, names := []Category{}, []string{}
-	for _, item := range r.list("CATEGORIES", defaultCategories) {
+func (r *reader) deviceTypes() []DeviceType {
+	deviceTypes, names := []DeviceType{}, []string{}
+	for _, item := range r.list("DEVICE_TYPES", defaultDeviceTypes) {
 		name, icon, found := strings.Cut(item, ":")
 		name, icon = strings.TrimSpace(name), strings.TrimSpace(icon)
 		if name == "" || !found || !ValidIcon(icon) {
-			r.problem("CATEGORIES", "holds %q, which must be a name and an icon, such as Phone:smartphone", item)
+			r.problem("DEVICE_TYPES", "holds %q, which must be a name and an icon, such as Phone:smartphone", item)
 			continue
 		}
-		categories, names = append(categories, Category{Name: name, Icon: icon}), append(names, name)
+		deviceTypes, names = append(deviceTypes, DeviceType{Name: name, Icon: icon}), append(names, name)
 	}
-	r.labels("CATEGORIES", names)
-	return categories
+	r.labels("DEVICE_TYPES", names)
+	return deviceTypes
 }
 
 func (r *reader) password() Password {

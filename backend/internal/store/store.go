@@ -1,4 +1,4 @@
-// Package store reads and writes devices, categories, owners, rooms and what the scans find.
+// Package store reads and writes devices, device types, owners, rooms and what the scans find.
 package store
 
 import (
@@ -95,7 +95,7 @@ const (
 	foreignKeyViolation = "23503"
 )
 
-// colours are the names of the preset colours of categories, owners and rooms. The interface gives each a shade for its dark and light
+// colours are the names of the preset colours of device types, owners and rooms. The interface gives each a shade for its dark and light
 // themes. Any other colour is a code, such as #1e90ff.
 var colours = []string{"sky", "violet", "amber", "green", "pink", "teal", "orange", "indigo", "lime", "red"}
 

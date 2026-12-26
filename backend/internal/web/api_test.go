@@ -152,10 +152,10 @@ func TestDevicesAPI(t *testing.T) {
 	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a","name":"Other"}`, 200)
 	path := fmt.Sprintf("/api/devices/%d", added.ID)
 
-	category := decode[store.Category](t, s.ask("POST", "/api/categories", `{"name":"TV"}`, 201))
-	s.ask("PATCH", path, fmt.Sprintf(`{"categoryId":%d,"notes":"<b>","vendorName":"Acme"}`, category.ID), 200)
+	deviceType := decode[store.DeviceType](t, s.ask("POST", "/api/device-types", `{"name":"TV"}`, 201))
+	s.ask("PATCH", path, fmt.Sprintf(`{"deviceTypeId":%d,"notes":"<b>","vendorName":"Acme"}`, deviceType.ID), 200)
 	edited := decode[store.Device](t, s.ask("PATCH", path, `{"known":false}`, 200)) // leaves the rest alone
-	if edited.CategoryID == nil || edited.Notes != "<b>" || edited.VendorName != "Acme" || edited.MACs[0].Vendor != "Maker" || edited.Known || edited.Name != "TV / lounge" {
+	if edited.DeviceTypeID == nil || edited.Notes != "<b>" || edited.VendorName != "Acme" || edited.MACs[0].Vendor != "Maker" || edited.Known || edited.Name != "TV / lounge" {
 		t.Errorf("got %+v", edited)
 	}
 	room := decode[store.Label](t, s.ask("POST", "/api/rooms", `{"name":"Lounge"}`, 201))
@@ -169,7 +169,7 @@ func TestDevicesAPI(t *testing.T) {
 	if edited = decode[store.Device](t, s.ask("PATCH", path, `{"roomId":null}`, 200)); edited.RoomID != nil {
 		t.Errorf("got %+v", edited)
 	}
-	if edited = decode[store.Device](t, s.ask("PATCH", path, `{"categoryId":null}`, 200)); edited.CategoryID != nil {
+	if edited = decode[store.Device](t, s.ask("PATCH", path, `{"deviceTypeId":null}`, 200)); edited.DeviceTypeID != nil {
 		t.Errorf("got %+v", edited)
 	}
 
@@ -213,7 +213,7 @@ func TestBackupAPI(t *testing.T) {
 	if got := decode[store.Device](t, s.ask("GET", "/api/devices/1", "", 200)); got.Name != "TV <lounge>" {
 		t.Errorf("got %+v", got)
 	}
-	for _, body := range []string{``, `[]`, `{}`, `{"format":"lancensus-backup","version":1,"extra":1}`} {
+	for _, body := range []string{``, `[]`, `{}`, `{"format":"lancensus-backup","version":7,"extra":1}`} {
 		s.ask("POST", "/api/restore", body, 400)
 	}
 	if got := s.ask("POST", "/api/restore", `{"format":"lancensus-backup","version":99,"extra":1}`, 400); !strings.Contains(got, "newer version") {
@@ -239,8 +239,8 @@ func TestBadRequests(t *testing.T) {
 		{"POST", "/api/devices/1/port-scan", `{"from":1,"to":2}`, 404},
 		{"POST", "/api/devices/1/port-scan", `{"from":0,"to":2}`, 400},
 		{"POST", "/api/devices/1/port-scan", `{"from":1,"to":70000}`, 400},
-		{"POST", "/api/categories", `{"name":""}`, 400},
-		{"POST", "/api/categories", `{"name":"x","colour":"url(x)"}`, 400},
+		{"POST", "/api/device-types", `{"name":""}`, 400},
+		{"POST", "/api/device-types", `{"name":"x","colour":"url(x)"}`, 400},
 		{"DELETE", "/api/owners/1", ``, 404},
 		{"POST", "/api/rooms", `{"name":"x","icon":"tv"}`, 400},
 		{"POST", "/api/rooms", `{"name":"x","colour":"#12345"}`, 400},
@@ -365,7 +365,7 @@ func TestWake(t *testing.T) {
 
 func TestPortScanOnlyOfScannedNetworks(t *testing.T) {
 	s := newSite(t)
-	s.ask("POST", "/api/restore", `{"format":"lancensus-backup","version":4,"devices":[{"macs":[{"mac":"02:00:00:00:00:0a",
+	s.ask("POST", "/api/restore", `{"format":"lancensus-backup","version":7,"devices":[{"macs":[{"mac":"02:00:00:00:00:0a",
 		"addresses":[{"target":"eth0:127.0.0.0/24","ip":"127.0.1.1","lastSeen":"2026-01-01T00:00:00Z"}]}]}]}`, 200)
 	devices := decode[[]store.Device](t, s.ask("GET", "/api/devices", "", 200))
 	if len(devices) != 1 || devices[0].IP != "127.0.1.1" {

@@ -1,9 +1,9 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js"
 import { change, get, post, scanPorts, type Device, type Mac, type Uptime } from "../api"
-import { categoryOf, displayName, hasSeveralAddresses, mainMac, ownerOf, roomOf, scannedVendors, vendorsOf } from "../devices"
+import { deviceTypeOf, displayName, hasSeveralAddresses, labelOptions, mainMac, ownerOf, roomOf, scannedVendors, vendorsOf } from "../devices"
 import { count, exact, lasting, macText, messageOf } from "../format"
 import { Icon } from "../icons"
-import { AddressLink, Ago, CategoryIcon, Choice, FormDialog, labelOptions, LabelPill, NewBadge, Problem, StatusPill } from "../parts"
+import { AddressLink, Ago, Choice, DeviceTypeIcon, FormDialog, LabelPill, NewBadge, Problem, StatusPill } from "../parts"
 import { Link, navigate } from "../router"
 import { act, mayEdit, refresh, state } from "../state"
 import { percentText } from "../uptime"
@@ -12,7 +12,7 @@ import { UptimePanel } from "./uptime"
 // What is being typed. A refresh doesn't touch it.
 interface Draft {
     name: string
-    category: string
+    deviceType: string
     owner: string
     room: string
     vendorName: string
@@ -25,7 +25,7 @@ function draftOf(device: Device): Draft {
     const { name, vendorName, notes, known, muted } = device
     return {
         name, vendorName, notes, known, muted,
-        category: String(device.categoryId ?? ""), owner: String(device.ownerId ?? ""), room: String(device.roomId ?? ""),
+        deviceType: String(device.deviceTypeId ?? ""), owner: String(device.ownerId ?? ""), room: String(device.roomId ?? ""),
     }
 }
 
@@ -33,7 +33,7 @@ async function saveDraft(id: number, draft: Draft): Promise<void> {
     const labelId = (value: string): number | null => value === "" ? null : Number(value)
     const { name, vendorName, notes, known, muted } = draft
     await change("PATCH", `/api/devices/${String(id)}`, {
-        name, vendorName, notes, known, muted, categoryId: labelId(draft.category), ownerId: labelId(draft.owner), roomId: labelId(draft.room),
+        name, vendorName, notes, known, muted, deviceTypeId: labelId(draft.deviceType), ownerId: labelId(draft.owner), roomId: labelId(draft.room),
     })
     await refresh()
 }
@@ -53,7 +53,7 @@ function HeaderFields(props: { device: Device, draft: Draft, onChange(changed: P
                 class="name-input" aria-label="Name" placeholder="Name" maxlength="200" autocomplete="off"
                 value={props.draft.name} onInput={event => { props.onChange({ name: event.currentTarget.value }) }}
             />
-            <Choice label="Category" value={props.draft.category} options={[{ value: "", label: "No category" }, ...labelOptions(state.categories)]} onChange={category => { props.onChange({ category }) }} />
+            <Choice label="Device type" value={props.draft.deviceType} options={[{ value: "", label: "No device type" }, ...labelOptions(state.deviceTypes)]} onChange={deviceType => { props.onChange({ deviceType }) }} />
             <Choice label="Owner" value={props.draft.owner} options={[{ value: "", label: "No owner" }, ...labelOptions(state.owners)]} onChange={owner => { props.onChange({ owner }) }} />
             <Choice label="Room" value={props.draft.room} options={[{ value: "", label: "No room" }, ...labelOptions(state.rooms)]} onChange={room => { props.onChange({ room }) }} />
             <input
@@ -74,7 +74,7 @@ interface HeaderProps {
 }
 
 function Header(props: HeaderProps): JSX.Element {
-    const category = createMemo(() => categoryOf(props.device, state.categories))
+    const deviceType = createMemo(() => deviceTypeOf(props.device, state.deviceTypes))
     const [deleting, setDeleting] = createSignal(false)
     const [busy, setBusy] = createSignal(false)
     const [problem, setProblem] = createSignal("")
@@ -134,7 +134,7 @@ function Header(props: HeaderProps): JSX.Element {
         <section class="panel">
             <form ref={form} id={FORM} tabindex="-1" class="device-header" classList={{ editing: props.draft !== undefined }} onSubmit={event => void save(event)}>
                 <Link to="/" class="back" label="Back to the devices"><Icon name="chevron-left" /></Link>
-                <CategoryIcon category={category()} />
+                <DeviceTypeIcon deviceType={deviceType()} />
                 <div class="grow">
                     <Show
                         when={props.draft} fallback={(
@@ -147,7 +147,7 @@ function Header(props: HeaderProps): JSX.Element {
                                     </Show>
                                 </div>
                                 <div class="name-line quiet">
-                                    <Show when={category()}>{found => <LabelPill label={found()} title="Category" />}</Show>
+                                    <Show when={deviceType()}>{found => <LabelPill label={found()} title="Device type" />}</Show>
                                     <Show when={ownerOf(props.device, state.owners)}>{found => <LabelPill label={found()} title="Owner" />}</Show>
                                     <Show when={roomOf(props.device, state.rooms)}>{found => <LabelPill label={found()} title="Room" />}</Show>
                                 </div>

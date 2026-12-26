@@ -44,7 +44,7 @@ func newFixture(t *testing.T) fixture {
 	return fixture{New(pool), t, pool}
 }
 
-// to is a change of a device's category, owner or room.
+// to is a change of a device's type, owner or room.
 func to(id *int64) Optional[*int64] { return Optional[*int64]{Set: true, Value: id} }
 
 func at(minutes int) time.Time { return start.Add(time.Duration(minutes) * time.Minute) }
@@ -383,17 +383,17 @@ func TestDeletedDeviceReturnsAsNew(t *testing.T) {
 
 func TestLabels(t *testing.T) {
 	f := newFixture(t)
-	seed := func(want bool, categories []config.Category, owners, rooms []string) {
+	seed := func(want bool, deviceTypes []config.DeviceType, owners, rooms []string) {
 		t.Helper()
-		if seeded, err := f.Seed(t.Context(), categories, owners, rooms); err != nil || seeded != want {
+		if seeded, err := f.Seed(t.Context(), deviceTypes, owners, rooms); err != nil || seeded != want {
 			t.Fatalf("got %t, error %v", seeded, err)
 		}
 	}
-	seed(true, []config.Category{{Name: "Phone", Icon: "phone"}, {Name: "TV", Icon: "tv"}}, []string{"Ann"}, []string{"Attic", "Kitchen"})
+	seed(true, []config.DeviceType{{Name: "Phone", Icon: "phone"}, {Name: "TV", Icon: "tv"}}, []string{"Ann"}, []string{"Attic", "Kitchen"})
 
-	categories, err := f.Categories(t.Context())
-	if err != nil || len(categories) != 2 {
-		t.Fatalf("got %+v, error %v", categories, err)
+	deviceTypes, err := f.DeviceTypes(t.Context())
+	if err != nil || len(deviceTypes) != 2 {
+		t.Fatalf("got %+v, error %v", deviceTypes, err)
 	}
 	owners, err := f.Labels(t.Context(), Owner)
 	if err != nil || len(owners) != 1 {
@@ -403,19 +403,19 @@ func TestLabels(t *testing.T) {
 	if err != nil || len(rooms) != 2 {
 		t.Fatalf("got %+v, error %v", rooms, err)
 	}
-	phone, tv := categories[0], categories[1]
+	phone, tv := deviceTypes[0], deviceTypes[1]
 
 	// They are edited and deleted like any other, and the next start leaves that alone
 	red := "red"
-	if _, err = f.UpdateCategory(t.Context(), phone.ID, nil, nil, &red); err != nil {
+	if _, err = f.UpdateDeviceType(t.Context(), phone.ID, nil, nil, &red); err != nil {
 		t.Error(err)
 	}
 	if _, err = f.DeleteLabel(t.Context(), Room, rooms[0].ID); err != nil {
 		t.Error(err)
 	}
-	seed(false, []config.Category{{Name: "Phone", Icon: "tv"}, {Name: "Lamp", Icon: "lamp"}}, []string{"Ben"}, []string{"Attic", "Kitchen"})
-	if categories, err = f.Categories(t.Context()); err != nil || len(categories) != 2 || categories[0].Colour != red || categories[0].Icon != "phone" {
-		t.Errorf("got %+v, error %v", categories, err)
+	seed(false, []config.DeviceType{{Name: "Phone", Icon: "tv"}, {Name: "Lamp", Icon: "lamp"}}, []string{"Ben"}, []string{"Attic", "Kitchen"})
+	if deviceTypes, err = f.DeviceTypes(t.Context()); err != nil || len(deviceTypes) != 2 || deviceTypes[0].Colour != red || deviceTypes[0].Icon != "phone" {
+		t.Errorf("got %+v, error %v", deviceTypes, err)
 	}
 	if rooms, err = f.Labels(t.Context(), Room); err != nil || len(rooms) != 1 || rooms[0].Name != "Kitchen" {
 		t.Errorf("got %+v, error %v", rooms, err)
@@ -425,10 +425,10 @@ func TestLabels(t *testing.T) {
 		t.Errorf("editing one that doesn't exist gave %v", err)
 	}
 	var conflict ConflictError
-	if _, err = f.AddCategory(t.Context(), " Phone ", "", ""); !errors.As(err, &conflict) {
+	if _, err = f.AddDeviceType(t.Context(), " Phone ", "", ""); !errors.As(err, &conflict) {
 		t.Errorf("a second Phone gave %v", err)
 	}
-	if got, err := f.UpdateCategory(t.Context(), tv.ID, &name, nil, nil); err != nil || got.Name != "Phones" || got.Icon != "tv" {
+	if got, err := f.UpdateDeviceType(t.Context(), tv.ID, &name, nil, nil); err != nil || got.Name != "Phones" || got.Icon != "tv" {
 		t.Errorf("got %+v, error %v", got, err)
 	}
 	hall, custom, bad := "Hall", "#1e90ff", "#1E90FF; x"
@@ -451,13 +451,13 @@ func TestLabels(t *testing.T) {
 
 	f.scan(0, lan, see(macA, "192.168.1.10"))
 	id := f.deviceOf(0, macA).ID
-	if err = f.UpdateDevice(t.Context(), id, Changes{CategoryID: to(&tv.ID), OwnerID: to(&owners[0].ID), RoomID: to(&rooms[0].ID)}); err != nil {
+	if err = f.UpdateDevice(t.Context(), id, Changes{DeviceTypeID: to(&tv.ID), OwnerID: to(&owners[0].ID), RoomID: to(&rooms[0].ID)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.DeleteLabel(t.Context(), "category", tv.ID); err != nil {
+	if _, err = f.DeleteLabel(t.Context(), "device type", tv.ID); err != nil {
 		t.Fatal(err)
 	}
-	if d := f.deviceOf(0, macA); d.CategoryID != nil || d.OwnerID == nil || d.RoomID == nil {
+	if d := f.deviceOf(0, macA); d.DeviceTypeID != nil || d.OwnerID == nil || d.RoomID == nil {
 		t.Errorf("got %+v", d)
 	}
 	if _, err = f.DeleteLabel(t.Context(), Room, rooms[0].ID); err != nil {

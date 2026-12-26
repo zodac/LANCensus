@@ -10,7 +10,7 @@ INSERT INTO coverage VALUES
     ('eth0:192.168.1.0/24', now() - interval '80 days', now() - interval '13 days'),
     ('eth0:192.168.1.0/24', now() - interval '11 days 12 hours', now());
 
-CREATE TEMP TABLE demo (name text, category text, owner text, room text, known boolean, notes text) ON COMMIT DROP;
+CREATE TEMP TABLE demo (name text, device_type text, owner text, room text, known boolean, notes text) ON COMMIT DROP;
 INSERT INTO demo VALUES
     ('Router', 'Network', NULL, 'Hallway', true, ''),
     ('Wi-Fi upstairs', 'Network', NULL, 'Landing', true, ''),
@@ -42,8 +42,8 @@ INSERT INTO demo_mac VALUES
     ('Thermostat', '18:b4:30:c7:55:e4', 'Nest Labs Inc.', 'thermostat.lan', '192.168.1.90', 'always', true),
     ('ESP-3F21A9', '24:6f:28:3f:21:a9', 'Espressif Inc.', 'ESP-3F21A9', '192.168.1.134', 'new', true);
 
-INSERT INTO device (name, category_id, owner_id, room_id, known, notes)
-SELECT d.name, c.id, o.id, r.id, d.known, d.notes FROM demo d LEFT JOIN category c ON c.name = d.category LEFT JOIN owner o ON o.name = d.owner
+INSERT INTO device (name, device_type_id, owner_id, room_id, known, notes)
+SELECT d.name, c.id, o.id, r.id, d.known, d.notes FROM demo d LEFT JOIN device_type c ON c.name = d.device_type LEFT JOIN owner o ON o.name = d.owner
 LEFT JOIN room r ON r.name = d.room;
 
 INSERT INTO device_mac (mac, device_id, vendor, dns_name, first_seen, last_seen, tracked_from)
@@ -72,5 +72,7 @@ FROM (SELECT DISTINCT ON (mac) mac, online_until FROM presence ORDER BY mac, onl
 
 INSERT INTO mac_address (mac, target, ip, last_seen, missed)
 SELECT m.mac, 'eth0:192.168.1.0/24', d.ip, m.last_seen, CASE WHEN d.online THEN 0 ELSE 3 END FROM device_mac m JOIN demo_mac d USING (mac);
+
+UPDATE notification SET url = 'http://127.0.0.1:8000/notify/lancensus';
 
 COMMIT;

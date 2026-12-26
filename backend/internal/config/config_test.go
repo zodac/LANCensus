@@ -44,7 +44,7 @@ func TestDefaults(t *testing.T) {
 	if c.ScanInterval != schedule.Every(5*time.Minute) || c.OfflineAfterMissedScans != 3 || c.PresenceRetentionDays != 365 {
 		t.Errorf("interval %v, missed scans %d, retention %d", c.ScanInterval, c.OfflineAfterMissedScans, c.PresenceRetentionDays)
 	}
-	if len(c.Interfaces) != 0 || len(c.Scans) != 0 || len(c.Owners) != 0 || len(c.Rooms) != 0 || len(c.Categories) == 0 || c.Title != "LANCensus" || c.UpdateCheck {
+	if len(c.Interfaces) != 0 || len(c.Scans) != 0 || len(c.Owners) != 0 || len(c.Rooms) != 0 || len(c.DeviceTypes) == 0 || c.Title != "LANCensus" || c.UpdateCheck {
 		t.Errorf("unexpected defaults: %+v", c)
 	}
 	if want := []string{"openid", "email", "groups", "profile"}; !slices.Equal(c.OIDC.Scopes, want) {
@@ -56,7 +56,7 @@ func TestValues(t *testing.T) {
 	c, err := loadWith(
 		"HOST", "127.0.0.1", "PORT", "9000", "TZ", "Europe/Berlin", "LOG_LEVEL", "DEBUG", "SCAN_INTERVAL", " 30s ",
 		"IFACES", "eth0  wlan0", "SCANS", "eth0:192.168.5.0/24, br-lan:10.0.0.0/16",
-		"CATEGORIES", "Phone:phone, Smart home:home", "OWNERS", "Ann, Bob", "ROOMS", "Kitchen, Living room",
+		"DEVICE_TYPES", "Phone:phone, Smart home:home", "OWNERS", "Ann, Bob", "ROOMS", "Kitchen, Living room",
 		"APP_URL", "https://lan.example.com/", "APP_UPDATE_CHECK_ENABLED", "true",
 	)
 	if err != nil {
@@ -74,8 +74,8 @@ func TestValues(t *testing.T) {
 	if len(c.Scans) != 2 || c.Scans[1].Interface != "br-lan" || c.Scans[1].Subnet.String() != "10.0.0.0/16" {
 		t.Errorf("scans %v", c.Scans)
 	}
-	if want := []Category{{"Phone", "phone"}, {"Smart home", "home"}}; !slices.Equal(c.Categories, want) {
-		t.Errorf("categories %v, want %v", c.Categories, want)
+	if want := []DeviceType{{"Phone", "phone"}, {"Smart home", "home"}}; !slices.Equal(c.DeviceTypes, want) {
+		t.Errorf("device types %v, want %v", c.DeviceTypes, want)
 	}
 	if !c.UpdateCheck {
 		t.Error("the update check is off")
@@ -131,11 +131,11 @@ func TestInvalid(t *testing.T) {
 		{"SCANS", "eth0:fd00::/64", "must look like"},
 		{"SCANS", "eth0:192.168.5.7/24", "did you mean eth0:192.168.5.0/24?"},
 		{"SCANS", "eth0:10.0.0.0/8", "too large"},
-		{"CATEGORIES", "Phone", "a name and an icon"},
-		{"CATEGORIES", "Phone:<b>", "a name and an icon"},
-		{"CATEGORIES", "Phone:a,Phone:b", "twice"},
-		{"CATEGORIES", "Phone:" + strings.Repeat("a", 51), "a name and an icon"},
-		{"CATEGORIES", strings.Repeat("ö", 201) + ":phone", "longer than 200"},
+		{"DEVICE_TYPES", "Phone", "a name and an icon"},
+		{"DEVICE_TYPES", "Phone:<b>", "a name and an icon"},
+		{"DEVICE_TYPES", "Phone:a,Phone:b", "twice"},
+		{"DEVICE_TYPES", "Phone:" + strings.Repeat("a", 51), "a name and an icon"},
+		{"DEVICE_TYPES", strings.Repeat("ö", 201) + ":phone", "longer than 200"},
 		{"OWNERS", "Ann,Ann", "twice"},
 		{"OWNERS", strings.Repeat("ö", 201), "longer than 200"},
 		{"OWNERS", "Zo\xeb", "UTF-8"},

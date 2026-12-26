@@ -1,8 +1,9 @@
 // The settings that can be changed in the app. The others are environment variables.
 import { createSignal, For, Show, type JSX } from "solid-js"
 import { patch } from "../api"
+import type { Option } from "../devices"
 import { count, exact, lengthOfTime } from "../format"
-import { Ago, Choice, createAction, type Option } from "../parts"
+import { Ago, Choice, createAction } from "../parts"
 import { refresh, state } from "../state"
 import { Backup } from "./backup"
 import { Notifications } from "./notifications"

@@ -7,7 +7,7 @@ Decided.
 - **Minimal.** Anything that doesn't serve the purpose above needs a reason to be there, and so does every dependency.
 - **Environment variables configure a clean install, and administrators change settings in the app** (Decided). What the app can change is stored in
   the database: its variables only fill a new instance, and what was saved in the app wins from then on, also after a redeployment. So far these are
-  the notifications and the scan interval. Categories, owners and rooms are data, not settings, and work the same way. The other settings are only
+  the notifications and the scan interval. Device types, owners and rooms are data, not settings, and work the same way. The other settings are only
   variables, and there is no config file.
 - **Go and PostgreSQL.** No other database, no cache, no metrics export.
 - **One container**, on the host's network, beside a PostgreSQL container.
@@ -39,7 +39,7 @@ notifications sent, archived devices.
 | Frontend | SolidJS 1.9 and TypeScript 6 (see [Held back](#held-back)) and Vite, built in the Dockerfile and embedded in the program, with scripts and styles compressed. The build output is never committed |
 | Styling | One small stylesheet of our own (see [Interface](interface.md)) |
 | API page | [Swagger UI](https://github.com/swagger-api/swagger-ui), from its `swagger-ui-dist` package: about 0.5 MB compressed, and only the [API page](interface.md#api-page) loads it. It is by far the largest part of the interface, and worth it (Decided) |
-| Icons | [Lucide](https://lucide.dev/icons), from its `lucide-static` package: all of them, about 1 MB with their search words, or 0.2 MB as they are kept, compressed. Built in, as the app works with no internet access. The server hands out one at a time from `/icons/`, so a browser fetches only those it draws. The search words load with the category form. GitHub's logo, which Lucide lacks, is from Simple Icons (CC0) |
+| Icons | [Lucide](https://lucide.dev/icons), from its `lucide-static` package: all of them, about 1 MB with their search words, or 0.2 MB as they are kept, compressed. Built in, as the app works with no internet access. The server hands out one at a time from `/icons/`, so a browser fetches only those it draws. The search words load with the device type form. GitHub's logo, which Lucide lacks, is from Simple Icons (CC0) |
 
 Go lives in `backend/` (module `github.com/zodac/LANCensus`, program `lancensus`), the UI in `frontend/`.
 

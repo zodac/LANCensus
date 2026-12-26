@@ -1,10 +1,10 @@
-// Categories, owners and rooms, in a real browser.
+// Device types, owners and rooms, in a real browser.
 import { expect, test } from "@playwright/test"
 import { problems, watchForProblems, type FoundDevice } from "./app"
 
 watchForProblems()
 
-test("categories, owners and rooms are added, renamed and deleted, also those from the settings", async ({ page }) => {
+test("device types, owners and rooms are added, renamed and deleted, also those from the settings", async ({ page }) => {
     await page.goto("/labels")
     const phone = page.getByRole("listitem").filter({ hasText: "Phone" })
     for (const colour of ["red", "sky"]) {

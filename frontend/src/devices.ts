@@ -1,17 +1,22 @@
 // Searching, filtering, sorting and counting the list of devices. Nothing here touches the page.
-import type { Category, Device, Label, Mac, Status } from "./api"
+import type { Device, DeviceType, Label, Mac, Status } from "./api"
 import { ago, macText } from "./format"
 
 export type Tab = "all" | "online" | "offline" | "new"
 export type Column = "device" | "owner" | "room" | "ip" | "vendor" | "status" | "uptime" | "lastSeen"
 
-// The category, owner and room are IDs as text: "" is any, and "none" those without one.
+// The device type, owner and room are IDs as text: "" is any, and "none" those without one.
 export interface Filters {
     tab: Tab
-    category: string
+    deviceType: string
     owner: string
     room: string
     target: string
+}
+
+export interface Option {
+    value: string
+    label: string
 }
 
 export interface Sort {
@@ -20,7 +25,7 @@ export interface Sort {
 }
 
 export interface Labels {
-    categories: Category[]
+    deviceTypes: DeviceType[]
     owners: Label[]
     rooms: Label[]
 }
@@ -31,6 +36,11 @@ export interface Counts {
     offline: number
     unknown: number
     new: number
+}
+
+// Options for device types, owners or rooms, whose IDs are numbers.
+export function labelOptions(labels: Label[]): Option[] {
+    return labels.map(({ id, name }) => ({ value: String(id), label: name }))
 }
 
 export function displayName(device: Device): string {
@@ -59,8 +69,8 @@ export function scannedVendors(device: Device): string[] {
     return [...new Set(found)]
 }
 
-export function categoryOf(device: Device, categories: Category[]): Category | undefined {
-    return categories.find(category => category.id === device.categoryId)
+export function deviceTypeOf(device: Device, deviceTypes: DeviceType[]): DeviceType | undefined {
+    return deviceTypes.find(deviceType => deviceType.id === device.deviceTypeId)
 }
 
 export function ownerOf(device: Device, owners: Label[]): Label | undefined {
@@ -69,6 +79,26 @@ export function ownerOf(device: Device, owners: Label[]): Label | undefined {
 
 export function roomOf(device: Device, rooms: Label[]): Label | undefined {
     return rooms.find(room => room.id === device.roomId)
+}
+
+export type Menu = "deviceType" | "owner" | "room" | "target"
+
+// What each menu can filter by, beside everything. One with a single choice is empty, and isn't shown, as it would change nothing worth asking.
+export function menuChoices(devices: Device[], labels: Labels): Record<Menu, Option[]> {
+    const several = (options: Option[]): Option[] => options.length > 1 ? options : []
+    const orNone = (list: Label[], none: string): Option[] => several([...labelOptions(list), { value: "none", label: none }])
+    return {
+        deviceType: orNone(labels.deviceTypes, "No device type"),
+        owner: orNone(labels.owners, "No owner"),
+        room: orNone(labels.rooms, "No room"),
+        target: several(targetsOf(devices).map(target => ({ value: target, label: target }))),
+    }
+}
+
+// The filters without those that no menu offers now: one for something that has been deleted since would hide every device.
+export function usableFilters(filters: Filters, choices: Record<Menu, Option[]>): Filters {
+    const usable = (menu: Menu): string => choices[menu].some(choice => choice.value === filters[menu]) ? filters[menu] : ""
+    return { ...filters, deviceType: usable("deviceType"), owner: usable("owner"), room: usable("room"), target: usable("target") }
 }
 
 export function targetsOf(devices: Device[]): string[] {
@@ -89,7 +119,7 @@ function matchesSearch(device: Device, words: string[], labels: Labels): boolean
         device.status,
         device.known ? "" : "new",
         device.ip,
-        categoryOf(device, labels.categories)?.name ?? "",
+        deviceTypeOf(device, labels.deviceTypes)?.name ?? "",
         ownerOf(device, labels.owners)?.name ?? "",
         roomOf(device, labels.rooms)?.name ?? "",
         ...vendorsOf(device),
@@ -102,7 +132,7 @@ function matchesSearch(device: Device, words: string[], labels: Labels): boolean
 export function search(devices: Device[], query: string, filters: Filters, labels: Labels): Device[] {
     const words = query.toLowerCase().split(/\s+/).filter(word => word !== "")
     return devices.filter(device =>
-        matchesLabel(device.categoryId, filters.category)
+        matchesLabel(device.deviceTypeId, filters.deviceType)
         && matchesLabel(device.ownerId, filters.owner)
         && matchesLabel(device.roomId, filters.room)
         && (filters.target === "" || targetsOf([device]).includes(filters.target))
@@ -148,9 +178,9 @@ const WIDEST = 3 // texts by each measure, as the longest isn't always the wides
 // The texts in each column, one for each part that stays on a line of its own. The hours are as wide for every device.
 const columnTexts: Record<Column, (device: Device, labels: Labels, now: Date) => string[]> = {
     device: (device, labels) => {
-        const category = nameOf(categoryOf(device, labels.categories))
+        const deviceType = nameOf(deviceTypeOf(device, labels.deviceTypes))
         const more = device.macs.length > 1 ? ` +${String(device.macs.length - 1)}` : ""
-        return [displayName(device) + (device.known ? "" : " New"), category, `${macText(mainMac(device)?.mac)}${more} ${category}`]
+        return [displayName(device) + (device.known ? "" : " New"), deviceType, `${macText(mainMac(device)?.mac)}${more} ${deviceType}`]
     },
     owner: (device, labels) => [nameOf(ownerOf(device, labels.owners))],
     room: (device, labels) => [nameOf(roomOf(device, labels.rooms))],

@@ -1,14 +1,14 @@
 import { expect, test } from "vitest"
 import type { Device, Mac } from "./api"
-import { countDevices, hasSeveralAddresses, mainMac, narrow, pageOf, search, sortDevices, targetsOf, vendorsOf, widest, type Column, type Filters } from "./devices"
+import { countDevices, hasSeveralAddresses, mainMac, menuChoices, narrow, pageOf, search, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
 import { ago, lasting } from "./format"
 
 const labels = {
-    categories: [{ id: 1, name: "Phone", icon: "phone", colour: "sky" }],
+    deviceTypes: [{ id: 1, name: "Phone", icon: "phone", colour: "sky" }],
     owners: [{ id: 5, name: "Zoë", colour: "pink" }],
     rooms: [{ id: 7, name: "Kitchen", colour: "#1e90ff" }],
 }
-const anything: Filters = { tab: "all", category: "", owner: "", room: "", target: "" }
+const anything: Filters = { tab: "all", deviceType: "", owner: "", room: "", target: "" }
 
 function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Partial<Mac> = {}): Mac {
     return {
@@ -19,14 +19,14 @@ function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Part
 
 function device(id: number, more: Partial<Device> = {}): Device {
     return {
-        id, name: "", categoryId: null, ownerId: null, roomId: null, vendorName: "", notes: "", known: true, muted: false, createdAt: "", status: "online", ip: "",
+        id, name: "", deviceTypeId: null, ownerId: null, roomId: null, vendorName: "", notes: "", known: true, muted: false, createdAt: "", status: "online", ip: "",
         firstSeen: null, lastSeen: null, onlineSince: null, hours: [], hoursUntil: "", macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
     }
 }
 
 const devices = [
     device(1, { name: "Router 10", ip: "10.0.0.10", status: "offline", roomId: 7, lastSeen: "2026-01-01T00:00:00Z" }),
-    device(2, { name: "router 9", ip: "10.0.0.9", categoryId: 1, ownerId: 5, lastSeen: "2026-01-02T00:00:00Z" }),
+    device(2, { name: "router 9", ip: "10.0.0.9", deviceTypeId: 1, ownerId: 5, lastSeen: "2026-01-02T00:00:00Z" }),
     device(3, { known: false, status: "unknown" }),
 ]
 
@@ -52,15 +52,27 @@ test("filters combine", () => {
         const all = { ...anything, ...filters }
         return ids(narrow(search(devices, "", all, labels), all))
     }
-    expect(find({ category: "1" })).toEqual([2])
-    expect(find({ category: "none" })).toEqual([1, 3])
-    expect(find({ category: "none", tab: "offline" })).toEqual([1])
+    expect(find({ deviceType: "1" })).toEqual([2])
+    expect(find({ deviceType: "none" })).toEqual([1, 3])
+    expect(find({ deviceType: "none", tab: "offline" })).toEqual([1])
     expect(find({ owner: "5", tab: "offline" })).toEqual([])
     expect(find({ room: "7" })).toEqual([1])
     expect(find({ room: "none" })).toEqual([2, 3])
     expect(find({ tab: "new" })).toEqual([3])
-    expect(find({ tab: "new", category: "1" })).toEqual([])
+    expect(find({ tab: "new", deviceType: "1" })).toEqual([])
     expect(find({ target: "eth0:10.0.0.0/8" })).toEqual([1, 2])
+})
+
+test("a menu is left out if it has only one choice, and then filters nothing", () => {
+    const values = (all: Labels): string[][] => Object.values(menuChoices(devices, all)).map(menu => menu.map(({ value }) => value))
+    expect(values(labels)).toEqual([["1", "none"], ["5", "none"], ["7", "none"], []])
+    expect(values({ deviceTypes: [], owners: [], rooms: [] })).toEqual([[], [], [], []])
+    const elsewhere = device(4, { macs: devices[0]?.macs.map(mac => ({ ...mac, addresses: mac.addresses.map(one => ({ ...one, target: "eth1:10.1.0.0/16" })) })) ?? [] })
+    expect(menuChoices([...devices, elsewhere], labels).target.map(({ value }) => value)).toEqual(["eth0:10.0.0.0/8", "eth1:10.1.0.0/16"])
+
+    const chosen: Filters = { tab: "new", deviceType: "1", owner: "none", room: "99", target: "eth0:10.0.0.0/8" }
+    expect(usableFilters(chosen, menuChoices(devices, labels))).toEqual({ ...chosen, room: "", target: "" })
+    expect(usableFilters(chosen, menuChoices([], { ...labels, owners: [] }))).toEqual({ ...chosen, owner: "", room: "", target: "" })
 })
 
 test("an unknown device is counted, but neither as online nor offline", () => {
@@ -98,7 +110,7 @@ test("a few devices decide a column's width: those with its longest texts and wo
     const many = Array.from({ length: 1000 }, (_, index) => device(index + 1, { name: `TV ${String(index)}` }))
     const special = [
         device(2001, { name: "A name of many short words" }), device(2002, { name: "Averyveryverylongword" }), device(2003, { vendorName: "The longest vendor of all" }),
-        device(2004, { ip: "192.168.100.200" }), device(2005, { categoryId: 1 }), device(2006, { ownerId: 5 }), device(2007, { roomId: 7 }),
+        device(2004, { ip: "192.168.100.200" }), device(2005, { deviceTypeId: 1 }), device(2006, { ownerId: 5 }), device(2007, { roomId: 7 }),
     ]
     const found = (column: Column): number[] => ids(widest([...many, ...special], column, labels, now))
     expect(found("device")).toEqual(expect.arrayContaining([2001, 2002, 2005]))
@@ -169,7 +181,7 @@ test("uptime sorts by the share of the scanned hours, and a device without any g
     const mostly = device(5, { hours: ["partial", "online"] })
     const never = device(3, { hours: ["offline", "offline"] })
     const unknown = device(4, { hours: ["unknown", "unknown"] })
-    const none = { categories: [], owners: [], rooms: [] }
+    const none = { deviceTypes: [], owners: [], rooms: [] }
     const ids = (descending: boolean): number[] => sortDevices([unknown, never, always, half, mostly], { column: "uptime", descending }, none).map(one => one.id)
     expect(ids(false)).toEqual([1, 5, 2, 3, 4])
     expect(ids(true)).toEqual([3, 2, 5, 1, 4])

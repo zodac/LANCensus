@@ -1,7 +1,7 @@
 // Lucide's icons (https://lucide.dev/icons). The server has them all, and the browser fetches those that it draws.
 import type { JSX } from "solid-js"
 
-// What the category form offers before a search
+// What the device type form offers before a search
 export const suggestedIcons = [
     "cpu", "smartphone", "tablet", "laptop", "monitor", "server", "hard-drive", "network", "router", "wifi", "tv", "printer", "house", "cctv", "camera",
     "speaker", "headphones", "gamepad-2", "watch", "lightbulb", "plug", "thermometer", "bell", "refrigerator", "washing-machine", "projector", "car",
@@ -30,7 +30,7 @@ export function findIcons(tags: IconTags, search: string): string[] {
     return [...byName, ...byTag].slice(0, mostFound)
 }
 
-// CATEGORIES can name any icon: the server draws a plain device for one that doesn't exist.
+// DEVICE_TYPES can name any icon: the server draws a plain device for one that doesn't exist.
 export function Icon(props: { name: string }): JSX.Element {
     return <span class="icon" aria-hidden="true" style={{ "mask-image": `url("/icons/${props.name}.svg")` }} />
 }

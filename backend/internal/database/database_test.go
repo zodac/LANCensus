@@ -143,8 +143,8 @@ func TestSchemaRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, sql := range []string{
-		"INSERT INTO category (name, icon, colour) VALUES ('Phone', 'phone', 'sky')",
-		"INSERT INTO device (name, category_id) VALUES ('a/b', 1), ('other', NULL)",
+		"INSERT INTO device_type (name, icon, colour) VALUES ('Phone', 'phone', 'sky')",
+		"INSERT INTO device (name, device_type_id) VALUES ('a/b', 1), ('other', NULL)",
 		"INSERT INTO device_mac (mac, device_id) VALUES ('AA:BB:CC:00:11:22', 1)",
 		"INSERT INTO mac_address VALUES ('aa:bb:cc:00:11:22', 'eth0', '192.168.1.1', now())",
 		"INSERT INTO presence VALUES ('aa:bb:cc:00:11:22', now())",
@@ -163,11 +163,11 @@ func TestSchemaRules(t *testing.T) {
 		}
 	}
 
-	// Deleting a category keeps its devices; deleting a device removes everything about its MACs
-	if _, err := pool.Exec(t.Context(), "DELETE FROM category"); err != nil {
+	// Deleting a device type keeps its devices; deleting a device removes everything about its MACs
+	if _, err := pool.Exec(t.Context(), "DELETE FROM device_type"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(), "DELETE FROM device WHERE name = 'a/b' AND category_id IS NULL"); err != nil {
+	if _, err := pool.Exec(t.Context(), "DELETE FROM device WHERE name = 'a/b' AND device_type_id IS NULL"); err != nil {
 		t.Fatal(err)
 	}
 	var left int

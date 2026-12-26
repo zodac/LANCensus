@@ -52,7 +52,7 @@ func fill(f fixture) Backup {
 	t := f.t
 	t.Helper()
 	f.scan(0, lan, see(macA, "192.168.1.5"), see(macB, "192.168.1.6"), see(macC, "192.168.1.7"))
-	category, err := f.AddCategory(t.Context(), "Büro / PC", "laptop", "teal")
+	deviceType, err := f.AddDeviceType(t.Context(), "Büro / PC", "laptop", "teal")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func fill(f fixture) Backup {
 	}
 	name, vendor, notes, on := `AC/DC "laptop"`, "Tom & Jerry", "one\ntwo", true
 	if err = f.UpdateDevice(t.Context(), laptop.ID, Changes{
-		Name: &name, VendorName: &vendor, Notes: &notes, Known: &on, Muted: &on, CategoryID: to(&category.ID), OwnerID: to(&owner.ID), RoomID: to(&room.ID),
+		Name: &name, VendorName: &vendor, Notes: &notes, Known: &on, Muted: &on, DeviceTypeID: to(&deviceType.ID), OwnerID: to(&owner.ID), RoomID: to(&room.ID),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -83,10 +83,10 @@ func TestBackupOnAFreshSystem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *b.Devices[0].Room != "Küche" || *b.Devices[1].Room != "" {
+	if b.Devices[0].Room != "Küche" || b.Devices[1].Room != "" {
 		t.Errorf("rooms: got %s", content)
 	}
-	if len(b.Devices) != 2 || len(b.Devices[0].MACs) != 2 || b.Devices[0].Category != "Büro / PC" || b.Devices[1].Known || !*b.Devices[0].Muted || *b.Devices[1].Muted {
+	if len(b.Devices) != 2 || len(b.Devices[0].MACs) != 2 || b.Devices[0].DeviceType != "Büro / PC" || b.Devices[1].Known || !b.Devices[0].Muted || b.Devices[1].Muted {
 		t.Fatalf("got %s", content)
 	}
 
@@ -138,7 +138,7 @@ func TestRestoredTwice(t *testing.T) {
 func TestRestoreAfterAScan(t *testing.T) {
 	b := full(t)
 	f := newFixture(t)
-	if _, err := f.Seed(t.Context(), []config.Category{{Name: "Büro / PC", Icon: "desktop"}}, nil, nil); err != nil {
+	if _, err := f.Seed(t.Context(), []config.DeviceType{{Name: "Büro / PC", Icon: "desktop"}}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// The laptop's two MACs were found as two devices, and there is one that the backup doesn't know
@@ -161,45 +161,9 @@ func TestRestoreAfterAScan(t *testing.T) {
 	if err != nil || len(devices) != 3 {
 		t.Errorf("%d devices, error %v", len(devices), err)
 	}
-	categories, err := f.Categories(t.Context())
-	if err != nil || len(categories) != 1 || categories[0].Icon != b.Categories[0].Icon || categories[0].Colour != b.Categories[0].Colour {
-		t.Errorf("got %+v, error %v", categories, err)
-	}
-}
-
-// Version 1 had no rooms, muted devices or vendor names, and versions 2 to 4 had alerts instead: restoring one leaves all of them alone.
-func TestRestoreAnOldBackup(t *testing.T) {
-	f := newFixture(t)
-	f.scan(0, lan, see(macA, "192.168.1.5"))
-	b := f.backup()
-	off, on := false, true
-	b.Version, b.Rooms, b.Devices[0].Muted, b.Devices[0].Alerts, b.Devices[0].Room = 1, nil, nil, &off, nil
-	b.Devices[0].VendorName = nil
-	vendor := "Mine"
-	room, err := f.AddLabel(t.Context(), Room, "Kitchen", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = f.UpdateDevice(t.Context(), f.deviceOf(0, macA).ID, Changes{RoomID: to(&room.ID), VendorName: &vendor, Muted: &on}); err != nil {
-		t.Fatal(err)
-	}
-	f.restore(b, at(1))
-	if d := f.deviceOf(1, macA); !d.Muted || d.RoomID == nil || d.VendorName != vendor {
-		t.Errorf("the mute, the room or the vendor was lost: %+v", d)
-	}
-}
-
-// Before version 4 owners and rooms had no colour: one that exists keeps its own, and a new one gets the next.
-func TestRestoreWithoutColours(t *testing.T) {
-	b := full(t)
-	b.Version, b.Owners[0].Colour, b.Rooms[0].Colour = 3, "", ""
-	f := newFixture(t)
-	if _, err := f.AddLabel(t.Context(), Owner, "Zoë", "#123456"); err != nil {
-		t.Fatal(err)
-	}
-	f.restore(b, at(1))
-	if got := f.backup(); got.Owners[0].Colour != "#123456" || got.Rooms[0].Colour != colours[0] {
-		t.Errorf("got %+v and %+v", got.Owners, got.Rooms)
+	deviceTypes, err := f.DeviceTypes(t.Context())
+	if err != nil || len(deviceTypes) != 1 || deviceTypes[0].Icon != b.DeviceTypes[0].Icon || deviceTypes[0].Colour != b.DeviceTypes[0].Colour {
+		t.Errorf("got %+v, error %v", deviceTypes, err)
 	}
 }
 
@@ -229,13 +193,14 @@ func TestRestoreRefusesABadBackup(t *testing.T) {
 	for want, spoil := range map[string]func(b *Backup){
 		"isn't a LANCensus backup": func(b *Backup) { b.Format = "" },
 		"newer version":            func(b *Backup) { b.Version = backupVersion + 1 },
+		"too old":                  func(b *Backup) { b.Version = 6 },
 		"in the backup twice":      func(b *Backup) { b.Devices[1].MACs[0].MAC = strings.ToUpper(macA) },
 		"isn't a device's MAC":     func(b *Backup) { b.Devices[1].MACs[0].MAC = "x" },
 		"no MAC address":           func(b *Backup) { b.Devices[1].MACs = nil },
-		`category "Gone"`:          func(b *Backup) { b.Devices[1].Category = "Gone" },
+		`device type "Gone"`:       func(b *Backup) { b.Devices[1].DeviceType = "Gone" },
 		`owner "Gone"`:             func(b *Backup) { b.Devices[1].Owner = "Gone" },
-		`room "Gone"`:              func(b *Backup) { b.Devices[1].Room = new("Gone") },
-		"the colour must be":       func(b *Backup) { b.Categories[0].Colour = "url(x)" },
+		`room "Gone"`:              func(b *Backup) { b.Devices[1].Room = "Gone" },
+		"the colour must be":       func(b *Backup) { b.DeviceTypes[0].Colour = "url(x)" },
 		`owner "Zoë": the colour`:  func(b *Backup) { b.Owners[0].Colour = "" },
 		"don't fit together":       func(b *Backup) { b.Devices[1].MACs[0].FirstSeen = nil },
 		"isn't an IPv4":            func(b *Backup) { b.Devices[1].MACs[0].Addresses[0].IP = "::1" },
@@ -253,7 +218,7 @@ func TestRestoreRefusesABadBackup(t *testing.T) {
 			t.Errorf("want %q, got %v", want, err)
 		}
 	}
-	if b := f.backup(); len(b.Devices)+len(b.Categories)+len(b.Owners)+len(b.Rooms) != 0 {
+	if b := f.backup(); len(b.Devices)+len(b.DeviceTypes)+len(b.Owners)+len(b.Rooms) != 0 {
 		t.Errorf("something was stored: %+v", b)
 	}
 }

@@ -1,7 +1,8 @@
 // The small pieces that several pages use.
 import { createSignal, createUniqueId, For, onMount, Show, type JSX, type ParentProps } from "solid-js"
-import type { Category, Status } from "./api"
+import type { DeviceType, Status } from "./api"
 import { isCustom } from "./colour"
+import type { Option } from "./devices"
 import { ago, exact, messageOf } from "./format"
 import { Icon } from "./icons"
 import { mayEdit, state } from "./state"
@@ -12,7 +13,7 @@ export function StatusPill(props: { status: Status }): JSX.Element {
     return <span class={`pill ${props.status}`}><span class="dot" />{statusNames[props.status]}</span>
 }
 
-// A category, owner or room in its colour. The style sheet keeps a custom one readable.
+// A device type, owner or room in its colour. The style sheet keeps a custom one readable.
 export function LabelPill(props: { label: { name: string, colour: string }, title?: string }): JSX.Element {
     const custom = (): boolean => isCustom(props.label.colour)
     return (
@@ -33,8 +34,8 @@ export function NewBadge(props: { label: string, onClick(): void }): JSX.Element
     )
 }
 
-export function CategoryIcon(props: { category: Category | undefined }): JSX.Element {
-    return <span class="device-icon"><Icon name={props.category?.icon ?? "cpu"} /></span>
+export function DeviceTypeIcon(props: { deviceType: DeviceType | undefined }): JSX.Element {
+    return <span class="device-icon"><Icon name={props.deviceType?.icon ?? "cpu"} /></span>
 }
 
 export function Ago(props: { time: string | null, title?: string }): JSX.Element {
@@ -77,16 +78,6 @@ export function createAction(): Action {
         setBusy(false)
     }
     return { busy, run, Outcome: () => <><span class="text-online" role="status">{message()}</span><Problem text={problem()} /></> }
-}
-
-export interface Option {
-    value: string
-    label: string
-}
-
-// Options for categories, owners or rooms, whose IDs are numbers.
-export function labelOptions(labels: Array<{ id: number, name: string }>): Option[] {
-    return labels.map(({ id, name }) => ({ value: String(id), label: name }))
 }
 
 export function Choice(props: { label: string, value: string, options: Option[], onChange(value: string): void, class?: string, id?: string }): JSX.Element {

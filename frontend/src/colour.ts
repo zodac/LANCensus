@@ -1,4 +1,4 @@
-// The colours of categories, owners and rooms: a preset by its name, or any other as #rrggbb.
+// The colours of device types, owners and rooms: a preset by its name, or any other as #rrggbb.
 
 // The presets the server knows, in its order (backend/internal/store/store.go)
 export const presets = ["sky", "violet", "amber", "green", "pink", "teal", "orange", "indigo", "lime", "red"]

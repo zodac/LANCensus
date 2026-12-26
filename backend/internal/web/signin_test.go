@@ -263,7 +263,7 @@ func TestActionsAreLogged(t *testing.T) {
 	do("a", "DELETE", tv, "", "level=INFO", `"Deleted a device"`, "name=Telly", "macs=02:00:00:00:00:0C", "by=Zoe")
 	do("a", "GET", "/api/backup", "", `"Sending a backup"`, "by=Zoe")
 
-	for path, kind := range map[string]string{"/api/categories": "category", "/api/owners": "owner", "/api/rooms": "room"} {
+	for path, kind := range map[string]string{"/api/device-types": `"device type"`, "/api/owners": "owner", "/api/rooms": "room"} {
 		label := decode[store.Label](t, do("a", "POST", path, `{"name":"Old"}`, "level=INFO", `"Added a label"`, "kind="+kind, "name=Old", "by=Zoe"))
 		one := fmt.Sprintf("%s/%d", path, label.ID)
 		do("a", "PATCH", one, `{"name":"New"}`, "level=INFO", `"Edited a label"`, "kind="+kind, "name=New", "by=Zoe")

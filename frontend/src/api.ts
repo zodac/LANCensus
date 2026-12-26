@@ -24,7 +24,7 @@ export interface Mac {
 export interface Device {
     id: number
     name: string
-    categoryId: number | null
+    deviceTypeId: number | null
     ownerId: number | null
     roomId: number | null
     vendorName: string // to show instead of the vendors of its MACs, or empty
@@ -53,7 +53,7 @@ export interface Uptime {
     timeline: Period[]
 }
 
-export interface Category {
+export interface DeviceType {
     id: number
     name: string
     icon: string

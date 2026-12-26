@@ -93,21 +93,21 @@ func (a *API) addDevice(r *http.Request) (int, any, error) {
 
 func (a *API) editDevice(r *http.Request, id int64) (int, any, error) {
 	var body struct {
-		Name       *string                `json:"name"`
-		VendorName *string                `json:"vendorName"`
-		Notes      *string                `json:"notes"`
-		Known      *bool                  `json:"known"`
-		Muted      *bool                  `json:"muted"`
-		CategoryID store.Optional[*int64] `json:"categoryId"`
-		OwnerID    store.Optional[*int64] `json:"ownerId"`
-		RoomID     store.Optional[*int64] `json:"roomId"`
+		Name         *string                `json:"name"`
+		VendorName   *string                `json:"vendorName"`
+		Notes        *string                `json:"notes"`
+		Known        *bool                  `json:"known"`
+		Muted        *bool                  `json:"muted"`
+		DeviceTypeID store.Optional[*int64] `json:"deviceTypeId"`
+		OwnerID      store.Optional[*int64] `json:"ownerId"`
+		RoomID       store.Optional[*int64] `json:"roomId"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		return 0, nil, err
 	}
 	if err := a.Store.UpdateDevice(r.Context(), id, store.Changes{
 		Name: body.Name, VendorName: body.VendorName, Notes: body.Notes, Known: body.Known, Muted: body.Muted,
-		CategoryID: body.CategoryID, OwnerID: body.OwnerID, RoomID: body.RoomID,
+		DeviceTypeID: body.DeviceTypeID, OwnerID: body.OwnerID, RoomID: body.RoomID,
 	}); err != nil {
 		return 0, nil, err
 	}

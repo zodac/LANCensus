@@ -182,7 +182,7 @@
                     "type": "boolean",
                     "description": "Send no notifications about it"
                   },
-                  "categoryId": {
+                  "deviceTypeId": {
                     "type": [
                       "integer",
                       "null"
@@ -448,12 +448,12 @@
         }
       }
     },
-    "/api/categories": {
+    "/api/device-types": {
       "get": {
         "tags": [
           "Labels"
         ],
-        "summary": "List the categories",
+        "summary": "List the device types",
         "responses": {
           "200": {
             "description": "All of them, by name",
@@ -462,7 +462,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Category"
+                    "$ref": "#/components/schemas/DeviceType"
                   }
                 }
               }
@@ -477,7 +477,7 @@
         "tags": [
           "Labels"
         ],
-        "summary": "Add a category",
+        "summary": "Add a device type",
         "description": "Without a colour it gets the next preset.",
         "requestBody": {
           "required": true,
@@ -518,7 +518,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Category"
+                  "$ref": "#/components/schemas/DeviceType"
                 }
               }
             }
@@ -532,7 +532,7 @@
         }
       }
     },
-    "/api/categories/{id}": {
+    "/api/device-types/{id}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/id"
@@ -542,7 +542,7 @@
         "tags": [
           "Labels"
         ],
-        "summary": "Edit a category",
+        "summary": "Edit a device type",
         "description": "What the request leaves out stays as it is.",
         "requestBody": {
           "required": true,
@@ -580,7 +580,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Category"
+                  "$ref": "#/components/schemas/DeviceType"
                 }
               }
             }
@@ -597,7 +597,7 @@
         "tags": [
           "Labels"
         ],
-        "summary": "Delete a category",
+        "summary": "Delete a device type",
         "description": "Its devices are left without one.",
         "responses": {
           "204": {
@@ -1450,7 +1450,7 @@
         "required": [
           "id",
           "name",
-          "categoryId",
+          "deviceTypeId",
           "ownerId",
           "roomId",
           "vendorName",
@@ -1474,7 +1474,7 @@
           "name": {
             "type": "string"
           },
-          "categoryId": {
+          "deviceTypeId": {
             "type": [
               "integer",
               "null"
@@ -1716,7 +1716,7 @@
           }
         }
       },
-      "Category": {
+      "DeviceType": {
         "type": "object",
         "required": [
           "id",
@@ -1900,7 +1900,7 @@
             "type": "string",
             "format": "date-time"
           },
-          "categories": {
+          "deviceTypes": {
             "type": "array",
             "items": {
               "type": "object",
@@ -1965,7 +1965,7 @@
                 "name": {
                   "type": "string"
                 },
-                "category": {
+                "deviceType": {
                   "type": "string",
                   "description": "Its name, or empty"
                 },
@@ -1974,17 +1974,11 @@
                   "description": "Its name, or empty"
                 },
                 "room": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
+                  "type": "string",
                   "description": "Its name, or empty"
                 },
                 "vendorName": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": "string"
                 },
                 "notes": {
                   "type": "string"
@@ -1993,10 +1987,7 @@
                   "type": "boolean"
                 },
                 "muted": {
-                  "type": [
-                    "boolean",
-                    "null"
-                  ]
+                  "type": "boolean"
                 },
                 "macs": {
                   "type": "array",

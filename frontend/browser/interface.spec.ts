@@ -42,7 +42,7 @@ test("a refresh loses neither an edit in progress nor the filters", async ({ pag
     await page.goto(`/devices/${String(added.id)}`)
     await page.getByRole("button", { name: "Edit" }).click()
     await page.getByLabel("Name").fill("AC/DC <b>speaker</b>")
-    await page.getByLabel("Category").selectOption("Phone")
+    await page.getByLabel("Device type").selectOption("Phone")
     await request.patch(`/api/devices/${String(added.id)}`, { data: { name: "Changed elsewhere" } })
     const refreshed = page.waitForResponse("**/api/status")
     await page.clock.fastForward(61_000)
@@ -53,12 +53,13 @@ test("a refresh loses neither an edit in progress nor the filters", async ({ pag
     await expect(page.locator("h1")).toHaveText("AC/DC <b>speaker</b>")
 
     await page.getByRole("link", { name: "Back to the devices" }).click()
-    await page.getByLabel("Category").selectOption("Phone")
+    await page.getByLabel("Device type").selectOption("Phone")
+    await expect(page.getByLabel("Scan target")).toHaveCount(0) // there is only one
     await page.getByLabel("Search devices").fill("ac/dc")
     await page.getByRole("button", { name: "Offline" }).click()
     await expect(page.locator("tbody tr:visible")).toHaveCount(1)
     await page.reload()
-    await expect(page.getByLabel("Category")).toHaveValue(/\d+/)
+    await expect(page.getByLabel("Device type")).toHaveValue(/\d+/)
     await expect(page.getByRole("button", { name: "Offline" })).toHaveAttribute("aria-pressed", "true")
     await expect(page.locator("tbody tr:visible")).toHaveCount(1)
 })
@@ -80,7 +81,7 @@ test("a device is edited in its page, and Cancel changes nothing", async ({ page
     await edit.click()
     await expect(page.getByLabel("Name")).toHaveValue("Kettle")
     await page.getByLabel("Notes").fill("In the kitchen")
-    await page.getByLabel("Category").selectOption("Phone")
+    await page.getByLabel("Device type").selectOption("Phone")
     await page.getByLabel("Vendor").fill("Acme")
     await expect(page.getByLabel("New", { exact: true })).not.toBeChecked()
     await page.getByLabel("New", { exact: true }).check()
@@ -161,7 +162,7 @@ test("a backup brings a deleted device back", async ({ page, request }) => {
 
     const picker = page.getByLabel("Backup file")
     await picker.setInputFiles({ name: "photo.json", mimeType: "application/json", buffer: Buffer.from("null") })
-    await expect(page.getByRole("alert")).toHaveText("photo.json isn't a LANCensus backup")
+    await expect(page.getByRole("alert")).toHaveText("photo.json isn't a LANCensus backup that this version can import")
     await picker.setInputFiles(await download.path())
     await page.getByRole("dialog").getByRole("button", { name: "Import" }).click()
     await expect(page.getByText(/^Imported: 1 device added/)).toBeVisible()
@@ -368,7 +369,7 @@ test("an expired session blocks everything until the next login", async ({ page,
     await page.goto(`/devices/${String(first?.id)}`)
     await page.getByRole("button", { name: "Edit" }).click()
     await page.getByLabel("Notes").fill("Typed for a long time")
-    const everything = /\/api\/(devices|status|categories|owners|rooms)/
+    const everything = /\/api\/(devices|status|device-types|owners|rooms)/
     await page.route(everything, route => route.fulfill({ status: 401, json: { error: "no" } }))
     await page.getByRole("button", { name: "Save" }).click()
     const expired = page.getByRole("alertdialog", { name: "Your session has expired" })

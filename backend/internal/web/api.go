@@ -68,13 +68,13 @@ func (a *API) register(mux *routes) {
 		"POST /api/devices/{id}/split": withID(a.splitDevice),
 		"POST /api/devices/{id}/wake":  withID(a.wakeDevice),
 
-		"GET /api/categories": func(r *http.Request) (int, any, error) {
-			categories, err := a.Store.Categories(r.Context())
-			return http.StatusOK, categories, err
+		"GET /api/device-types": func(r *http.Request) (int, any, error) {
+			deviceTypes, err := a.Store.DeviceTypes(r.Context())
+			return http.StatusOK, deviceTypes, err
 		},
-		"POST /api/categories":        a.addCategory,
-		"PATCH /api/categories/{id}":  withID(a.editCategory),
-		"DELETE /api/categories/{id}": withID(a.deleteLabel("category")),
+		"POST /api/device-types":        a.addDeviceType,
+		"PATCH /api/device-types/{id}":  withID(a.editDeviceType),
+		"DELETE /api/device-types/{id}": withID(a.deleteLabel("device type")),
 
 		"GET /api/owners":         a.listLabels(store.Owner),
 		"POST /api/owners":        a.addLabel(store.Owner),

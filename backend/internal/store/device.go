@@ -28,25 +28,25 @@ const (
 
 // Device is a device with everything known about it.
 type Device struct {
-	ID          int64      `json:"id"`
-	Name        string     `json:"name"`
-	CategoryID  *int64     `json:"categoryId"`
-	OwnerID     *int64     `json:"ownerId"`
-	RoomID      *int64     `json:"roomId"`
-	VendorName  string     `json:"vendorName"` // to show instead of the vendors of its MACs, or empty
-	Notes       string     `json:"notes"`
-	Known       bool       `json:"known"`
-	Muted       bool       `json:"muted"` // send no notifications about it
-	CreatedAt   time.Time  `json:"createdAt"`
-	Status      Status     `json:"status"`
-	IP          string     `json:"ip"` // the lowest of those most recently seen, or empty
-	FirstSeen   *time.Time `json:"firstSeen"`
-	LastSeen    *time.Time `json:"lastSeen"`
-	OnlineSince *time.Time `json:"onlineSince"`
-	MACs        []MAC      `json:"macs"`
-	Hours       []Status   `json:"hours"`            // the last 24 whole ones, the oldest first. Partial: both online and offline in that hour
-	HoursUntil  time.Time  `json:"hoursUntil"`       // when the last of them ended
-	Uptime      *Uptime    `json:"uptime,omitempty"` // only when one device is asked for
+	ID           int64      `json:"id"`
+	Name         string     `json:"name"`
+	DeviceTypeID *int64     `json:"deviceTypeId"`
+	OwnerID      *int64     `json:"ownerId"`
+	RoomID       *int64     `json:"roomId"`
+	VendorName   string     `json:"vendorName"` // to show instead of the vendors of its MACs, or empty
+	Notes        string     `json:"notes"`
+	Known        bool       `json:"known"`
+	Muted        bool       `json:"muted"` // send no notifications about it
+	CreatedAt    time.Time  `json:"createdAt"`
+	Status       Status     `json:"status"`
+	IP           string     `json:"ip"` // the lowest of those most recently seen, or empty
+	FirstSeen    *time.Time `json:"firstSeen"`
+	LastSeen     *time.Time `json:"lastSeen"`
+	OnlineSince  *time.Time `json:"onlineSince"`
+	MACs         []MAC      `json:"macs"`
+	Hours        []Status   `json:"hours"`            // the last 24 whole ones, the oldest first. Partial: both online and offline in that hour
+	HoursUntil   time.Time  `json:"hoursUntil"`       // when the last of them ended
+	Uptime       *Uptime    `json:"uptime,omitempty"` // only when one device is asked for
 }
 
 // MAC is one of a device's network cards.
@@ -124,14 +124,14 @@ func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int
 // readDevices returns the devices without their MACs. Nil reads all of them, here and in the functions below.
 func readDevices(ctx context.Context, tx pgx.Tx, id *int64) ([]Device, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT id, name, category_id, owner_id, room_id, vendor_name, notes, known, muted, created_at FROM device
+		SELECT id, name, device_type_id, owner_id, room_id, vendor_name, notes, known, muted, created_at FROM device
 		WHERE $1::bigint IS NULL OR id = $1 ORDER BY id`, id)
 	if err != nil {
 		return nil, err
 	}
 	devices := []Device{}
 	var d Device
-	into := []any{&d.ID, &d.Name, &d.CategoryID, &d.OwnerID, &d.RoomID, &d.VendorName, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt}
+	into := []any{&d.ID, &d.Name, &d.DeviceTypeID, &d.OwnerID, &d.RoomID, &d.VendorName, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt}
 	_, err = pgx.ForEachRow(rows, into, func() error {
 		devices = append(devices, d)
 		return nil
@@ -293,14 +293,14 @@ func (o *Optional[T]) UnmarshalJSON(content []byte) error {
 
 // Changes holds the new values of a device's details. One that is nil or not set is left alone.
 type Changes struct {
-	Name       *string
-	VendorName *string // empty: show the vendors of its MACs
-	Notes      *string
-	Known      *bool
-	Muted      *bool
-	CategoryID Optional[*int64] // set to nil: no category
-	OwnerID    Optional[*int64]
-	RoomID     Optional[*int64]
+	Name         *string
+	VendorName   *string // empty: show the vendors of its MACs
+	Notes        *string
+	Known        *bool
+	Muted        *bool
+	DeviceTypeID Optional[*int64] // set to nil: no device type
+	OwnerID      Optional[*int64]
+	RoomID       Optional[*int64]
 }
 
 // UpdateDevice edits a device.
@@ -322,18 +322,18 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, c Changes) error {
 	}
 	result, err := s.pool.Exec(ctx, `
 		UPDATE device SET name = coalesce(@name, name), notes = coalesce(@notes, notes), known = coalesce(@known, known),
-			category_id = CASE WHEN @set_category THEN @category ELSE category_id END,
+			device_type_id = CASE WHEN @set_device_type THEN @device_type ELSE device_type_id END,
 			owner_id = CASE WHEN @set_owner THEN @owner ELSE owner_id END,
 			room_id = CASE WHEN @set_room THEN @room ELSE room_id END,
 			muted = coalesce(@muted, muted), vendor_name = coalesce(@vendor_name, vendor_name)
 		WHERE id = @id`, pgx.StrictNamedArgs{
 		"id": id, "name": c.Name, "notes": c.Notes, "known": c.Known, "muted": c.Muted, "vendor_name": c.VendorName,
-		"set_category": c.CategoryID.Set, "category": c.CategoryID.Value,
+		"set_device_type": c.DeviceTypeID.Set, "device_type": c.DeviceTypeID.Value,
 		"set_owner": c.OwnerID.Set, "owner": c.OwnerID.Value,
 		"set_room": c.RoomID.Set, "room": c.RoomID.Value,
 	})
 	if isCode(err, foreignKeyViolation) {
-		return InvalidError("that category, owner or room doesn't exist")
+		return InvalidError("that device type, owner or room doesn't exist")
 	}
 	return changed(result.RowsAffected(), err, "edit a device")
 }

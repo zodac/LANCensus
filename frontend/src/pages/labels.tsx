@@ -1,32 +1,33 @@
 import { createResource, createSignal, For, Show, type JSX } from "solid-js"
-import { change, type Category, type Device, type Label } from "../api"
+import { change, type Device, type DeviceType, type Label } from "../api"
 import { count } from "../format"
 import { findIcons, Icon, type IconTags } from "../icons"
 import { presets } from "../colour"
-import { CategoryIcon, Field, FormDialog, LabelPill } from "../parts"
+import { DeviceTypeIcon, Field, FormDialog, LabelPill } from "../parts"
 import { refresh, state } from "../state"
 import { ColourPicker } from "./colour-picker"
 
-type Kind = "categories" | "owners" | "rooms"
+type Kind = "deviceTypes" | "owners" | "rooms"
 
+const paths: Record<Kind, string> = { deviceTypes: "/api/device-types", owners: "/api/owners", rooms: "/api/rooms" }
 const titles: Record<Kind, { add: string, edit: string }> = {
-    categories: { add: "Add a category", edit: "Edit category" },
+    deviceTypes: { add: "Add a device type", edit: "Edit device type" },
     owners: { add: "Add an owner", edit: "Edit owner" },
     rooms: { add: "Add a room", edit: "Edit room" },
 }
 const idOf: Record<Kind, (device: Device) => number | null> = {
-    categories: device => device.categoryId,
+    deviceTypes: device => device.deviceTypeId,
     owners: device => device.ownerId,
     rooms: device => device.roomId,
 }
 
 interface Editing {
     kind: Kind
-    label?: Category | Label // none: a new one
+    label?: DeviceType | Label // none: a new one
 }
 
 async function save(kind: Kind, id: number | undefined, body: object): Promise<void> {
-    await (id === undefined ? change("POST", `/api/${kind}`, body) : change("PATCH", `/api/${kind}/${String(id)}`, body))
+    await (id === undefined ? change("POST", paths[kind], body) : change("PATCH", `${paths[kind]}/${String(id)}`, body))
     await refresh()
 }
 
@@ -66,26 +67,26 @@ function nextPreset(kind: Kind): string {
     return presets[state[kind].length % presets.length] ?? "sky"
 }
 
-function LabelDialog(props: { kind: Kind, initial?: Category | Label, initialColour: string, onClose(): void }): JSX.Element {
+function LabelDialog(props: { kind: Kind, initial?: DeviceType | Label, initialColour: string, onClose(): void }): JSX.Element {
     const [name, setName] = createSignal(props.initial?.name ?? "")
     const [icon, setIcon] = createSignal(props.initial && "icon" in props.initial ? props.initial.icon : "cpu")
     const [colour, setColour] = createSignal(props.initialColour)
-    const submit = (): Promise<void> => save(props.kind, props.initial?.id, { name: name(), colour: colour(), ...props.kind === "categories" ? { icon: icon() } : {} })
+    const submit = (): Promise<void> => save(props.kind, props.initial?.id, { name: name(), colour: colour(), ...props.kind === "deviceTypes" ? { icon: icon() } : {} })
     return (
         <FormDialog title={props.initial ? titles[props.kind].edit : titles[props.kind].add} submit="Save" onClose={props.onClose} onSubmit={submit}>
             <Field label="Name">
                 {id => <input id={id} required maxlength="200" autocomplete="off" value={name()} onInput={event => setName(event.currentTarget.value)} />}
             </Field>
-            <Show when={props.kind === "categories"}><IconPicker value={icon()} onChange={setIcon} /></Show>
+            <Show when={props.kind === "deviceTypes"}><IconPicker value={icon()} onChange={setIcon} /></Show>
             <ColourPicker value={colour()} name={name()} onChange={setColour} />
         </FormDialog>
     )
 }
 
-function DeleteDialog(props: { kind: Kind, label: Category | Label, onClose(): void }): JSX.Element {
+function DeleteDialog(props: { kind: Kind, label: DeviceType | Label, onClose(): void }): JSX.Element {
     const used = (): number => state.devices.filter(device => idOf[props.kind](device) === props.label.id).length
     const remove = async (): Promise<void> => {
-        await change("DELETE", `/api/${props.kind}/${String(props.label.id)}`)
+        await change("DELETE", `${paths[props.kind]}/${String(props.label.id)}`)
         await refresh()
     }
     return (
@@ -98,10 +99,10 @@ function DeleteDialog(props: { kind: Kind, label: Category | Label, onClose(): v
 interface LabelPanelProps {
     title: string
     empty: string
-    labels: Array<Category | Label>
+    labels: Array<DeviceType | Label>
     onAdd(): void
-    onEdit(label: Category | Label): void
-    onDelete(label: Category | Label): void
+    onEdit(label: DeviceType | Label): void
+    onDelete(label: DeviceType | Label): void
 }
 
 function LabelPanel(props: LabelPanelProps): JSX.Element {
@@ -112,7 +113,7 @@ function LabelPanel(props: LabelPanelProps): JSX.Element {
                 <For each={props.labels} fallback={<li class="quiet">{props.empty}</li>}>
                     {label => (
                         <li>
-                            <Show when={"icon" in label ? label : undefined}>{category => <CategoryIcon category={category()} />}</Show>
+                            <Show when={"icon" in label ? label : undefined}>{deviceType => <DeviceTypeIcon deviceType={deviceType()} />}</Show>
                             <span class="grow"><LabelPill label={label} /></span>
                             <button type="button" aria-label={`Edit ${label.name}`} onClick={() => { props.onEdit(label) }}>Edit</button>
                             <button type="button" class="danger" aria-label={`Delete ${label.name}`} onClick={() => { props.onDelete(label) }}>Delete</button>
@@ -141,7 +142,7 @@ export function Labels(): JSX.Element {
         <>
             <h1>Labels</h1>
             <div class="columns">
-                {panel("categories", "Categories", "None yet.")}
+                {panel("deviceTypes", "Device types", "None yet.")}
                 {panel("owners", "Owners", "None yet. An owner is a name for whoever a device belongs to.")}
                 {panel("rooms", "Rooms", "None yet. A room is where a device is.")}
             </div>

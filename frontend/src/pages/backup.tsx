@@ -7,9 +7,9 @@ import { refresh } from "../state"
 interface BackupFile {
     format: string
     createdAt: string
-    categories: object[]
+    deviceTypes: object[]
     owners: object[]
-    rooms?: object[] // none in an older backup
+    rooms: object[]
     devices: object[]
 }
 
@@ -22,21 +22,21 @@ interface Restored {
 async function read(file: File): Promise<BackupFile> {
     try {
         const content = JSON.parse(await file.text()) as Partial<BackupFile> | null
-        if (content?.format === "lancensus-backup" && [content.categories, content.owners, content.devices].every(Array.isArray)) {
+        if (content?.format === "lancensus-backup" && [content.deviceTypes, content.owners, content.rooms, content.devices].every(Array.isArray)) {
             return content as BackupFile
         }
     } catch {
         // Not JSON
     }
-    throw new Error(`${file.name} isn't a LANCensus backup`)
+    throw new Error(`${file.name} isn't a LANCensus backup that this version can import`)
 }
 
 function RestoreDialog(props: { file: BackupFile, onDone(done: Restored): void, onClose(): void }): JSX.Element {
     const contents = (): string => [
         count(props.file.devices.length, "device"),
-        count(props.file.categories.length, "category", "categories"),
+        count(props.file.deviceTypes.length, "device type"),
         count(props.file.owners.length, "owner"),
-        count(props.file.rooms?.length ?? 0, "room"),
+        count(props.file.rooms.length, "room"),
     ].join(", ")
     const restore = async (): Promise<void> => {
         props.onDone(await post<Restored>("/api/restore", props.file))

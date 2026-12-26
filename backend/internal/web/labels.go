@@ -6,7 +6,7 @@ import (
 	"github.com/zodac/LANCensus/internal/store"
 )
 
-func (a *API) addCategory(r *http.Request) (int, any, error) {
+func (a *API) addDeviceType(r *http.Request) (int, any, error) {
 	var body struct {
 		Name   string `json:"name"`
 		Icon   string `json:"icon"`
@@ -15,14 +15,14 @@ func (a *API) addCategory(r *http.Request) (int, any, error) {
 	if err := readJSON(r, &body); err != nil {
 		return 0, nil, err
 	}
-	category, err := a.Store.AddCategory(r.Context(), body.Name, body.Icon, body.Colour)
+	deviceType, err := a.Store.AddDeviceType(r.Context(), body.Name, body.Icon, body.Colour)
 	if err == nil {
-		logAction(r, "Added a label", "kind", "category", "id", category.ID, "name", category.Name)
+		logAction(r, "Added a label", "kind", "device type", "id", deviceType.ID, "name", deviceType.Name)
 	}
-	return http.StatusCreated, category, err
+	return http.StatusCreated, deviceType, err
 }
 
-func (a *API) editCategory(r *http.Request, id int64) (int, any, error) {
+func (a *API) editDeviceType(r *http.Request, id int64) (int, any, error) {
 	var body struct {
 		Name   *string `json:"name"`
 		Icon   *string `json:"icon"`
@@ -31,11 +31,11 @@ func (a *API) editCategory(r *http.Request, id int64) (int, any, error) {
 	if err := readJSON(r, &body); err != nil {
 		return 0, nil, err
 	}
-	category, err := a.Store.UpdateCategory(r.Context(), id, body.Name, body.Icon, body.Colour)
+	deviceType, err := a.Store.UpdateDeviceType(r.Context(), id, body.Name, body.Icon, body.Colour)
 	if err == nil {
-		logAction(r, "Edited a label", "kind", "category", "id", id, "name", category.Name)
+		logAction(r, "Edited a label", "kind", "device type", "id", id, "name", deviceType.Name)
 	}
-	return http.StatusOK, category, err
+	return http.StatusOK, deviceType, err
 }
 
 func (a *API) listLabels(kind store.LabelKind) endpoint {

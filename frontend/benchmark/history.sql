@@ -4,9 +4,9 @@ SELECT setseed(0.5);
 
 INSERT INTO owner (name, colour) VALUES ('Alice', 'sky'), ('Ben', 'amber'), ('Somebody with a long name', 'green');
 
-INSERT INTO device (name, known, notes, owner_id, category_id)
+INSERT INTO device (name, known, notes, owner_id, device_type_id)
 SELECT 'Device ' || n, true, 'Some notes about it',
-    (SELECT id FROM owner ORDER BY id OFFSET n % 3 LIMIT 1), (SELECT min(id) + n % count(*) FROM category)
+    (SELECT id FROM owner ORDER BY id OFFSET n % 3 LIMIT 1), (SELECT min(id) + n % count(*) FROM device_type)
 FROM generate_series(1, 250) n;
 
 CREATE TEMPORARY TABLE added AS
