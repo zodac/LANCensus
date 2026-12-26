@@ -7,7 +7,10 @@
   edit of `VERSION`.
 - **Before 1.0.0**, which the owner calls after a review, the GitHub release is a pre-release, and no image is published. From 1.0.0,
   `zodac/lancensus:<version>` and `latest` go to Docker Hub.
-- The publish workflow can also be started by hand. It is then a dry run unless told otherwise, and releases nothing.
+- The publish workflow can also be started by hand. It is then a dry run unless told otherwise: it releases nothing, but logs in to Docker Hub and
+  pushes the image there without a tag. A push whose last commit has `[skip ci]` in its message starts no release, so that this can come first.
+- **A failed release keeps its version** (Decided). The tag is the last step of the release job, and each thing after it is a job that can be run
+  again.
 - **The gate**, `.github/scripts/lint_and_tests.sh`, runs the same locally and on GitHub: workflows, shell, Go tests with the race detector and
   `golangci-lint`, `govulncheck`, frontend types, lint and tests, licence notices, Dockerfile lint, image scan, size limits, Markdown,
   and the image in a real browser on a network without internet access.

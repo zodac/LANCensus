@@ -12,6 +12,12 @@ name: Gate and Release
 #
 # A minor or major release is a hand edit of VERSION, in the push that should carry it.
 #
+# If something fails, the version stays: until the tag is pushed, which is the last step of the release job, nothing but the
+# image on Docker Hub has changed, and the next run replaces that. What comes after the tag has a job each, for "Re-run failed jobs".
+#
+# To try all of it first, push with [skip ci] in the last commit's message, and start this by hand: once as a dry run, which
+# also tries the login and a push to Docker Hub, without a tag that anybody would get, and then for real.
+#
 # The commits made here cannot start another release: they are pushed with GITHUB_TOKEN, and GitHub starts no workflow
 # for a push made with that token. A PAT or App token there would loop.
 #
@@ -22,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       dry-run:
-        description: 'Run the gate and build every platform, but release nothing'
+        description: 'Run the gate, build every platform and try Docker Hub, but release nothing'
         type: boolean
         default: true
 
@@ -76,12 +82,19 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
 
-      - name: Build Docker image
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # By digest: it has no tag, so `docker pull` never finds it
+      - name: Build Docker image, and push it without a tag
         uses: docker/build-push-action@v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: false
+          outputs: type=image,name=zodac/lancensus,push-by-digest=true,name-canonical=true,push=true
 
   release:
     name: Release ${{ needs.plan.outputs.version }}
@@ -90,7 +103,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write # push the commits and the tag, create the release
+      contents: write # push the commits and the tag
+    outputs:
+      body: ${{ steps.release_body.outputs.body }}
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       PREV_TAG: ${{ needs.plan.outputs.prev_tag }}
@@ -161,17 +176,38 @@ jobs:
       - name: Push the commits and the tag
         run: git push --atomic origin HEAD:main "refs/tags/${VERSION}"
 
+  github-release:
+    name: Create GitHub release
+    needs: [ plan, release ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the release
+    steps:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          BODY: ${{ steps.release_body.outputs.body }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          BODY: ${{ needs.release.outputs.body }}
           KIND: ${{ needs.plan.outputs.stable == 'true' && '--latest' || '--prerelease' }}
         run: gh release create "${VERSION}" --verify-tag "${KIND}" --title "v${VERSION}" --notes "${BODY}"
 
-      # Last: it needs a wider token scope (read/write/delete) than the push above, so it is the step most likely
-      # to fail, and by now the release is complete
+  # It needs a wider token scope (read/write/delete) than the push of the image, so it is the most likely to fail
+  docker-hub-overview:
+    name: Update the Docker Hub overview
+    needs: [ plan, release ]
+    if: ${{ needs.plan.outputs.stable == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.version }}
+          persist-credentials: false
+
       - name: Update the Docker Hub overview
-        if: ${{ needs.plan.outputs.stable == 'true' }}
         uses: peter-evans/dockerhub-description@v5.0.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
