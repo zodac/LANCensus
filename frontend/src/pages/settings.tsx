@@ -62,13 +62,13 @@ function Scanning(): JSX.Element {
             <dl class="details">
                 <div><dt>Last scan</dt><dd><Ago time={state.status?.lastScan ?? null} /></dd></div>
             </dl>
-            <ul class="labels">
+            <ul class="labels targets">
                 <For each={state.status?.targets} fallback={<li class="quiet">Nothing has been scanned yet.</li>}>
                     {target => (
                         <li>
-                            <b class="mono grow">{target.target}</b>
+                            <b class="mono">{target.target}</b>
                             <Show when={target.error === ""} fallback={<span class="problem">Failing since {exact(target.failingSince)}: {target.error}</span>}>
-                                <span class="text-online">Working</span><span class="quiet">{count(target.found, "device")} answered</span>
+                                <span class="target-state"><span class="text-online">Working</span><span class="quiet">{count(target.found, "device")} answered</span></span>
                             </Show>
                         </li>
                     )}

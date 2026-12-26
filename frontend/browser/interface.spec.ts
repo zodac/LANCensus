@@ -210,6 +210,9 @@ test("a port scan finds an open port", async ({ page, request }) => {
 test("it scans on request, and shows on every page when a scan fails", async ({ page }) => {
     await page.goto("/settings")
     await expect(page.getByText("Working")).toBeVisible()
+    const target = await page.locator(".targets b").first().boundingBox()
+    const working = await page.getByText("Working").first().boundingBox()
+    expect((working?.x ?? 0) - (target?.x ?? 0) - (target?.width ?? 0)).toBeCloseTo(24, 0)
     await page.getByRole("button", { name: "Scan now" }).click()
     await expect(page.getByRole("button", { name: "Scanning…" })).toBeDisabled()
     await expect(page.getByRole("button", { name: "Scan now" })).toBeEnabled({ timeout: 20_000 })

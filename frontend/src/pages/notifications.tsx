@@ -76,7 +76,7 @@ function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
                     {id => <input id={id} type="number" min="1" max="8760" required value={hours()} onInput={event => setHours(event.currentTarget.valueAsNumber)} />}
                 </Field>
                 <Field label="Apprise tag">
-                    {id => <input id={id} maxlength="200" autocomplete="off" placeholder="None: services without a tag" value={tag()} onInput={event => setTag(event.currentTarget.value)} />}
+                    {id => <input id={id} maxlength="200" autocomplete="off" placeholder="None" value={tag()} onInput={event => setTag(event.currentTarget.value)} />}
                 </Field>
             </fieldset>
             <div class="tool">

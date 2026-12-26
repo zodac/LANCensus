@@ -173,8 +173,11 @@ test("the API key is masked, and can be shown, copied and regenerated", async ({
     await expect(outcome).toHaveText("API key copied to clipboard")
     await page.clock.runFor(3000)
     await expect(outcome).toHaveText("")
+    const width = async (name: string): Promise<number | undefined> => (await panel.getByRole("button", { name, exact: true }).boundingBox())?.width
+    const before = await width("Show")
     await panel.getByRole("button", { name: "Show" }).click()
     await expect(field).toHaveValue(keys[0] ?? "")
+    expect(await width("Hide")).toBe(before)
     await panel.getByRole("button", { name: "Hide" }).click()
     await expect(field).toHaveValue("•".repeat(26))
 

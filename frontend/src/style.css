@@ -1221,6 +1221,44 @@ summary {
     border-top: 1px solid var(--border);
 }
 
+/* The states line up beside the longest target */
+.targets {
+    display: grid;
+    grid-template-columns: fit-content(60%) 1fr;
+    column-gap: 24px;
+}
+
+.targets li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: inherit;
+    overflow-wrap: anywhere;
+}
+
+.targets li.quiet {
+    display: block;
+}
+
+.target-state {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+}
+
+/* Both words are in the same place, so that the button is always as wide as the longer one */
+.either {
+    display: inline-grid;
+}
+
+.either > span {
+    grid-area: 1 / 1;
+}
+
+.unseen {
+    visibility: hidden;
+}
+
 .panel p {
     margin-top: 6px;
 }

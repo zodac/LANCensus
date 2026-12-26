@@ -56,7 +56,9 @@ function KeyForm(props: { initial: string }): JSX.Element {
         <div class="tool">
             <Show when={key() !== ""} fallback={<button type="button" class="main" disabled={busy()} onClick={() => void run(generate)}>Generate</button>}>
                 <input class="mono" aria-label="API key" size="28" readonly autocomplete="off" spellcheck={false} value={shown() ? key() : "•".repeat(key().length)} />
-                <button type="button" onClick={() => setShown(now => !now)}>{shown() ? "Hide" : "Show"}</button>
+                <button type="button" class="either" onClick={() => setShown(now => !now)}>
+                    <span classList={{ unseen: shown() }}>Show</span><span classList={{ unseen: !shown() }}>Hide</span>
+                </button>
                 <button type="button" disabled={busy()} onClick={() => void run(async () => { await copy(key()); return "API key copied to clipboard" })}>Copy</button>
                 <button type="button" class="danger" disabled={busy()} onClick={() => setAsking(true)}>Regenerate</button>
             </Show>
