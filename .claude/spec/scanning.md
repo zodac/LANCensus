@@ -18,13 +18,15 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 | `scanning` | One row: `interval`, as `SCAN_INTERVAL` has it |
 | `notification` | One row: `url`, `tag`, `events`, `offline_hours` |
 | `session` | `id` (hash of the cookie), `issuer`, `subject`, `display_name`, `role`, `expires_at` |
+| `api_key` | One row, once a key was made: `value` |
 
 - **Presence belongs to the MAC**, not the device. A device is online if any of its MACs is, and merging or splitting never rewrites history.
 - **Coverage** records when each scan target was being scanned successfully. It is what separates "offline" from "we weren't looking".
 - Both are written only on a change, or by moving an end time forward. There is never a row per device per scan.
 - `target` is a scan target: an interface and a subnet. A MAC has one address for each target that has seen it, because a router often answers on
   several subnets with the same MAC. The MAC alone still identifies the device.
-- Migrations are never edited once released: a change is a new one.
+- Migrations are never edited once released: a change is a new one. 1.0.0 began again with one, `0001_schema.sql`, so a database of a version
+  before it is refused (Decided).
 - An owner is a label for a person. It isn't linked to who signs in.
 - A room is where a device is. Like an owner it has a name and a colour, but no icon.
 - A colour is the name of one of ten presets, or a code such as `#1e90ff`.
@@ -33,9 +35,9 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 
 1. One loop scans every target, then waits for the next time of the scan interval. Different interfaces are scanned at the same time, and the targets
    of one interface take turns. Never two rounds at once: a rescan request wakes the loop, or does nothing if a scan is already running.
-2. With `IFACES` empty, scan the interface of the default route. Otherwise scan each listed interface's own subnet.
-3. `SCANS` adds other subnets on an interface. Where the host has no address in the subnet, requests are sent from `0.0.0.0`, because some devices
-   ignore a sender outside their own subnet.
+2. With `NETWORK_INTERFACES_TO_SCAN` empty, scan the interface of the default route. Otherwise scan each listed interface's own subnet.
+3. `ADDITIONAL_SUBNETS_TO_SCAN` adds other subnets on an interface. Where the host has no address in the subnet, requests are sent from `0.0.0.0`,
+   because some devices ignore a sender outside their own subnet.
 4. **A failed target never makes a device offline.** Its coverage stops, and the UI shows the error and when it began. Its devices keep their state
    for the grace period in 6, and then show as "Unknown" until the target is scanned again.
 5. A MAC that answers is online. Update its vendor, its `last_seen`, and its IP for that target. If it answers from several IPs on one target, keep
@@ -76,5 +78,5 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
   for 30 days and a day for 90 days. They follow the browser's clock, and the last one is the current one, up to now.
 - The database plans each query with its real values (`plan_cache_mode`, set by the app). One plan for both one device and all of them would read
   the whole history for the list: 250 ms instead of 5 ms, with 250 devices and a year of history.
-- Presence and coverage older than `PRESENCE_RETENTION_DAYS` are deleted daily. A presence that is still open is kept, and
+- Presence and coverage older than `DEVICE_UPTIME_RETENTION_DAYS` are deleted daily. A presence that is still open is kept, and
   coverage that goes on is cut there, as without presence it would count as offline.
