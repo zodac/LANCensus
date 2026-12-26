@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { clock, exact, lengthOfTime, macText } from "./format"
+import { clock, exact, lengthOfTime, macText, minutesAndSeconds } from "./format"
 
 test("a scan lengthOfTime is a number and a unit, and a cron schedule isn't", () => {
     expect(lengthOfTime("30s")).toEqual({ amount: 30, unit: "s" })
@@ -19,4 +19,8 @@ test("times have 24 hours, also around midnight", () => {
 test("a MAC address is shown in capitals", () => {
     expect(macText("9c:05:d6:10:20:0a")).toBe("9C:05:D6:10:20:0A")
     expect(macText(undefined)).toBe("")
+})
+
+test("a countdown has minutes and seconds, and ends at zero", () => {
+    expect([60_000, 59_001, 5000, 1, 0, -10].map(minutesAndSeconds)).toEqual(["01:00", "01:00", "00:05", "00:01", "00:00", "00:00"])
 })

@@ -8,7 +8,8 @@
   [update check](notifications.md#update-check) found one. The sidebar's edge can be dragged, or moved with the
   arrow keys, to make it wider or narrower, and the browser remembers that. On a phone it is hidden behind a menu button.
 - **Top bar:** devices online out of the total, a "new" count, **Scan now**, a button for dark or light mode, and the signed-in user with a
-  sign-out menu. On a narrow phone **Scan now** is only its icon. A failed scan shows here on every page.
+  sign-out menu. On a narrow phone **Scan now** is only its icon. A failed scan shows below it on every page. So does a server that can't be
+  reached, with a countdown to the next try: the refresh of every minute, or 5 seconds later while the app is starting (Decided).
 - **Content:** panels with rounded corners and a thin border on a slightly darker page. No shadows or gradients.
 
 ## Device list

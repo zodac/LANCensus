@@ -44,6 +44,12 @@ export function count(number: number, one: string, many = `${one}s`): string {
     return `${String(number)} ${number === 1 ? one : many}`
 }
 
+// "01:05", for a countdown
+export function minutesAndSeconds(milliseconds: number): string {
+    const seconds = Math.max(0, Math.ceil(milliseconds / 1000))
+    return [Math.floor(seconds / 60), seconds % 60].map(part => String(part).padStart(2, "0")).join(":")
+}
+
 // The parts of a scan interval such as 5m. A cron schedule has none.
 export function lengthOfTime(text: string): { amount: number, unit: string } | undefined {
     const [, amount, unit] = /^(\d+)([smh])$/.exec(text) ?? []

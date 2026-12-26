@@ -1,6 +1,6 @@
-import { createEffect, createMemo, createRoot, createSignal, For, Match, on, onMount, Show, Switch, type JSX } from "solid-js"
+import { createEffect, createMemo, createRoot, createSignal, For, Match, on, onCleanup, onMount, Show, Switch, type JSX } from "solid-js"
 import { countDevices, displayName, type Counts } from "./devices"
-import { count, exact } from "./format"
+import { count, exact, minutesAndSeconds } from "./format"
 import { GitHubLogo, Icon } from "./icons"
 import { About } from "./pages/about"
 import { ApiDocs } from "./pages/api-docs"
@@ -15,7 +15,7 @@ import { SignIn } from "./pages/sign-in"
 import { sidebarWidth, Splitter } from "./splitter"
 import { isDark, switchTheme } from "./theme"
 import {
-    actionProblem, anyFilters, appTitle, begin, changeView, mayEdit, me, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signOut, state,
+    actionProblem, anyFilters, appTitle, begin, changeView, mayEdit, me, nextTry, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signOut, state,
 } from "./state"
 
 const counts = createRoot(() => createMemo((): Counts => countDevices(state.devices)))
@@ -135,12 +135,20 @@ function SessionExpired(): JSX.Element {
     )
 }
 
+// Hidden from screen readers, which would read it out every second
+function Countdown(): JSX.Element {
+    const [now, setNow] = createSignal(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    onCleanup(() => { clearInterval(timer) })
+    return <span aria-hidden="true">Retrying in {minutesAndSeconds(nextTry() - now())}…</span>
+}
+
 function Warnings(): JSX.Element {
     const failing = createMemo(() => (state.status?.targets ?? []).filter(target => target.error !== ""))
     return (
         <div class="warnings" role="status">
             <Show when={refreshProblem() !== ""}>
-                <p class="problem">{refreshProblem()}.<Show when={state.loaded}> What you see may be out of date.</Show></p>
+                <p class="problem">{refreshProblem()}. <Countdown /></p>
             </Show>
             <Show when={actionProblem() !== ""}>
                 <p class="problem split"><span>{actionProblem()}</span><CloseButton label="Dismiss" onClick={() => setActionProblem("")} /></p>
@@ -170,7 +178,7 @@ function pageTitle(): string {
 export function App(): JSX.Element {
     onMount(() => void begin())
     return (
-        <Show when={me()} fallback={<Show when={refreshProblem() !== ""}><p class="problem starting">{refreshProblem()}. Trying again…</p></Show>}>
+        <Show when={me()} fallback={<Show when={refreshProblem() !== ""}><p class="problem starting">{refreshProblem()}. <Countdown /></p></Show>}>
             {found => <Show when={found().signIn && !found().user} fallback={<Pages />}><SignIn /></Show>}
         </Show>
     )

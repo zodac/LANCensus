@@ -28,6 +28,8 @@ export { state }
 
 // Why the last refresh failed, or "".
 export const [refreshProblem, setRefreshProblem] = createSignal("")
+// When the next refresh is, or the next try to start, as Date.now() counts.
+export const [nextTry, setNextTry] = createSignal(0)
 // Why the last action without a dialog of its own failed, or "".
 export const [actionProblem, setActionProblem] = createSignal("")
 export const [scanning, setScanning] = createSignal(false)
@@ -51,6 +53,7 @@ export async function begin(): Promise<void> {
         }
     } catch (error) {
         setRefreshProblem(messageOf(error))
+        setNextTry(Date.now() + RETRY_EVERY)
         setTimeout(() => void begin(), RETRY_EVERY)
     }
 }
@@ -100,8 +103,12 @@ export async function refresh(): Promise<void> {
 }
 
 function keepFresh(): void {
-    void refresh()
-    setInterval(() => void refresh(), REFRESH_EVERY)
+    const refreshNow = (): void => {
+        setNextTry(Date.now() + REFRESH_EVERY)
+        void refresh()
+    }
+    refreshNow()
+    setInterval(refreshNow, REFRESH_EVERY)
     // A phone stops the timer while the page is hidden
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {
