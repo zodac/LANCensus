@@ -8,7 +8,7 @@ test("a phone never scrolls sideways, and has a menu", async ({ page, request })
     const long = "A-very-long-name-without-any-space-".repeat(5)
     const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:03", name: long } })).json() as FoundDevice
     await page.setViewportSize({ width: 320, height: 640 })
-    for (const path of ["/", `/devices/${String(added.id)}`, "/labels", "/settings", "/about"]) {
+    for (const path of ["/", `/devices/${String(added.id)}`, "/labels", "/settings"]) {
         await page.goto(path)
         await expect(page.locator("main .panel").first()).toBeVisible()
         expect(await sidewaysScroll(page), path).toBe(0)

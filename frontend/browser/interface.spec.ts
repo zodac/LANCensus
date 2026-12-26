@@ -220,7 +220,7 @@ test("it scans on request, and shows on every page when a scan fails", async ({ 
         const [target] = status.targets
         await route.fulfill({ json: { ...status, targets: [{ ...target, error: "the interface is down", failingSince: new Date().toISOString() }] } })
     })
-    for (const path of ["/", "/labels", "/settings", "/api-docs", "/about"]) {
+    for (const path of ["/", "/labels", "/settings", "/api-docs"]) {
         await page.goto(path)
         await expect(page.locator(".warnings")).toContainText("the interface is down")
     }
@@ -308,7 +308,7 @@ test("a password logs in without the provider", async ({ page }) => {
         }
         await route.fulfill(right ? { status: 204 } : { status: 403, json: { error: "that username or password is wrong" } })
     })
-    await page.goto("/about?sign-in=out")
+    await page.goto("/labels?sign-in=out")
     await expect(page.getByText("You are logged out.")).toBeVisible()
     await expect(page.getByRole("link")).toHaveCount(0)
     await page.getByLabel("Username").fill("boss")
@@ -318,20 +318,20 @@ test("a password logs in without the provider", async ({ page }) => {
     problems.length = 0 // the browser itself reports the refusal
     await page.getByLabel("Password").fill("twelve chars")
     await page.keyboard.press("Enter")
-    await expect(page.locator("h1")).toHaveText("About")
+    await expect(page.locator("h1")).toHaveText("Labels")
     await expect(page.getByLabel("Logged in as boss")).toBeVisible()
-    await expect(page).toHaveURL("/about")
+    await expect(page).toHaveURL("/labels")
 })
 
 test("both ways in are offered, and a provider alone is gone to directly", async ({ page }) => {
     await page.route("**/auth/login?*", route => route.fulfill({ contentType: "text/html", body: "<title>The provider</title>" }))
     await pretendToBe(page, null)
-    await page.goto("/about")
+    await page.goto("/labels")
     await expect(page.getByRole("button", { name: "Log in" })).toBeVisible()
     await expect(page.getByRole("link", { name: "Log in with Authelia" })).toBeVisible()
     await pretendToBe(page, null, { password: false })
-    await page.goto("/about")
-    await expect(page).toHaveURL("/auth/login?to=%2Fabout")
+    await page.goto("/labels")
+    await expect(page).toHaveURL("/auth/login?to=%2Flabels")
     // Otherwise logging out, or a failure, would lead straight back in
     for (const result of ["out", "denied"]) {
         await page.goto(`/?sign-in=${result}`)
@@ -345,10 +345,10 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
     const [first] = await devices(request)
     // Every button that is left. The user menu is a <summary>
     const allowed = /^(All|Online|Offline|New|Device.*|Owner|Room|IP address.*|Vendor|Status|Uptime.*|Last seen|Columns|\d+ new|Menu|Dark mode|(24 hours|\d+ days)\s+.+)$/
-    for (const path of ["/", `/devices/${String(first?.id)}`, "/about"]) {
+    for (const path of ["/", `/devices/${String(first?.id)}`]) {
         await page.goto(path)
         await expect(page.locator("main .panel").first()).toBeVisible()
-        await expect(page.getByRole("navigation").locator(".links a")).toHaveText(["Devices", "About"])
+        await expect(page.getByRole("navigation").locator(".links a")).toHaveText(["Devices"])
         for (const button of await page.getByRole("button").all()) {
             expect(await button.getAttribute("aria-label") === "Dark mode" ? "Dark mode" : await button.innerText(), path).toMatch(allowed)
         }
@@ -490,7 +490,7 @@ test("columns are moved on the table's header, and hidden, and stay so", async (
 })
 
 test("the logo leads to the devices", async ({ page }) => {
-    await page.goto("/about")
+    await page.goto("/labels")
     await page.getByRole("link", { name: "Tom & Jerry" }).click()
     await expect(page).toHaveURL("/")
     await expect(page.locator("tbody tr").first()).toBeVisible()

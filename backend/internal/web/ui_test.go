@@ -33,7 +33,6 @@ func TestInterface(t *testing.T) {
 		{"/labels", "the page", "text/html", "no-cache", 200},
 		{"/settings", "the page", "text/html", "no-cache", 200},
 		{"/api-docs", "the page", "text/html", "no-cache", 200},
-		{"/about", "the page", "text/html", "no-cache", 200},
 		{"/swagger-ui", "the API", "text/html", "no-cache", 200},
 		{"/logo", "<svg/>", "image/svg+xml", "no-cache", 200},
 		{"/favicon", "<svg/>", "image/svg+xml", "no-cache", 200},
@@ -74,7 +73,7 @@ func TestBrand(t *testing.T) {
 		path, content, kind string
 	}{
 		{Brand{}, "/", "<head><title>LANCensus</title></head>", "text/html; charset=utf-8"},
-		{Brand{Title: "Tom & </title><b>"}, "/about", "<head><title>Tom &amp; &lt;/title&gt;&lt;b&gt;</title></head>", "text/html; charset=utf-8"},
+		{Brand{Title: "Tom & </title><b>"}, "/labels", "<head><title>Tom &amp; &lt;/title&gt;&lt;b&gt;</title></head>", "text/html; charset=utf-8"},
 		{Brand{Logo: logo}, "/logo", "logo", "image/png"},
 		{Brand{Logo: logo}, "/favicon", "logo", "image/png"},
 		{Brand{Logo: logo, Favicon: icon}, "/favicon", "icon", "image/x-icon"},

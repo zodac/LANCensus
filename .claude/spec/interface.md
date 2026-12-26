@@ -3,7 +3,7 @@
 ## Layout
 
 - **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (device types, owners and
-  rooms), **Settings**, **API** and **About**. The logo and title lead to the devices. The version is at the bottom, with
+  rooms), **Settings** and **API**. The logo and title lead to the devices. The version is at the bottom, with
   GitHub's logo, and leads to the repository. After it, only for administrators, an arrow leads to a newer release, if the
   [update check](notifications.md#update-check) found one. The sidebar's edge can be dragged, or moved with the
   arrow keys, to make it wider or narrower, and the browser remembers that. On a phone it is hidden behind a menu button.
@@ -66,16 +66,16 @@ light mode and panel colour. The frame fills the window below the title and scro
 marks each request that needs a login. Swagger UI's own dialog for that is left out (Decided): it would ask for the session's cookie, which no page
 can set, and the browser sends it anyway.
 
-## Settings and About pages
+## Settings page
 
-- **Settings** has a form for the notifications, with the test; one for the scan interval, as a number with a unit or as a cron schedule, above the
+- It has a form for the notifications, with the test; one for the scan interval, as a number with a unit or as a cron schedule, above the
   scan targets with the state of the last scan; **Export** and **Import** for a backup; and, with a sign-in, the API
   key: masked, with **Show**, **Copy** and a red **Regenerate**, which asks first (Decided). It has no explanations, and doesn't name the
   environment variables (Decided). A message that something worked, such as "Saved", fades after 10 seconds, and a failure stays (Decided).
   Without an Apprise address the other notification settings are disabled. Each **Save** is disabled until something differs from what is saved
   (Decided). Only an administrator sees this page.
-- **About** has the version, and credits with links to WatchYourLAN and LanLens as inspirations, Lucide, Chivo and Swagger UI.
-- Neither ever shows an address or secret of PostgreSQL or OIDC. The Settings page shows the Apprise address, as it is typed there.
+- It never shows an address or secret of PostgreSQL or OIDC. It shows the Apprise address, as it is typed there.
+- There is no About page (Decided): the sidebar has the version and the link to the repository, and the README has the credits.
 
 ## Times
 

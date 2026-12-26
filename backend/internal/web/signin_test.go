@@ -51,7 +51,7 @@ func TestEveryRouteIsProtected(t *testing.T) {
 
 	needNothing := []string{
 		"GET /healthz", "GET /auth/login", "GET /auth/callback", "POST /auth/logout", "POST /auth/password", "GET /api/me",
-		"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /settings", "GET /api-docs", "GET /about", "GET /logo", "GET /favicon",
+		"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /settings", "GET /api-docs", "GET /logo", "GET /favicon",
 		"GET /assets/{name}", "GET /icons/{name}",
 	}
 	if len(mux.patterns) < 30 || len(needNothing) != len(open) {

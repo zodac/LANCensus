@@ -206,19 +206,19 @@ func TestForeignHost(t *testing.T) {
 		path         string
 		want         int
 	}{
-		{"192.168.1.5:8282", "", nil, "/about", http.StatusOK},
-		{"[fd00::5]:8282", "", nil, "/about", http.StatusOK},
-		{"localhost", "", nil, "/about", http.StatusOK},
-		{"NAS:8282", "", nil, "/about", http.StatusOK},
-		{"nas.lan.:8282", "", nil, "/about", http.StatusOK},
-		{"lan.example.com", "https://LAN.example.com", nil, "/about", http.StatusOK},
-		{"evil.example:8282", "", nil, "/about", http.StatusForbidden},
+		{"192.168.1.5:8282", "", nil, "/labels", http.StatusOK},
+		{"[fd00::5]:8282", "", nil, "/labels", http.StatusOK},
+		{"localhost", "", nil, "/labels", http.StatusOK},
+		{"NAS:8282", "", nil, "/labels", http.StatusOK},
+		{"nas.lan.:8282", "", nil, "/labels", http.StatusOK},
+		{"lan.example.com", "https://LAN.example.com", nil, "/labels", http.StatusOK},
+		{"evil.example:8282", "", nil, "/labels", http.StatusForbidden},
 		{"evil.example", "https://lan.example.com", nil, "/api/me", http.StatusForbidden},
-		{"192.168.1.5.evil.example", "", nil, "/about", http.StatusForbidden},
-		{"evil.example:x", "", nil, "/about", http.StatusForbidden},
-		{"", "", nil, "/about", http.StatusForbidden},
+		{"192.168.1.5.evil.example", "", nil, "/labels", http.StatusForbidden},
+		{"evil.example:x", "", nil, "/labels", http.StatusForbidden},
+		{"", "", nil, "/labels", http.StatusForbidden},
 		{"evil.example", "", nil, "/healthz", http.StatusOK},
-		{"lan.example.com", "", password, "/about", http.StatusOK}, // a sign-in protects it
+		{"lan.example.com", "", password, "/labels", http.StatusOK}, // a sign-in protects it
 	} {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, test.path, http.NoBody)

@@ -38,5 +38,5 @@
 ## Licence
 
 BSD Zero Clause. LANCensus takes ideas and behaviour from WatchYourLAN (MIT) and LanLens (a licence of its own) but none of their code, so no notice
-is needed. The README and the About page credit them as inspirations, and Lucide (ISC and MIT), Chivo (OFL 1.1) and Swagger UI (Apache 2.0) too.
+is needed. The README credits them as inspirations, and Lucide (ISC and MIT), Chivo (OFL 1.1) and Swagger UI (Apache 2.0) too.
 The image carries the licence texts of everything compiled into the program.

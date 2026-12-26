@@ -423,7 +423,7 @@ func TestSignInMovesToAppURL(t *testing.T) {
 	i.token["groups"] = []string{"admins"}
 	a := newApp(t, i.server.URL, nil)
 	byName := strings.Replace(a.server.URL, "127.0.0.1", "localhost", 1)
-	if got := a.open(byName + "/auth/login?to=/about"); got != "/about" || len(a.sessions) != 1 {
+	if got := a.open(byName + "/auth/login?to=/labels"); got != "/labels" || len(a.sessions) != 1 {
 		t.Errorf("ended at %s with %d sessions", got, len(a.sessions))
 	}
 }

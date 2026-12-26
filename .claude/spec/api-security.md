@@ -25,7 +25,7 @@ There is no list of the routes here. Read the one you need, such as with
 2. OIDC uses the authorisation code flow with PKCE, `state` and `nonce`. A user is identified by issuer and subject, never by email.
    Nothing is specific to one provider, and a real Authelia was tried. There is one provider at a time (Decided), and a second would need only its
    own settings, as sessions already name their issuer.
-3. Access comes from groups: `OIDC_USER_GROUP` may view the devices and the About page, and `OIDC_ADMIN_GROUP` may do everything. Viewers have no
+3. Access comes from groups: `OIDC_USER_GROUP` may view the devices, and `OIDC_ADMIN_GROUP` may do everything. Viewers have no
    Labels, Settings or API page (Decided), and the server refuses them the notification settings, the backup, and Swagger UI with the description of
    the API. Neither group means no access. Groups are the only way in (Decided), so a provider without them, such as Google, can't be used. They are
    read from the ID token or the user info, in the claim `OIDC_GROUPS_CLAIM`.

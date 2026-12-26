@@ -34,7 +34,7 @@ func registerUI(mux *routes, files fs.FS, brand Brand, icons Icons) {
 	if content := brand.page(files); content != nil {
 		page = serveContent("text/html; charset=utf-8", content)
 	}
-	for _, pattern := range []string{"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /settings", "GET /api-docs", "GET /about"} {
+	for _, pattern := range []string{"GET /{$}", "GET /devices/{id}", "GET /labels", "GET /settings", "GET /api-docs"} {
 		mux.HandleFunc(pattern, page)
 	}
 	mux.HandleFunc("GET /swagger-ui", serveSwagger(files))
