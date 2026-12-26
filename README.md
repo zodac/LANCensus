@@ -22,13 +22,15 @@
     - [Label Variables](#label-variables)
     - [Notification Variables](#notification-variables)
     - [Sign-in](#sign-in)
+    - [Reverse Proxy](#reverse-proxy)
 - [Performance Tuning](#performance-tuning)
     - [Recovering Disk Space](#recovering-disk-space)
 - [Backups](#backups)
     - [Export and Import](#export-and-import)
     - [Database Dump](#database-dump)
 - [Contributing](#contributing)
-- [Credits and Licence](#credits-and-licence)
+- [Credits](#credits)
+- [License](#license)
 
 ## Introduction
 
@@ -134,8 +136,8 @@ The application's Swagger API is available for administrators.
 
 #### API Key
 
-If password or OIDC [sign-in](#sign-in) has been configured, scripts need an API key to use the API. You can generate one under
-**Settings > API Key**, and send it with each request:
+If password or OIDC [sign-in](#sign-in) has been configured, scripts need an API key to use the API. You can generate one under **Settings > API
+Key**, and send it with each request:
 
 ```sh
 curl -H "Authorization: Bearer YOUR_API_KEY" http://127.0.0.1:8282/api/devices
@@ -182,7 +184,9 @@ docker compose up -d
 | `DB_SSL_MODE`   | `disable`   | PostgreSQL's `sslmode`, such as `require` or `verify-full` |
 | `DB_USER`       | `lancensus` | The user that owns the database                            |
 
-LANCensus is on the host's network, so it reaches other containers at `127.0.0.1` and a published port, and never by their container name.
+LANCensus is on the host's network, so it reaches another container at a fixed IP address, or at `127.0.0.1` and a published port, and never by its
+container name. The example Compose file gives the database the address `172.16.82.10`, on an internal network. If `docker compose up` says
+`Pool overlaps`, or your LAN or VPN uses that subnet, change the subnet, gateway, `ipv4_address` and `DB_HOST` there.
 
 ### Application
 
@@ -193,7 +197,7 @@ LANCensus is on the host's network, so it reaches other containers at `127.0.0.1
 | `APP_TITLE`                | `LANCensus` | A name of your own for the app                                       |
 | `APP_UPDATE_CHECK_ENABLED` | `false`     | Look for a [newer version](#update-check) at startup                 |
 | `APP_URL`                  |             | The address in your browser, such as `https://lancensus.example.com` |
-| `HOST`                     | `0.0.0.0`   | IP address to listen on                                              |
+| `HOST`                     | `0.0.0.0`   | IP address to listen on. See [Reverse Proxy](#reverse-proxy)         |
 | `LOG_LEVEL`                | `INFO`      | `DEBUG`, `INFO`, `WARN` or `ERROR`                                   |
 | `PORT`                     | `8282`      | Port to listen on                                                    |
 | `TZ`                       | `UTC`       | Time zone, such as `Europe/London`                                   |
@@ -268,29 +272,27 @@ names. `ADDITIONAL_SUBNETS_TO_SCAN` is for additional address ranges.
 | `NOTIFY_EVENTS` ‡        | All but `ip-changed` | `none`, or some of the events below, separated by commas                                |
 | `NOTIFY_OFFLINE_HOURS` ‡ | `24`                 | Hours a non-new device needs to be offline to send a notification (if enabled)          |
 
-| Event        | Tells you that                                                      |
-|--------------|---------------------------------------------------------------------|
-| `new`        | a new device was found                                              |
-| `deleted`    | somebody deleted a device                                           |
-| `offline`    | a device that isn't new hasn't been seen for `NOTIFY_OFFLINE_HOURS` |
-| `returned`   | such a device is back online                                        |
-| `scanning`   | a network can't be scanned, or can be again                         |
-| `ip-changed` | a listed device has a new IP address, which can happen often        |
+| Event        | Tells you that                                                                    |
+|--------------|-----------------------------------------------------------------------------------|
+| `new`        | a new device was found                                                            |
+| `deleted`    | somebody deleted a device                                                         |
+| `offline`    | a device hasn't been seen for `NOTIFY_OFFLINE_HOURS` (non-new devices only)       |
+| `returned`   | a device that went offline is now online (non-new devices only)                   |
+| `scanning`   | errors when performing a scan                                                     |
+| `ip-changed` | a listed device has a new IP address (can happen often depending on your network) |
 
 ### Sign-in
 
-There are two ways to log in, and you can enable either or both. Both are off in the example Compose file.
+There are two ways to log in, and you can enable either or both. Both are off in the example Compose file. In this default state, administrator
+permissions are exposed.
 
-**With neither, everybody who can reach LANCensus can change everything.** It then answers only at an IP address, a local name such as `nas` or
-`nas.lan`, and `APP_URL`, so set that if you use a domain of your own.
-
-| Variable                | Default | Description                                      |
-|-------------------------|---------|--------------------------------------------------|
-| `ADMIN_PASSWORD` †      |         | At least 12 characters. Required with a password |
-| `ADMIN_USERNAME`        |         | The one administrator. Required with a password  |
-| `OIDC_ENABLED`          | `false` | Log in with [OpenID Connect](#openid-connect)    |
-| `PASSWORD_AUTH_ENABLED` | `false` | Log in with a password                           |
-| `SESSION_LENGTH`        | `7d`    | How long a login lasts, from `5m` to `365d`      |
+| Variable                | Default | Description                                   |
+|-------------------------|---------|-----------------------------------------------|
+| `ADMIN_PASSWORD` †      |         | At least 12 characters                        |
+| `ADMIN_USERNAME`        |         | The administrator username                    |
+| `OIDC_ENABLED`          | `false` | Log in with [OpenID Connect](#openid-connect) |
+| `PASSWORD_AUTH_ENABLED` | `false` | Log in with a password                        |
+| `SESSION_LENGTH`        | `7d`    | How long a login lasts, from `5m` to `365d`   |
 
 <details>
 <summary>Screenshot: the login page</summary>
@@ -312,17 +314,17 @@ You can configure OIDC authentication against an IdP, such as Authelia, Authenti
 2. Set `OIDC_ENABLED: "true"`, `APP_URL`, and the settings below in `docker-compose.yml`, and `OIDC_CLIENT_SECRET` in `.env`.
 3. Both `APP_URL` and the provider's own address must be `https`.
 
-| Variable               | Default                | Description                                                              |
-|------------------------|------------------------|--------------------------------------------------------------------------|
-| `OIDC_ADMIN_GROUP`     | Required               | Admins who may do everything                                             |
-| `OIDC_CLIENT_ID`       | Required               | The client that you registered there                                     |
-| `OIDC_CLIENT_SECRET` † | Required               | Its secret                                                               |
-| `OIDC_GROUPS_CLAIM`    | `groups`               | What the provider calls the groups                                       |
-| `OIDC_ISSUER_URL`      | Required               | The provider's address, exactly as it writes it, slash at the end or not |
-| `OIDC_LOGOUT_URL`      | The login page         | Where logging out leads, to log out of the provider too                  |
-| `OIDC_PROVIDER_NAME`   | `OpenID Connect`       | The name on the login button                                             |
-| `OIDC_SCOPES`          | `email,groups,profile` | What to ask for, beside `openid`                                         |
-| `OIDC_USER_GROUP`      | Nobody                 | Users who may only look at the device inventory                          |
+| Variable               | Default                | Description                                     |
+|------------------------|------------------------|-------------------------------------------------|
+| `OIDC_ADMIN_GROUP`     | Required               | Admins who may do everything                    |
+| `OIDC_CLIENT_ID`       | Required               | The OIDC client ID                              |
+| `OIDC_CLIENT_SECRET` † | Required               | The OIDC client secret                          |
+| `OIDC_GROUPS_CLAIM`    | `groups`               | What the provider calls the groups attribute    |
+| `OIDC_ISSUER_URL`      | Required               | The provider's address                          |
+| `OIDC_LOGOUT_URL`      | The login page         | Where logging out leads                         |
+| `OIDC_PROVIDER_NAME`   | `OpenID Connect`       | The name on the login button                    |
+| `OIDC_SCOPES`          | `email,groups,profile` | In addition to `openid` scope                   |
+| `OIDC_USER_GROUP`      | Nobody                 | Users who may only look at the device inventory |
 
 <details>
 <summary>Example: Authelia</summary>
@@ -351,17 +353,41 @@ with password login.
 
 This can be used as a backup to OIDC if your IdP/reverse proxy is down.
 
+### Reverse Proxy
+
+The example Compose file has the settings for Traefik in Docker, commented out, which are also a guide for other proxies.
+
+If this application is behind a reverse proxy, set `APP_URL` to its address for LANCensus, and `HOST` so that LANCensus listens for the proxy alone:
+
+- **On the machine itself,** or in a container with `network_mode: host`: `HOST: "127.0.0.1"`.
+- **In a Docker container on another Docker network:** it won't be able to reach `127.0.0.1`, so give the two a network with a fixed address:
+
+```sh
+docker network create --internal --subnet 172.16.82.0/29 --gateway 172.16.82.1 lancensus-proxy
+```
+
+Add that network to the proxy's container, as an `external` one in its Compose file, and keep LANCensus on `network_mode: host`, with
+`HOST: "172.16.82.1"`. The proxy then finds it at `http://172.16.82.1:8282`. Traefik needs that address in a label, as it can't work it out:
+
+```yaml
+labels:
+  traefik.enable: "true"
+  traefik.http.routers.lancensus.rule: "Host(`lancensus.example.com`)"
+  traefik.http.services.lancensus.loadbalancer.server.url: "http://172.16.82.1:8282"
+```
+
+This is no substitute for a [sign-in](#sign-in): other containers, and a device with a route to that subnet, can still reach LANCensus.
+
 ## Performance Tuning
 
-The example Compose file suits a home network on a small machine, such as a Raspberry Pi, and most people need to change nothing. These are in the
-file itself:
+The example Compose file suits a home network on a small machine, such as a Raspberry Pi, and most people need to change nothing.
 
-| Setting                                     | Default  | When to change it                                                        |
-|---------------------------------------------|----------|--------------------------------------------------------------------------|
-| `memory` and `memswap_limit` of `lancensus` | `256M`   | About 40 MB is used with 250 devices, and more to import a large backup  |
-| `GOMEMLIMIT`                                | `200MiB` | With the limit above. Keep it at about 80% of that                       |
-| `random_page_cost`                          | `1.1`    | Set it to `4` if the database is on a spinning disk                      |
-| `effective_cache_size`                      | `192MB`  | With the database's own memory limit. It is what that leaves for caching |
+| Setting                                     | Default  | When to change it                                   |
+|---------------------------------------------|----------|-----------------------------------------------------|
+| `memory` and `memswap_limit` of `lancensus` | `256M`   | Assumes about 250 devices                           |
+| `GOMEMLIMIT`                                | `200MiB` | Match the limit above, keep it to 80% of `memory`   |
+| `random_page_cost`                          | `1.1`    | Set it to `4` if the database is on a spinning disk |
+| `effective_cache_size`                      | `192MB`  | If `memory` changes                                 |
 
 A longer `SCAN_INTERVAL` means less work for the network and the disk, and a shorter `DEVICE_UPTIME_RETENTION_DAYS` means a smaller database.
 
@@ -414,10 +440,13 @@ docker compose start lancensus
 [CONTRIBUTING.md](CONTRIBUTING.md) covers building, testing and trying out a change, and how releases are made. To report a security problem, see
 [SECURITY.md](SECURITY.md).
 
-## Credits and Licence
+## Credits
 
-Inspired by [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) and [LanLens](https://github.com/AlexRosbach/LanLens). The icons are
-[Lucide](https://lucide.dev)'s, and the font is [Chivo](https://github.com/Omnibus-Type/Chivo) by Omnibus-Type. The API page is
-[Swagger UI](https://github.com/swagger-api/swagger-ui) by SmartBear.
+- Inspired by [WatchYourLAN](https://github.com/aceberg/WatchYourLAN) and [LanLens](https://github.com/AlexRosbach/LanLens)
+- The icons are from [Lucide](https://lucide.dev)
+- The font is [Chivo](https://github.com/Omnibus-Type/Chivo) by Omnibus-Type
+- The API page is [Swagger UI](https://github.com/swagger-api/swagger-ui) by SmartBear
+
+## License
 
 [BSD Zero Clause](LICENSE). The software compiled into the program is listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

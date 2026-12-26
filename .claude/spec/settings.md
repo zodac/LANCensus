@@ -30,5 +30,7 @@ This has only what the README leaves out.
 | `APP_UPDATE_CHECK_ENABLED` | The name diurnal uses |
 | `APP_LOGO`, `APP_FAVICON` | Mounted files, read at startup, and not remote addresses |
 
-The OIDC names match diurnal's. The app is on the host's network, so it reaches other containers through `127.0.0.1` and a published port, never by
-container name. Document `HOST=127.0.0.1` for use behind a reverse proxy.
+The OIDC names match diurnal's. The app is on the host's network, so it reaches other containers at a fixed address or through `127.0.0.1` and a
+published port, never by container name. Behind a reverse proxy, `HOST` is `127.0.0.1` for one outside Docker, and the gateway of a fixed internal
+network for one in a container, which can't reach the machine's loopback. Other containers, and anything with a route to that network, still reach the
+gateway (tested), so the README says that it doesn't replace a sign-in.

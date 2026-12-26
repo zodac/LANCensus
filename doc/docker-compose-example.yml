@@ -1,8 +1,24 @@
 networks:
-  # For the database alone, as LANCensus is on the host's network. It can't be `internal`, which would publish no port
+  # For the database alone. LANCensus is on the host's network, and reaches the database at its fixed address here, without a published port.
+  # If this subnet is already in use ("Pool overlaps"), choose another, and change ipv4_address and DB_HOST below too
   lancensus-network:
     name: lancensus-network
     driver: bridge
+    internal: true  # the database needs no internet access
+    ipam:
+      config:
+        - subnet: "172.16.82.8/29"
+          gateway: "172.16.82.9"
+  # For Traefik, or another reverse proxy in Docker: uncomment this, and HOST and the labels of lancensus below, and set APP_URL.
+  # The proxy's service must join this network. Compose creates it only if that service is in this file: otherwise create it first, as in the README
+  # lancensus-proxy:
+  #   name: lancensus-proxy
+  #   driver: bridge
+  #   internal: true  # for the proxy alone, which reaches LANCensus at the gateway's address
+  #   ipam:
+  #     config:
+  #       - subnet: "172.16.82.0/29"
+  #         gateway: "172.16.82.1"
 
 services:
 
@@ -27,7 +43,7 @@ services:
     environment:
       GOMEMLIMIT: "200MiB"  # frees memory sooner when near the limit above. Keep it at about 80% of that
       # Database configuration
-      DB_HOST: "127.0.0.1"
+      DB_HOST: "172.16.82.10"  # the ipv4_address of lancensus-db. LANCensus is on the host's network, so it can't use the name "lancensus-db"
       DB_NAME: "lancensus"
       DB_PASSWORD: "${POSTGRES_PASSWORD}"  # DB_PASSWORD_FILE can name a file holding it instead, for Docker secrets
       DB_PORT: "5432"
@@ -35,7 +51,8 @@ services:
       # Application configuration
       APP_UPDATE_CHECK_ENABLED: "false"  # ask GitHub once at each start whether there is a newer version, and show it to administrators
       APP_URL: ""      # how your browser reaches LANCensus, such as https://lancensus.example.com. OIDC needs it, with https
-      HOST: "0.0.0.0"  # 127.0.0.1 if a reverse proxy on this machine is the only way in
+      HOST: "0.0.0.0"  # 127.0.0.1 if the only way in is a reverse proxy on this machine, outside Docker
+      # HOST: "172.16.82.1"  # instead of the line above, for a reverse proxy in Docker: the gateway of lancensus-proxy
       LOG_LEVEL: "INFO"  # DEBUG, INFO, WARN or ERROR, in capitals or not
       PORT: "8282"
       TZ: "UTC"  # such as Europe/London
@@ -50,7 +67,7 @@ services:
       DEVICE_TYPES: "Phone:smartphone,Laptop:laptop,Desktop:monitor,Server:server,Network:network,TV:tv,Printer:printer,Smart home:house"  # name:icon. Every icon: https://lucide.dev/icons
       OWNERS: "${OWNERS:-}"  # set it in .env: people, separated by commas, such as Alice,Ben
       ROOMS: "${ROOMS:-}"  # set it in .env: separated by commas, such as Kitchen,Office
-      # Notifications, through your own Apprise API server. Also only for the first start: after that, change these on the Settings page
+      # Notifications, through your own Apprise API server. Also, only for the first start: after that, change these on the Settings page
       APPRISE_TAG: ""  # which of Apprise's services to use. Empty uses those without a tag
       APPRISE_URL: ""  # such as http://127.0.0.1:8000/notify/lancensus. Empty turns them off
       NOTIFY_EVENTS: "new,deleted,offline,returned,scanning"  # or none. There is also ip-changed
@@ -75,6 +92,11 @@ services:
       OIDC_PROVIDER_NAME: "Authelia"  # for the button "Log in with Authelia"
       OIDC_SCOPES: "email,groups,profile"
       OIDC_USER_GROUP: "lancensus-users"  # may only look
+    # For Traefik. It can't work out the address of a container on the host's network, so it needs the whole URL
+    # labels:
+    #   traefik.enable: "true"
+    #   traefik.http.routers.lancensus.rule: "Host(`lancensus.example.com`)"
+    #   traefik.http.services.lancensus.loadbalancer.server.url: "http://172.16.82.1:8282"
     logging:
       driver: json-file
       options:
@@ -130,9 +152,8 @@ services:
         max-size: "10m"
         max-file: "3"
     networks:
-      - lancensus-network
-    ports:
-      - "127.0.0.1:5432:5432"  # This machine only. LANCensus is on the host's network, so it can't use the name "lancensus-db"
+      lancensus-network:
+        ipv4_address: "172.16.82.10"  # DB_HOST above
     read_only: true  # Immutable root filesystem - the database writes only to its volume and the tmpfs mounts
     restart: unless-stopped
     security_opt:
