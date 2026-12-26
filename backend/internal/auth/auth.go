@@ -103,8 +103,8 @@ func (a *Auth) HasProvider() bool { return a.provider != nil }
 func (a *Auth) ProviderName() string { return a.name }
 
 // Check logs whether the provider can be reached. The app starts either way, as the provider may only be starting too.
-func (a *Auth) Check() {
-	if _, err := a.provider.discover(); err != nil {
+func (a *Auth) Check(ctx context.Context) {
+	if _, err := a.provider.discover(ctx); err != nil {
 		slog.Error("Nobody can sign in with the OIDC provider, as it can't be used. It is tried again at each sign-in", "error", err)
 		return
 	}
@@ -145,7 +145,7 @@ func (a *Auth) Begin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	begun := attempt{State: rand.Text(), Nonce: rand.Text(), Verifier: oauth2.GenerateVerifier(), Return: to}
-	address, err := a.provider.signInURL(begun)
+	address, err := a.provider.signInURL(r.Context(), begun)
 	if err != nil {
 		slog.Error("The OIDC provider can't be used", "error", err)
 		a.giveUp(w, r, unreachable)
@@ -195,6 +195,30 @@ func (a *Auth) Finish(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, begun.Return, http.StatusSeeOther)
 }
 
+// SignOut ends the session, and returns where the browser should go.
+func (a *Auth) SignOut(w http.ResponseWriter, r *http.Request) (string, error) {
+	session, err := a.Session(r)
+	if err != nil && !errors.Is(err, ErrNoSession) {
+		return "", err
+	}
+	for _, name := range []string{a.cookieName("session"), passwordCookie} {
+		if failure := a.forget(r, name); failure != nil {
+			return "", failure
+		}
+	}
+	a.setCookie(w, "session", "", -1)
+	setPasswordCookie(w, r, "", -1)
+	if err == nil {
+		slog.Info("Signed out", "name", session.Name)
+	}
+	// The provider knows nothing of a sign-in with a password
+	withPassword := err == nil && a.password != nil && session.Issuer == a.password.issuer
+	if a.provider != nil && a.logoutURL != "" && !withPassword {
+		return a.logoutURL, nil
+	}
+	return "/?sign-in=" + signedOut, nil
+}
+
 func (a *Auth) start(w http.ResponseWriter, r *http.Request, session Session) error {
 	if err := a.forget(r, a.cookieName("session")); err != nil {
 		return err
@@ -210,34 +234,13 @@ func (a *Auth) start(w http.ResponseWriter, r *http.Request, session Session) er
 
 func (a *Auth) forget(r *http.Request, name string) error {
 	cookie, err := r.Cookie(name)
+	if errors.Is(err, http.ErrNoCookie) {
+		return nil
+	}
 	if err != nil {
-		return nil //nolint:nilerr // there is no session to end
+		return err
 	}
 	return a.sessions.DeleteSession(r.Context(), hash(cookie.Value))
-}
-
-// SignOut ends the session, and returns where the browser should go.
-func (a *Auth) SignOut(w http.ResponseWriter, r *http.Request) (string, error) {
-	session, err := a.Session(r)
-	if err != nil && !errors.Is(err, ErrNoSession) {
-		return "", err
-	}
-	for _, name := range []string{a.cookieName("session"), passwordCookie} {
-		if err := a.forget(r, name); err != nil {
-			return "", err
-		}
-	}
-	a.setCookie(w, "session", "", -1)
-	setPasswordCookie(w, r, "", -1)
-	if err == nil {
-		slog.Info("Signed out", "name", session.Name)
-	}
-	// The provider knows nothing of a sign-in with a password
-	withPassword := err == nil && a.password != nil && session.Issuer == a.password.issuer
-	if a.provider != nil && a.logoutURL != "" && !withPassword {
-		return a.logoutURL, nil
-	}
-	return "/?sign-in=" + signedOut, nil
 }
 
 func (*Auth) giveUp(w http.ResponseWriter, r *http.Request, why string) {

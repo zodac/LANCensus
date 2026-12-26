@@ -91,7 +91,10 @@ func TestUptimeWindows(t *testing.T) {
 	const dayOf = 24 * 60
 	// Online for days 0 to 5, and then offline. Written directly, as so many scans would take long
 	f.scan(0, lan, see(macA, "192.168.1.10"))
-	for _, sql := range []string{"UPDATE presence SET online_until = online_from + interval '5 days'", "UPDATE coverage SET covered_until = covered_from + interval '10 days'"} {
+	for _, sql := range []string{
+		"UPDATE presence SET online_until = online_from + interval '5 days'",
+		"UPDATE coverage SET covered_until = covered_from + interval '10 days'",
+	} {
 		if _, err := f.pool.Exec(t.Context(), sql); err != nil {
 			t.Fatal(err)
 		}
@@ -214,7 +217,8 @@ func TestPartsOfAnHour(t *testing.T) {
 		"the end of the period": {[]Period{period(-60*m, 90*m)}, []Period{period(-60*m, 50*m)}, Partial},
 	} {
 		hours := []Status{Unknown}
-		if fillHours(hours, slices.Clone(test.scanned), slices.Clone(test.online), start); hours[0] != test.want {
+		fillHours(hours, slices.Clone(test.scanned), slices.Clone(test.online), start)
+		if hours[0] != test.want {
 			t.Errorf("%s: got %s, want %s", name, hours[0], test.want)
 		}
 	}

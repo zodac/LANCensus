@@ -52,20 +52,26 @@ func (s *Store) Seed(ctx context.Context, deviceTypes []config.DeviceType, owner
 			return nil
 		}
 		for i, c := range deviceTypes {
-			if _, err := tx.Exec(ctx, "INSERT INTO device_type (name, icon, colour) VALUES ($1, $2, $3)", c.Name, c.Icon, colours[i%len(colours)]); err != nil {
+			if _, err := tx.Exec(ctx, "INSERT INTO device_type (name, icon, colour) VALUES ($1, $2, $3)",
+				c.Name, c.Icon, colours[i%len(colours)]); err != nil {
 				return fmt.Errorf("seed device type %q: %w", c.Name, err)
 			}
 		}
-		for kind, names := range map[LabelKind][]string{Owner: owners, Room: rooms} {
-			for i, name := range names {
-				if _, err := tx.Exec(ctx, "INSERT INTO "+kind.table()+" (name, colour) VALUES ($1, $2)", name, colours[i%len(colours)]); err != nil {
-					return fmt.Errorf("seed %s %q: %w", kind, name, err)
-				}
-			}
+		if err := seedLabels(ctx, tx, Owner, owners); err != nil {
+			return err
 		}
-		return nil
+		return seedLabels(ctx, tx, Room, rooms)
 	})
 	return seeded, err
+}
+
+func seedLabels(ctx context.Context, tx pgx.Tx, kind LabelKind, names []string) error {
+	for i, name := range names {
+		if _, err := tx.Exec(ctx, "INSERT INTO "+kind.table()+" (name, colour) VALUES ($1, $2)", name, colours[i%len(colours)]); err != nil {
+			return fmt.Errorf("seed %s %q: %w", kind, name, err)
+		}
+	}
+	return nil
 }
 
 func (k LabelKind) table() string {
@@ -182,7 +188,8 @@ func labelError(err error, what string) error {
 func (s *Store) UpdateDeviceType(ctx context.Context, id int64, name, icon, colour *string) (DeviceType, error) {
 	var c DeviceType
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, "SELECT id, name, icon, colour FROM device_type WHERE id = $1 FOR UPDATE", id).Scan(&c.ID, &c.Name, &c.Icon, &c.Colour)
+		found := tx.QueryRow(ctx, "SELECT id, name, icon, colour FROM device_type WHERE id = $1 FOR UPDATE", id)
+		err := found.Scan(&c.ID, &c.Name, &c.Icon, &c.Colour)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -221,7 +228,8 @@ func (s *Store) UpdateLabel(ctx context.Context, kind LabelKind, id int64, name,
 		}
 	}
 	l := Label{ID: id}
-	err := s.pool.QueryRow(ctx, "UPDATE "+kind.table()+" SET name = coalesce($2, name), colour = coalesce($3, colour) WHERE id = $1 RETURNING name, colour",
+	err := s.pool.QueryRow(ctx, "UPDATE "+kind.table()+`
+		SET name = coalesce($2, name), colour = coalesce($3, colour) WHERE id = $1 RETURNING name, colour`,
 		id, name, colour).Scan(&l.Name, &l.Colour)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Label{}, ErrNotFound

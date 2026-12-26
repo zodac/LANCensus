@@ -95,7 +95,10 @@ type Monitor struct {
 
 // New returns a Monitor. Run starts it.
 func New(s *store.Store, network Network, options Options) *Monitor {
-	return &Monitor{store: s, network: network, options: options, patience: storeTimeout, interval: options.Interval, wake: make(chan struct{}, 1), changed: make(chan struct{}, 1), states: []TargetState{}}
+	return &Monitor{
+		store: s, network: network, options: options, patience: storeTimeout, interval: options.Interval,
+		wake: make(chan struct{}, 1), changed: make(chan struct{}, 1), states: []TargetState{},
+	}
 }
 
 // Run scans until the context ends.
@@ -105,23 +108,6 @@ func (m *Monitor) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		m.scanAll(ctx, kind)
 		kind = m.wait(ctx)
-	}
-}
-
-// wait returns when it is time for the next scan, with why. A new interval counts from when it was set.
-func (m *Monitor) wait(ctx context.Context) string {
-	for {
-		next := m.Interval().Next(time.Now())
-		slog.Debug("Waiting for the next scan", "at", next)
-		select {
-		case <-ctx.Done():
-			return ""
-		case <-m.wake:
-			return manualScan
-		case <-m.changed:
-		case <-time.After(time.Until(next)):
-			return scheduledScan
-		}
 	}
 }
 
@@ -179,6 +165,23 @@ func (m *Monitor) Rules() store.Rules {
 		grace = max(grace, m.earlier.Grace(now, m.options.Missed, m.duration))
 	}
 	return store.Rules{Missed: m.options.Missed, Grace: grace}
+}
+
+// wait returns when it is time for the next scan, with why. A new interval counts from when it was set.
+func (m *Monitor) wait(ctx context.Context) string {
+	for {
+		next := m.Interval().Next(time.Now())
+		slog.Debug("Waiting for the next scan", "at", next)
+		select {
+		case <-ctx.Done():
+			return ""
+		case <-m.wake:
+			return manualScan
+		case <-m.changed:
+		case <-time.After(time.Until(next)):
+			return scheduledScan
+		}
+	}
 }
 
 // begin marks and logs the start of a round, and returns why it runs.

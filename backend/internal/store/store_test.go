@@ -31,6 +31,7 @@ var (
 
 type fixture struct {
 	*Store
+
 	t    *testing.T
 	pool *pgxpool.Pool
 }
@@ -414,7 +415,8 @@ func TestLabels(t *testing.T) {
 		t.Error(err)
 	}
 	seed(false, []config.DeviceType{{Name: "Phone", Icon: "tv"}, {Name: "Lamp", Icon: "lamp"}}, []string{"Ben"}, []string{"Attic", "Kitchen"})
-	if deviceTypes, err = f.DeviceTypes(t.Context()); err != nil || len(deviceTypes) != 2 || deviceTypes[0].Colour != red || deviceTypes[0].Icon != "phone" {
+	if deviceTypes, err = f.DeviceTypes(t.Context()); err != nil || len(deviceTypes) != 2 ||
+		deviceTypes[0].Colour != red || deviceTypes[0].Icon != "phone" {
 		t.Errorf("got %+v, error %v", deviceTypes, err)
 	}
 	if rooms, err = f.Labels(t.Context(), Room); err != nil || len(rooms) != 1 || rooms[0].Name != "Kitchen" {
@@ -439,35 +441,35 @@ func TestLabels(t *testing.T) {
 		t.Errorf("got %+v, error %v", got, err)
 	}
 	var invalidColour InvalidError
-	if _, err = f.UpdateLabel(t.Context(), Room, rooms[0].ID, nil, &bad); !errors.As(err, &invalidColour) {
+	if _, err := f.UpdateLabel(t.Context(), Room, rooms[0].ID, nil, &bad); !errors.As(err, &invalidColour) {
 		t.Errorf("a wrong colour gave %v", err)
 	}
 	if got, err := f.AddLabel(t.Context(), Room, "Cellar", ""); err != nil || got.Colour != colours[1] {
 		t.Errorf("got %+v, error %v", got, err)
 	}
-	if _, err = f.AddLabel(t.Context(), Owner, " ", ""); err == nil {
+	if _, err := f.AddLabel(t.Context(), Owner, " ", ""); err == nil {
 		t.Error("an owner without a name was accepted")
 	}
 
 	f.scan(0, lan, see(macA, "192.168.1.10"))
 	id := f.deviceOf(0, macA).ID
-	if err = f.UpdateDevice(t.Context(), id, Changes{DeviceTypeID: to(&tv.ID), OwnerID: to(&owners[0].ID), RoomID: to(&rooms[0].ID)}); err != nil {
+	if err := f.UpdateDevice(t.Context(), id, Changes{DeviceTypeID: to(&tv.ID), OwnerID: to(&owners[0].ID), RoomID: to(&rooms[0].ID)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.DeleteLabel(t.Context(), "device type", tv.ID); err != nil {
+	if _, err := f.DeleteLabel(t.Context(), "device type", tv.ID); err != nil {
 		t.Fatal(err)
 	}
 	if d := f.deviceOf(0, macA); d.DeviceTypeID != nil || d.OwnerID == nil || d.RoomID == nil {
 		t.Errorf("got %+v", d)
 	}
-	if _, err = f.DeleteLabel(t.Context(), Room, rooms[0].ID); err != nil {
+	if _, err := f.DeleteLabel(t.Context(), Room, rooms[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if d := f.deviceOf(0, macA); d.OwnerID == nil || d.RoomID != nil {
 		t.Errorf("got %+v", d)
 	}
 	var invalid InvalidError
-	if err = f.UpdateDevice(t.Context(), id, Changes{OwnerID: to(new(int64(999)))}); !errors.As(err, &invalid) {
+	if err := f.UpdateDevice(t.Context(), id, Changes{OwnerID: to(new(int64(999)))}); !errors.As(err, &invalid) {
 		t.Errorf("an owner that doesn't exist gave %v", err)
 	}
 }
@@ -479,7 +481,8 @@ func TestNotificationSettingsAreSeededOnce(t *testing.T) {
 		if seeded, err := f.SeedNotifications(t.Context(), n); err != nil || seeded != (i == 0) {
 			t.Errorf("seeded %t, error %v", seeded, err)
 		}
-		if got, err := f.Notifications(t.Context()); err != nil || got.URL != first.URL || got.Tag != "home" || !slices.Equal(got.Events, first.Events) || got.OfflineHours != 5 {
+		if got, err := f.Notifications(t.Context()); err != nil || got.URL != first.URL ||
+			got.Tag != "home" || !slices.Equal(got.Events, first.Events) || got.OfflineHours != 5 {
 			t.Errorf("got %+v, error %v", got, err)
 		}
 	}

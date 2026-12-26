@@ -58,7 +58,10 @@ func TestSessionsEndWithTheirPassword(t *testing.T) {
 	if first.issuer != same.issuer {
 		t.Error("a restart ends the sessions")
 	}
-	for _, other := range []config.Password{{Enabled: true, Username: "boss", Password: "other secret"}, {Enabled: true, Username: "b", Password: "twelve chars"}} {
+	for _, other := range []config.Password{
+		{Enabled: true, Username: "boss", Password: "other secret"},
+		{Enabled: true, Username: "b", Password: "twelve chars"},
+	} {
 		if newPassword(other).issuer == first.issuer {
 			t.Errorf("%s keeps the sessions", other.Username)
 		}

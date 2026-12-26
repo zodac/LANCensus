@@ -20,7 +20,8 @@ func (s *Store) APIKey(ctx context.Context) (string, error) {
 
 // SetAPIKey replaces the key, so that the old one no longer works.
 func (s *Store) SetAPIKey(ctx context.Context, key string) error {
-	if _, err := s.pool.Exec(ctx, "INSERT INTO api_key (value) VALUES ($1) ON CONFLICT (once) DO UPDATE SET value = excluded.value", key); err != nil {
+	if _, err := s.pool.Exec(ctx, `
+		INSERT INTO api_key (value) VALUES ($1) ON CONFLICT (once) DO UPDATE SET value = excluded.value`, key); err != nil {
 		return fmt.Errorf("store the API key: %w", err)
 	}
 	return nil

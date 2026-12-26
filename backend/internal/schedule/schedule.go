@@ -20,8 +20,8 @@ const (
 	lastLookBack  = 5 * 365 * 24 * time.Hour
 )
 
-// Four digits, so that no length overflows
-var lengthOfTime = regexp.MustCompile(`^([0-9]{1,4})([smhd])$`)
+// Four digits, so that no length overflows.
+var lengthOfTime = regexp.MustCompile(`^(\d{1,4})([smhd])$`)
 
 var errInvalid = errors.New("must be a time from 1s to 24h, such as 30s, 2m or 1h, or a cron schedule, such as @hourly or */15 * * * *")
 

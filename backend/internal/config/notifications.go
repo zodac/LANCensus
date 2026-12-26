@@ -72,7 +72,7 @@ func (r *reader) events(name string) []Event {
 			for i, e := range Events {
 				all[i] = string(e)
 			}
-			r.problem(name, "holds %q, and must be %s, or some of %s", item, noEvents, strings.Join(all, ", "))
+			r.problemf(name, "holds %q, and must be %s, or some of %s", item, noEvents, strings.Join(all, ", "))
 			continue
 		}
 		events = append(events, event)

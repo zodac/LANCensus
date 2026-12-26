@@ -20,7 +20,7 @@ const (
 	afterRound   = time.Second
 	smallestBits = 16
 
-	// Limits on what a scan believes, or one device that makes up answers could fill the memory and the database
+	// Limits on what a scan believes, or one device that makes up answers could fill the memory and the database.
 	macsPerAddress = 4    // two devices can be set to one address by mistake
 	fewestMACs     = 16   // allowed in even the smallest subnet
 	lateFrames     = 1000 // read after a deadline. More than the socket's buffer holds, so all that were waiting then
@@ -78,7 +78,8 @@ func defaultInterface(routes string) (string, error) {
 		}
 	}
 	if best == "" {
-		return "", errors.New("this machine has no default route, which would show its main network: name the interface to scan in NETWORK_INTERFACES_TO_SCAN")
+		return "", errors.New("this machine has no default route, which would show its main network: " +
+			"name the interface to scan in NETWORK_INTERFACES_TO_SCAN")
 	}
 	return best, nil
 }
@@ -100,7 +101,8 @@ func (Scanner) Subnets(interfaceName string) ([]netip.Prefix, error) {
 			continue
 		}
 		if subnet.Bits() < smallestBits {
-			return nil, fmt.Errorf("%s is too large to scan: the largest is a /%d. Name a smaller part of it in ADDITIONAL_SUBNETS_TO_SCAN", subnet, smallestBits)
+			return nil, fmt.Errorf("%s is too large to scan: the largest is a /%d. Name a smaller part of it in ADDITIONAL_SUBNETS_TO_SCAN",
+				subnet, smallestBits)
 		}
 		subnets = append(subnets, subnet)
 	}
@@ -194,18 +196,7 @@ func (Scanner) Scan(ctx context.Context, target Target) ([]Reply, error) {
 	s := newSession(fd, ifi.HardwareAddr, target.Subnet)
 	from := sender(own, target.Subnet)
 	for range rounds {
-		for _, ip := range hosts(target.Subnet) {
-			if s.answers[ip] > 0 {
-				continue
-			}
-			if err = send(fd, request(ifi.HardwareAddr, from, ip), address); err != nil {
-				return nil, fmt.Errorf("send on %s: %w", target.Interface, err)
-			}
-			if err = s.receive(ctx, time.Now().Add(perRequest)); err != nil {
-				return nil, err
-			}
-		}
-		if err = s.receive(ctx, time.Now().Add(afterRound)); err != nil {
+		if err = s.askAll(ctx, target.Interface, from, address); err != nil {
 			return nil, err
 		}
 	}
@@ -266,11 +257,26 @@ func (s *session) add(r Reply) error {
 	return nil
 }
 
+// askAll sends a request to every address that hasn't answered yet, and collects the answers.
+func (s *session) askAll(ctx context.Context, interfaceName string, from netip.Addr, address *syscall.SockaddrLinklayer) error {
+	for _, ip := range hosts(s.subnet) {
+		if s.answers[ip] > 0 {
+			continue
+		}
+		if err := send(s.fd, request(s.mac, from, ip), address); err != nil {
+			return fmt.Errorf("send on %s: %w", interfaceName, err)
+		}
+		if err := s.receive(ctx, time.Now().Add(perRequest)); err != nil {
+			return err
+		}
+	}
+	return s.receive(ctx, time.Now().Add(afterRound))
+}
+
 // receive collects answers until the deadline, and always reads the ones already waiting, but no endless stream of them.
 func (s *session) receive(ctx context.Context, deadline time.Time) error {
 	buffer := make([]byte, 2048)
-	late := 0
-	for {
+	for late := 0; late < lateFrames; {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -278,28 +284,34 @@ func (s *session) receive(ctx context.Context, deadline time.Time) error {
 		if time.Until(deadline) < receiveTimeout {
 			flags = syscall.MSG_DONTWAIT
 		}
-		n, _, err := syscall.Recvfrom(s.fd, buffer, flags)
+		received, err := s.receiveOne(buffer, flags)
+		if err != nil {
+			return err
+		}
+		over := !time.Now().Before(deadline)
 		switch {
-		case err == nil:
-			if r, ok := reply(buffer[:n], s.mac); ok && s.subnet.Contains(r.IP) {
-				if err = s.add(r); err != nil {
-					return err
-				}
-			}
-			if !time.Now().Before(deadline) {
-				if late++; late == lateFrames {
-					return nil
-				}
-			}
-		case errors.Is(err, syscall.EAGAIN), errors.Is(err, syscall.EINTR):
-			if !time.Now().Before(deadline) {
-				return nil
-			}
-			if flags != 0 {
-				time.Sleep(perRequest / 5)
-			}
-		default:
-			return fmt.Errorf("receive: %w", err)
+		case over && received:
+			late++
+		case over:
+			return nil
+		case !received && flags != 0:
+			time.Sleep(perRequest / 5)
 		}
 	}
+	return nil
+}
+
+// receiveOne reads one frame and keeps it if it is an answer. It tells whether there was a frame.
+func (s *session) receiveOne(buffer []byte, flags int) (bool, error) {
+	n, _, err := syscall.Recvfrom(s.fd, buffer, flags)
+	if errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.EINTR) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("receive: %w", err)
+	}
+	if r, ok := reply(buffer[:n], s.mac); ok && s.subnet.Contains(r.IP) {
+		return true, s.add(r)
+	}
+	return true, nil
 }

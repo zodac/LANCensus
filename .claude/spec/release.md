@@ -22,8 +22,8 @@
 - Scripts remove their containers with `docker rm -fv`, as PostgreSQL's image otherwise leaves a volume behind each time.
 - The scanner sits behind an interface so that its rules are tested without a network. Its packets are tested for real between network namespaces
   or containers.
-- Linter settings come from the `code-quality-config` submodule, except Go's (`backend/.golangci.yml`), which it doesn't have. A monthly workflow
-  updates dependencies and the vendor list.
+- Linter settings come from the `code-quality-config` submodule, Go's too. Its Go file turns every linter on, except those that valid code breaks.
+  The code has no `//nolint`: such a rule is changed in the shared file instead (Decided). A monthly workflow updates dependencies and the vendor list.
 - Needed on GitHub: variables `DOCKERHUB_USERNAME` and `GH_INTEGRATION_APP_CLIENT_ID`, secrets `DOCKERHUB_TOKEN` and `APP_PRIVATE_KEY`, and the GitHub
   App installed on the repository.
 - The README's header is `assets/banner.svg`: the logo and the name in Chivo, made by `.github/scripts/generate_banner.sh`. It has its own

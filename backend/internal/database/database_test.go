@@ -134,7 +134,8 @@ func TestSchemaRules(t *testing.T) {
 	}
 	var left int
 	if err := pool.QueryRow(t.Context(),
-		"SELECT (SELECT count(*) FROM device_mac) + (SELECT count(*) FROM mac_address) + (SELECT count(*) FROM presence)").Scan(&left); err != nil || left != 0 {
+		"SELECT (SELECT count(*) FROM device_mac) + (SELECT count(*) FROM mac_address) + (SELECT count(*) FROM presence)",
+	).Scan(&left); err != nil || left != 0 {
 		t.Errorf("%d rows left, error %v", left, err)
 	}
 }

@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -86,11 +87,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 
-	ui, err := web.EmbeddedUI()
-	if err != nil {
-		return fmt.Errorf("open the interface: %w", err)
-	}
-	icons, err := web.LoadIcons(ui)
+	ui, icons, err := openInterface()
 	if err != nil {
 		return err
 	}
@@ -112,19 +109,10 @@ func run(ctx context.Context) error {
 		Vendor:    makers.Name, Lookup: monitor.LookupName, Notifier: notifier,
 	}
 	updates := update.New()
-	api := &web.API{
-		Version: version, Newer: updates.Newer, AppURL: settings.AppURL,
-		Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon}, Icons: icons,
-		Store: devices, Ports: portscan.New(ctx), Vendor: makers.Name, Wake: arp.Wake, Notifier: notifier,
-	}
-	if settings.OIDC.Enabled || settings.Password.Enabled {
-		api.Auth = auth.New(settings.OIDC, settings.Password, settings.AppURL, settings.SessionLength, devices)
-	}
-	if api.Auth != nil && !strings.HasPrefix(strings.ToLower(settings.AppURL), "https://") {
-		slog.Warn("APP_URL isn't https. Without https, others on the network could read passwords and the sign-in cookie")
-	}
+	api := newAPI(settings, devices)
+	api.Newer, api.Icons, api.Ports, api.Vendor, api.Notifier = updates.Newer, icons, portscan.New(ctx), makers.Name, notifier
 	if settings.OIDC.Enabled {
-		go api.Auth.Check()
+		go api.Auth.Check(ctx)
 	}
 	scans := monitor.New(devices, arp.Scanner{}, options)
 	api.Scans = scans
@@ -134,6 +122,32 @@ func run(ctx context.Context) error {
 	}
 	group.Go(func() { scans.Run(ctx) })
 	return web.Serve(ctx, settings.Listen, web.Handler(devices, api, ui))
+}
+
+// newAPI returns the part of the API that only needs the settings and the database.
+func newAPI(settings config.Config, devices *store.Store) *web.API {
+	api := &web.API{
+		Version: version, AppURL: settings.AppURL, Store: devices, Wake: arp.Wake,
+		Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon},
+	}
+	if !settings.OIDC.Enabled && !settings.Password.Enabled {
+		return api
+	}
+	api.Auth = auth.New(settings.OIDC, settings.Password, settings.AppURL, settings.SessionLength, devices)
+	if !strings.HasPrefix(strings.ToLower(settings.AppURL), "https://") {
+		slog.Warn("APP_URL isn't https. Without https, others on the network could read passwords and the sign-in cookie")
+	}
+	return api
+}
+
+// openInterface returns the files of the interface, and the icons among them.
+func openInterface() (fs.FS, web.Icons, error) {
+	ui, err := web.EmbeddedUI()
+	if err != nil {
+		return nil, nil, fmt.Errorf("open the interface: %w", err)
+	}
+	icons, err := web.LoadIcons(ui)
+	return ui, icons, err
 }
 
 // openDatabase connects to the database and brings its tables up to date.
@@ -171,7 +185,8 @@ func seed(ctx context.Context, devices *store.Store, settings config.Config) (bo
 func warnOfUnknownIcons(deviceTypes []config.DeviceType, icons web.Icons) {
 	for _, deviceType := range deviceTypes {
 		if _, ok := icons[deviceType.Icon]; !ok && len(icons) > 0 {
-			slog.Warn("DEVICE_TYPES names an icon that doesn't exist, so a plain one is drawn", "deviceType", deviceType.Name, "icon", deviceType.Icon)
+			slog.Warn("DEVICE_TYPES names an icon that doesn't exist, so a plain one is drawn",
+				"deviceType", deviceType.Name, "icon", deviceType.Icon)
 		}
 	}
 }

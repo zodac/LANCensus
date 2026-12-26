@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -69,13 +70,14 @@ func TestTest(t *testing.T) {
 			t.Errorf("status %d counted as accepted", apprise.status)
 		}
 	}
-	if err := newNotifier(t.Context(), settings).Test(t.Context(), config.Notifications{}); err != ErrOff { //nolint:errorlint // it is never wrapped
+	if err := newNotifier(t.Context(), settings).Test(t.Context(), config.Notifications{}); !errors.Is(err, ErrOff) {
 		t.Errorf("got %v", err)
 	}
 }
 
 func TestErrorsHideTheAddress(t *testing.T) {
-	err := newNotifier(t.Context(), config.Notifications{}).Test(t.Context(), config.Notifications{URL: "http://user:hunter2@127.0.0.1:1/notify/secretkey"})
+	settings := config.Notifications{URL: "http://user:hunter2@127.0.0.1:1/notify/secretkey"}
+	err := newNotifier(t.Context(), config.Notifications{}).Test(t.Context(), settings)
 	if err == nil || strings.Contains(err.Error(), "hunter2") || strings.Contains(err.Error(), "secretkey") {
 		t.Errorf("got %v", err)
 	}
@@ -112,7 +114,8 @@ func TestBody(t *testing.T) {
 		{Name: "a\n# [b](http://evil) @everyone", Details: []Detail{{"IP", "192.0.2.1"}, {"DNS", ""}, {"Vendor", "<b> `x`"}}},
 		{Name: strings.Repeat("é", 100)},
 	}}
-	want := "Hello.\n\n[Open LANCensus](https://lan/devices/1)\n\n### a # (b)(http://evil) @\u200beveryone\n- IP: 192.0.2.1\n- Vendor: ‹b› 'x'\n\n### " +
+	want := "Hello.\n\n[Open LANCensus](https://lan/devices/1)\n\n### a # (b)(http://evil) @\u200beveryone\n" +
+		"- IP: 192.0.2.1\n- Vendor: ‹b› 'x'\n\n### " +
 		strings.Repeat("é", 59) + "…"
 	if got := m.body("https://lan"); got != want {
 		t.Errorf("got %s", got)

@@ -97,19 +97,21 @@ func workingItem(s TargetState) notify.Item {
 	return item
 }
 
+// findTarget returns a target's state, or nil if it wasn't scanned.
+func findTarget(states []TargetState, target string) *TargetState {
+	if i := slices.IndexFunc(states, func(s TargetState) bool { return s.Target == target }); i >= 0 {
+		return &states[i]
+	}
+	return nil
+}
+
 // scanningMessages compares two rounds of scans, and tells which targets began to fail or work again.
 func scanningMessages(before, now []TargetState) []eventMessage {
-	find := func(states []TargetState, target string) *TargetState {
-		if i := slices.IndexFunc(states, func(s TargetState) bool { return s.Target == target }); i >= 0 {
-			return &states[i]
-		}
-		return nil
-	}
 	failed := notify.Message{Kind: notify.Failure, Title: "Scanning fails", Text: "Devices there can't be watched until it works.", Path: "/settings"}
 	works := notify.Message{Kind: notify.Success, Title: "Scanning works again", Path: "/settings"}
 	allWork := true
 	for _, s := range now {
-		old := find(before, s.Target)
+		old := findTarget(before, s.Target)
 		failedBefore := old != nil && old.Error != ""
 		if s.Error != "" {
 			allWork = false
@@ -123,7 +125,7 @@ func scanningMessages(before, now []TargetState) []eventMessage {
 	}
 	// An interface without an address fails under its own name, and works under the name of its subnet
 	for _, s := range before {
-		if allWork && s.Error != "" && find(now, s.Target) == nil {
+		if allWork && s.Error != "" && findTarget(now, s.Target) == nil {
 			works.Items = append(works.Items, workingItem(s))
 		}
 	}

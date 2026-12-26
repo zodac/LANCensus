@@ -68,8 +68,8 @@ func TestClosingAFullListener(t *testing.T) {
 	listener := limitConnections(inner, 0, time.Minute)
 	done := make(chan error, 1)
 	go func() {
-		_, err := listener.Accept()
-		done <- err
+		_, refused := listener.Accept()
+		done <- refused
 	}()
 	if err = errors.Join(listener.Close(), listener.Close()); err != nil {
 		t.Error(err)

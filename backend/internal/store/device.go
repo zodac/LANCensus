@@ -209,7 +209,7 @@ func macStatus(present bool, addresses []Address) Status {
 
 // summarise fills in what a device takes from its MACs.
 func (d *Device) summarise() {
-	var all, current, latest []Address
+	var all []Address
 	for _, m := range d.MACs {
 		all = append(all, m.Addresses...)
 		d.FirstSeen = earlier(d.FirstSeen, m.FirstSeen)
@@ -217,25 +217,32 @@ func (d *Device) summarise() {
 		if d.LastSeen == nil || (m.LastSeen != nil && m.LastSeen.After(*d.LastSeen)) {
 			d.LastSeen = m.LastSeen
 		}
-		for _, a := range m.Addresses {
-			if a.covered && a.missed == 0 {
-				current = append(current, a)
-			}
-			if len(latest) > 0 && a.LastSeen.After(latest[0].LastSeen) {
-				latest = nil
-			}
-			if len(latest) == 0 || a.LastSeen.Equal(latest[0].LastSeen) {
-				latest = append(latest, a)
-			}
-		}
 	}
 	d.Status = macStatus(d.OnlineSince != nil, all)
+	d.IP = shownIP(all)
+}
+
+// shownIP is the lowest address that answered the latest scan. If none did, it is the lowest of those seen last.
+func shownIP(all []Address) string {
+	var current, latest []Address
+	for _, a := range all {
+		if a.covered && a.missed == 0 {
+			current = append(current, a)
+		}
+		if len(latest) > 0 && a.LastSeen.After(latest[0].LastSeen) {
+			latest = nil
+		}
+		if len(latest) == 0 || a.LastSeen.Equal(latest[0].LastSeen) {
+			latest = append(latest, a)
+		}
+	}
 	if len(current) == 0 {
 		current = latest
 	}
-	if len(current) > 0 {
-		d.IP = slices.MinFunc(current, func(a, b Address) int { return compareIPs(a.IP, b.IP) }).IP
+	if len(current) == 0 {
+		return ""
 	}
+	return slices.MinFunc(current, func(a, b Address) int { return compareIPs(a.IP, b.IP) }).IP
 }
 
 func earlier(a, b *time.Time) *time.Time {
@@ -263,9 +270,9 @@ func (s *Store) AddDevice(ctx context.Context, mac, name, vendor string) (id int
 		return 0, false, err
 	}
 	err = s.membership(ctx, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, "SELECT device_id FROM device_mac WHERE mac = $1::text::macaddr", mac).Scan(&id)
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return err
+		existing := tx.QueryRow(ctx, "SELECT device_id FROM device_mac WHERE mac = $1::text::macaddr", mac).Scan(&id)
+		if !errors.Is(existing, pgx.ErrNoRows) {
+			return existing
 		}
 		created = true
 		// Known, as somebody just typed it in
@@ -382,12 +389,12 @@ func (s *Store) Merge(ctx context.Context, id int64, others []int64) error {
 
 // Split moves one of a device's MACs to a new device, and returns that one's ID.
 func (s *Store) Split(ctx context.Context, id int64, mac string) (int64, error) {
-	mac, err := ParseMAC(mac)
-	if err != nil {
-		return 0, err
+	mac, invalid := ParseMAC(mac)
+	if invalid != nil {
+		return 0, invalid
 	}
 	var created int64
-	err = s.membership(ctx, func(tx pgx.Tx) error {
+	err := s.membership(ctx, func(tx pgx.Tx) error {
 		var total, matching int
 		if err := tx.QueryRow(ctx, `
 			SELECT count(*), count(*) FILTER (WHERE mac = $2::text::macaddr) FROM device_mac WHERE device_id = $1`,

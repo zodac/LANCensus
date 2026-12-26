@@ -39,12 +39,6 @@ type fakeNetwork struct {
 	hold                 time.Duration
 }
 
-func (f *fakeNetwork) set(change func()) {
-	f.lock.Lock()
-	defer f.lock.Unlock()
-	change()
-}
-
 func (f *fakeNetwork) DefaultInterface() (string, error) {
 	f.lock.Lock()
 	defer f.lock.Unlock()
@@ -74,6 +68,12 @@ func (f *fakeNetwork) Scan(_ context.Context, target arp.Target) ([]arp.Reply, e
 		}
 	}
 	return replies, f.scanError
+}
+
+func (f *fakeNetwork) set(change func()) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	change()
 }
 
 type fakeNotifier chan eventMessage
@@ -352,7 +352,8 @@ func TestFailuresAreReported(t *testing.T) {
 		t.Helper()
 		m.scanAll(t.Context(), scheduledScan)
 		targets := m.State().Targets
-		if len(targets) != 1 || targets[0].Target != "eth0:192.168.1.0/24" || targets[0].Error != wantError || (targets[0].FailingSince != nil) != (wantError != "") {
+		if len(targets) != 1 || targets[0].Target != "eth0:192.168.1.0/24" || targets[0].Error != wantError ||
+			(targets[0].FailingSince != nil) != (wantError != "") {
 			t.Errorf("%s: got %+v", what, targets)
 		}
 		devices, err := s.Devices(t.Context(), time.Now(), m.Rules())
@@ -379,7 +380,9 @@ func TestFailuresAreReported(t *testing.T) {
 	}
 	network.set(func() { network.routeError, network.subnetError = nil, nil })
 	check("working again", "")
-	for text, want := range map[string]int{"error=broken": 1, "error=unplugged": 1, `error="no route"`: 1, "works again": 1, "targets=eth0:192.168.1.0/24": 1} {
+	for text, want := range map[string]int{
+		"error=broken": 1, "error=unplugged": 1, `error="no route"`: 1, "works again": 1, "targets=eth0:192.168.1.0/24": 1,
+	} {
 		if got := logged.count(text); got != want {
 			t.Errorf("%s is in the log %d times, want %d", text, got, want)
 		}
@@ -413,7 +416,12 @@ func TestOneMessageForOneScan(t *testing.T) {
 		}
 	})
 	sent := round(t, m, notifier, "new: 2 new devices [phone.lan, 02:00:00:00:00:02]")
-	want := []notify.Detail{{Label: "IP", Value: "192.168.1.2"}, {Label: "MAC", Value: "02:00:00:00:00:01"}, {Label: "Vendor", Value: "Maker"}, {Label: "Interface", Value: "eth0"}}
+	want := []notify.Detail{
+		{Label: "IP", Value: "192.168.1.2"},
+		{Label: "MAC", Value: "02:00:00:00:00:01"},
+		{Label: "Vendor", Value: "Maker"},
+		{Label: "Interface", Value: "eth0"},
+	}
 	if got := sent[0].message; !slices.Equal(got.Items[0].Details, want) || got.Path != "" {
 		t.Errorf("sent %+v", got)
 	}
@@ -481,7 +489,8 @@ func TestAddressChangesAreSent(t *testing.T) {
 	}
 	network.set(func() { network.replies = append(answers(1, "192.168.1.20"), answers(2, "192.168.1.30")...) })
 	sent := round(t, m, notifier, "ip-changed: NAS has a new IP address [NAS]") // and it isn't a new device
-	if got := sent[0].message; got.Items[0].Details[0].Value != "192.168.1.20" || got.Items[0].Details[1].Value != "192.168.1.2" || got.Path != "/devices/1" {
+	if got := sent[0].message; got.Items[0].Details[0].Value != "192.168.1.20" ||
+		got.Items[0].Details[1].Value != "192.168.1.2" || got.Path != "/devices/1" {
 		t.Errorf("sent %+v", got)
 	}
 	round(t, m, notifier)
@@ -505,7 +514,11 @@ func TestFailuresAreSentOnce(t *testing.T) {
 }
 
 func TestAlertMessages(t *testing.T) {
-	alerts := []store.Alert{{Device: 1, Name: "NAS", MAC: "02:00:00:00:00:0a"}, {Device: 2, MAC: "02:00:00:00:00:0b", Online: true}, {Device: 3, Name: "TV", Online: true}}
+	alerts := []store.Alert{
+		{Device: 1, Name: "NAS", MAC: "02:00:00:00:00:0a"},
+		{Device: 2, MAC: "02:00:00:00:00:0b", Online: true},
+		{Device: 3, Name: "TV", Online: true},
+	}
 	got := []string{}
 	for _, m := range alertMessages(alerts, 24) {
 		got = append(got, summary(m)+m.message.Path)

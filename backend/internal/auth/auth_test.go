@@ -209,7 +209,8 @@ func TestSignIn(t *testing.T) {
 		t.Fatalf("ended at %s", got)
 	}
 	s := a.only()
-	if s.Issuer != i.server.URL || s.Subject != "42" || s.Name != "Zoë" || s.Role != Admin || time.Until(s.ExpiresAt).Round(time.Minute) != 12*time.Hour {
+	if s.Issuer != i.server.URL || s.Subject != "42" || s.Name != "Zoë" || s.Role != Admin ||
+		time.Until(s.ExpiresAt).Round(time.Minute) != 12*time.Hour {
 		t.Errorf("got %+v", s)
 	}
 
@@ -338,7 +339,9 @@ func TestExchangesAreLimited(t *testing.T) {
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/token" {
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]string{"issuer": server.URL, "token_endpoint": server.URL + "/token"})
+			if err := json.NewEncoder(w).Encode(map[string]string{"issuer": server.URL, "token_endpoint": server.URL + "/token"}); err != nil {
+				t.Error(err)
+			}
 			return
 		}
 		arrived <- struct{}{}
@@ -373,7 +376,7 @@ func TestProviderDown(t *testing.T) {
 	i := newIssuer(t)
 	i.token["groups"] = []string{"admins"}
 	a := newApp(t, "http://127.0.0.1:1", nil)
-	a.Check()
+	a.Check(t.Context())
 	if got := a.open(a.server.URL + "/auth/login"); got != "/?sign-in=unreachable" {
 		t.Errorf("ended at %s", got)
 	}
@@ -395,7 +398,7 @@ func TestSignInsShareAnAttempt(t *testing.T) {
 	p := newProvider(config.OIDC{IssuerURL: server.URL}, "")
 	failures := make(chan error, visitors)
 	discover := func() {
-		_, err := p.discover()
+		_, err := p.discover(t.Context())
 		failures <- err
 	}
 	go discover()

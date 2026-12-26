@@ -122,7 +122,8 @@ func TestMe(t *testing.T) {
 	if got := s.ask("GET", "/api/me", "", 200); strings.TrimSpace(got) != `{"signIn":false,"oidc":false,"provider":"","password":false,"user":null}` {
 		t.Errorf("got %s", got)
 	}
-	s.api.Auth = auth.New(config.OIDC{Enabled: true, IssuerURL: testIssuer, ProviderName: "Authelia"}, config.Password{}, "http://app.example", time.Hour, s.api.Store)
+	s.api.Auth = auth.New(config.OIDC{Enabled: true, IssuerURL: testIssuer, ProviderName: "Authelia"}, config.Password{},
+		"http://app.example", time.Hour, s.api.Store)
 	id := sha256.Sum256([]byte("x"))
 	if err := s.api.Store.SaveSession(t.Context(), id[:],
 		auth.Session{Issuer: testIssuer, Name: "Zoë", Role: auth.Viewer, ExpiresAt: time.Now().Add(time.Hour)}, time.Now()); err != nil {
@@ -136,7 +137,8 @@ func TestMe(t *testing.T) {
 		handler.ServeHTTP(recorder, request)
 		return strings.TrimSpace(recorder.Body.String())
 	}
-	if got := ask("GET", "/api/me"); got != `{"signIn":true,"oidc":true,"provider":"Authelia","password":false,"user":{"name":"Zoë","role":"viewer"}}` {
+	want := `{"signIn":true,"oidc":true,"provider":"Authelia","password":false,"user":{"name":"Zoë","role":"viewer"}}`
+	if got := ask("GET", "/api/me"); got != want {
 		t.Errorf("got %s", got)
 	}
 	if got := ask("POST", "/auth/logout"); got != `{"to":"/?sign-in=out"}` {
@@ -159,10 +161,12 @@ func TestPasswordAPI(t *testing.T) {
 		handler.ServeHTTP(recorder, request)
 		return recorder
 	}
-	if got := ask("POST", "/auth/password", `{"username":"boss","password":"wrong"}`, ""); got.Code != http.StatusForbidden || got.Header().Get("Set-Cookie") != "" {
+	if got := ask("POST", "/auth/password", `{"username":"boss","password":"wrong"}`, ""); got.Code != http.StatusForbidden ||
+		got.Header().Get("Set-Cookie") != "" {
 		t.Errorf("got %d %s", got.Code, got.Body)
 	}
-	if got := ask("GET", "/api/me", "", ""); strings.TrimSpace(got.Body.String()) != `{"signIn":true,"oidc":false,"provider":"","password":true,"user":null}` {
+	want := `{"signIn":true,"oidc":false,"provider":"","password":true,"user":null}`
+	if got := ask("GET", "/api/me", "", ""); strings.TrimSpace(got.Body.String()) != want {
 		t.Errorf("got %s", got.Body)
 	}
 	if got := ask("GET", "/auth/login", "", ""); got.Code == http.StatusSeeOther || got.Code == http.StatusInternalServerError {

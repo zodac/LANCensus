@@ -80,7 +80,7 @@ func (a *API) scanPorts(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK)
 	_ = controller.Flush()
-	if err = a.Ports.Scan(r.Context(), ip, first, last, func(port uint16) { send(map[string]uint16{"port": port}) }); err == nil {
+	if err := a.Ports.Scan(r.Context(), ip, first, last, func(port uint16) { send(map[string]uint16{"port": port}) }); err == nil {
 		send(map[string]bool{"done": true})
 	}
 }

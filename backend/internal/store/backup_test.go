@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -70,7 +71,8 @@ func fill(f fixture) Backup {
 	}
 	name, vendor, notes, on := `AC/DC "laptop"`, "Tom & Jerry", "one\ntwo", true
 	if err = f.UpdateDevice(t.Context(), laptop.ID, Changes{
-		Name: &name, VendorName: &vendor, Notes: &notes, Known: &on, Muted: &on, DeviceTypeID: to(&deviceType.ID), OwnerID: to(&owner.ID), RoomID: to(&room.ID),
+		Name: &name, VendorName: &vendor, Notes: &notes, Known: &on, Muted: &on,
+		DeviceTypeID: to(&deviceType.ID), OwnerID: to(&owner.ID), RoomID: to(&room.ID),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +88,8 @@ func TestBackupOnAFreshSystem(t *testing.T) {
 	if b.Devices[0].Room != "Küche" || b.Devices[1].Room != "" {
 		t.Errorf("rooms: got %s", content)
 	}
-	if len(b.Devices) != 2 || len(b.Devices[0].MACs) != 2 || b.Devices[0].DeviceType != "Büro / PC" || b.Devices[1].Known || !b.Devices[0].Muted || b.Devices[1].Muted {
+	if len(b.Devices) != 2 || len(b.Devices[0].MACs) != 2 || b.Devices[0].DeviceType != "Büro / PC" ||
+		b.Devices[1].Known || !b.Devices[0].Muted || b.Devices[1].Muted {
 		t.Fatalf("got %s", content)
 	}
 
@@ -123,14 +126,14 @@ func TestRestoredTwice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(again) != string(content) {
+	if !bytes.Equal(again, content) {
 		t.Errorf("a backup of the restored system differs:\n%s\n%s", content, again)
 	}
 	// A second time changes nothing
 	if done := fresh.restore(read, at(5)); done != (Restored{Updated: 2}) {
 		t.Errorf("got %+v", done)
 	}
-	if again, err = json.Marshal(fresh.backup()); err != nil || string(again) != string(content) {
+	if again, err = json.Marshal(fresh.backup()); err != nil || !bytes.Equal(again, content) {
 		t.Errorf("a second restore changed something: %s, error %v", again, err)
 	}
 }
@@ -148,7 +151,8 @@ func TestRestoreAfterAScan(t *testing.T) {
 		t.Errorf("got %+v", done)
 	}
 	laptop := f.deviceOf(11, macA)
-	if laptop.Name != `AC/DC "laptop"` || !laptop.Known || laptop.VendorName != "Tom & Jerry" || laptop.Notes != "one\ntwo" || len(laptop.MACs) != 2 || laptop.OwnerID == nil || laptop.RoomID == nil {
+	if laptop.Name != `AC/DC "laptop"` || !laptop.Known || laptop.VendorName != "Tom & Jerry" || laptop.Notes != "one\ntwo" ||
+		len(laptop.MACs) != 2 || laptop.OwnerID == nil || laptop.RoomID == nil {
 		t.Errorf("got %+v", laptop)
 	}
 	if laptop.Status != Online || laptop.IP != "192.168.1.50" || !laptop.FirstSeen.Equal(at(0)) || !laptop.LastSeen.Equal(at(10)) {

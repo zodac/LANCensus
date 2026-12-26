@@ -51,8 +51,8 @@ func run(args []string) error {
 			return err
 		}
 	}
-	fmt.Printf("%d prefixes\n", len(names))
-	return errors.Join(writer.Close(), output.Close())
+	_, err = fmt.Fprintf(os.Stdout, "%d prefixes\n", len(names))
+	return errors.Join(err, writer.Close(), output.Close())
 }
 
 // read adds a file's prefixes. Its columns are the registry, the prefix in hexadecimal, the name and the address.

@@ -24,11 +24,13 @@ var ErrNotFound = errors.New("not found")
 // InvalidError is a request that can never work. Its text is for the user.
 type InvalidError string
 
+// Error returns the text.
 func (e InvalidError) Error() string { return string(e) }
 
 // ConflictError is a request that doesn't fit the current state. Its text is for the user.
 type ConflictError string
 
+// Error returns the text.
 func (e ConflictError) Error() string { return string(e) }
 
 const (

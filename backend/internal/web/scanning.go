@@ -14,11 +14,12 @@ func (a *API) status(r *http.Request) (int, any, error) {
 		newer = a.Newer()
 	}
 	return http.StatusOK, struct {
+		monitor.State
+
 		Version      string `json:"version"`
 		NewerVersion string `json:"newerVersion"` // only for administrators
 		ScanInterval string `json:"scanInterval"`
-		monitor.State
-	}{a.Version, newer, a.Scans.Interval().String(), a.Scans.State()}, nil
+	}{a.Scans.State(), a.Version, newer, a.Scans.Interval().String()}, nil
 }
 
 func (a *API) scanNow(*http.Request) (int, any, error) {

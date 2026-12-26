@@ -44,7 +44,8 @@ func TestDefaults(t *testing.T) {
 	if c.ScanInterval != schedule.Every(5*time.Minute) || c.OfflineAfterMissedScans != 3 || c.PresenceRetentionDays != 365 {
 		t.Errorf("interval %v, missed scans %d, retention %d", c.ScanInterval, c.OfflineAfterMissedScans, c.PresenceRetentionDays)
 	}
-	if len(c.Interfaces) != 0 || len(c.Scans) != 0 || len(c.Owners) != 0 || len(c.Rooms) != 0 || len(c.DeviceTypes) == 0 || c.Title != "LANCensus" || c.UpdateCheck {
+	if len(c.Interfaces) != 0 || len(c.Scans) != 0 || len(c.Owners) != 0 || len(c.Rooms) != 0 ||
+		len(c.DeviceTypes) == 0 || c.Title != "LANCensus" || c.UpdateCheck {
 		t.Errorf("unexpected defaults: %+v", c)
 	}
 	if want := []string{"openid", "email", "groups", "profile"}; !slices.Equal(c.OIDC.Scopes, want) {
@@ -62,7 +63,8 @@ func TestValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Listen != "127.0.0.1:9000" || c.Location.String() != "Europe/Berlin" || c.LogLevel != slog.LevelDebug || c.ScanInterval != schedule.Every(30*time.Second) {
+	if c.Listen != "127.0.0.1:9000" || c.Location.String() != "Europe/Berlin" || c.LogLevel != slog.LevelDebug ||
+		c.ScanInterval != schedule.Every(30*time.Second) {
 		t.Errorf("unexpected values: %+v", c)
 	}
 	if !slices.Equal(c.Interfaces, []string{"eth0", "wlan0"}) || !slices.Equal(c.Owners, []string{"Ann", "Bob"}) {
@@ -190,7 +192,8 @@ func TestDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := c.Database.ConnConfig
-	if got.Host != "127.0.0.1" || got.Port != 5432 || got.Database != "lancensus" || got.User != "lancensus" || got.TLSConfig != nil || c.Database.MaxConns != databaseConnections {
+	if got.Host != "127.0.0.1" || got.Port != 5432 || got.Database != "lancensus" || got.User != "lancensus" ||
+		got.TLSConfig != nil || c.Database.MaxConns != databaseConnections {
 		t.Errorf("unexpected defaults: %s:%d, %s, %s", got.Host, got.Port, got.Database, got.User)
 	}
 	if mode := got.RuntimeParams["plan_cache_mode"]; mode != "force_custom_plan" {
@@ -199,12 +202,14 @@ func TestDatabase(t *testing.T) {
 	// Nothing needs escaping
 	const special = `p@ss:w/o?r#d%zz &=+'"\$ö`
 	for _, host := range []string{"db.example.com", "lancensus-db", "fd00::1"} {
-		c, err = loadWith("DB_HOST", host, "DB_PORT", "6000", "DB_NAME", "my/db?x", "DB_USER", "a@b:c", "DB_PASSWORD", special, "DB_SSL_MODE", "require")
+		c, err = loadWith("DB_HOST", host, "DB_PORT", "6000", "DB_NAME", "my/db?x", "DB_USER", "a@b:c",
+			"DB_PASSWORD", special, "DB_SSL_MODE", "require")
 		if err != nil {
 			t.Fatal(err)
 		}
 		got = c.Database.ConnConfig
-		if got.Host != host || got.Port != 6000 || got.Database != "my/db?x" || got.User != "a@b:c" || got.Password != special || got.TLSConfig == nil {
+		if got.Host != host || got.Port != 6000 || got.Database != "my/db?x" || got.User != "a@b:c" ||
+			got.Password != special || got.TLSConfig == nil {
 			t.Errorf("got %s:%d, %s, %s, %s", got.Host, got.Port, got.Database, got.User, got.Password)
 		}
 	}

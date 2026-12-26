@@ -202,9 +202,9 @@ func (s *Store) Nameless(ctx context.Context) ([]Sighting, error) {
 	nameless := []Sighting{}
 	var mac, ip string
 	if _, err = pgx.ForEachRow(rows, []any{&mac, &ip}, func() error {
-		address, err := netip.ParseAddr(ip)
+		address, invalid := netip.ParseAddr(ip)
 		nameless = append(nameless, Sighting{MAC: mac, IP: address})
-		return err
+		return invalid
 	}); err != nil {
 		return nil, fmt.Errorf("find the MACs without a DNS name: %w", err)
 	}

@@ -160,10 +160,10 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		Favicon:                 r.image("APP_FAVICON"),
 	}
 	if c.OIDC.Enabled && r.text("APP_URL", "") == "" {
-		r.problem("APP_URL", "is required when OIDC_ENABLED is true")
+		r.problemf("APP_URL", "is required when OIDC_ENABLED is true")
 	}
 	if address, err := url.Parse(c.AppURL); c.OIDC.Enabled && err == nil && address.Scheme == "http" { // address refuses all but http and https
-		r.problem("APP_URL", "must start with https:// when OIDC_ENABLED is true: over http, others could read the sign-in cookie")
+		r.problemf("APP_URL", "must start with https:// when OIDC_ENABLED is true: over http, others could read the sign-in cookie")
 	}
 	if len(r.problems) > 0 {
 		return Config{}, errors.Join(r.problems...)
@@ -177,7 +177,7 @@ type reader struct {
 	problems []error
 }
 
-func (r *reader) problem(name, format string, args ...any) {
+func (r *reader) problemf(name, format string, args ...any) {
 	r.problems = append(r.problems, fmt.Errorf("%s "+format, append([]any{name}, args...)...))
 }
 
@@ -194,16 +194,16 @@ func (r *reader) secret(name string) string {
 		return value
 	}
 	if value != "" {
-		r.problem(name, "and %s_FILE are both set: use one", name)
+		r.problemf(name, "and %s_FILE are both set: use one", name)
 		return ""
 	}
 	content, err := os.ReadFile(path) // #nosec G304 G703 -- the path is the administrator's own setting
 	if err != nil {
-		r.problem(name+"_FILE", "can't be read: %v", err)
+		r.problemf(name+"_FILE", "can't be read: %v", err)
 		return ""
 	}
 	if value = strings.TrimSpace(string(content)); value == "" {
-		r.problem(name+"_FILE", "names an empty file: %s", path)
+		r.problemf(name+"_FILE", "names an empty file: %s", path)
 	}
 	return value
 }
@@ -213,7 +213,7 @@ func (r *reader) number(name string, fallback, highest int) int {
 	value := r.text(name, strconv.Itoa(fallback))
 	number, err := strconv.Atoi(value)
 	if err != nil || number < 1 || number > highest {
-		r.problem(name, "must be a whole number from 1 to %d, not %q", highest, value)
+		r.problemf(name, "must be a whole number from 1 to %d, not %q", highest, value)
 		return fallback
 	}
 	return number
@@ -223,7 +223,7 @@ func (r *reader) number(name string, fallback, highest int) int {
 func (r *reader) length(name, fallback string) time.Duration {
 	length, ok := schedule.Length(r.text(name, fallback))
 	if !ok || length < shortestSession || length > longestSession {
-		r.problem(name, "must be a time from 5m to 365d, such as 30m, 12h or 7d")
+		r.problemf(name, "must be a time from 5m to 365d, such as 30m, 12h or 7d")
 	}
 	return length
 }
@@ -232,7 +232,7 @@ func (r *reader) schedule(name, fallback string) schedule.Schedule {
 	value := r.text(name, fallback)
 	parsed, err := schedule.Parse(value)
 	if err != nil {
-		r.problem(name, "%w, not %q", err, value)
+		r.problemf(name, "%w, not %q", err, value)
 	}
 	return parsed
 }
@@ -244,7 +244,7 @@ func (r *reader) boolean(name string) bool {
 	case "false":
 		return false
 	default:
-		r.problem(name, "must be true or false, not %q", value)
+		r.problemf(name, "must be true or false, not %q", value)
 		return false
 	}
 }
@@ -264,7 +264,7 @@ func (r *reader) unique(name string, items []string) []string {
 	seen := map[string]bool{}
 	for _, item := range items {
 		if seen[item] {
-			r.problem(name, "lists %q twice", item)
+			r.problemf(name, "lists %q twice", item)
 		}
 		seen[item] = true
 	}
@@ -275,10 +275,10 @@ func (r *reader) unique(name string, items []string) []string {
 func (r *reader) labels(name string, items []string) []string {
 	for _, item := range items {
 		if !utf8.ValidString(item) {
-			r.problem(name, "holds %q, which isn't valid UTF-8", item)
+			r.problemf(name, "holds %q, which isn't valid UTF-8", item)
 		}
 		if utf8.RuneCountInString(item) > LongestLabel {
-			r.problem(name, "holds a name longer than %d characters: %s", LongestLabel, item)
+			r.problemf(name, "holds a name longer than %d characters: %s", LongestLabel, item)
 		}
 	}
 	return r.unique(name, items)
@@ -290,7 +290,7 @@ func (r *reader) address(name, value string) string {
 		return ""
 	}
 	if !ValidAddress(value) {
-		r.problem(name, "must be a full address starting with http:// or https://")
+		r.problemf(name, "must be a full address starting with http:// or https://")
 		return ""
 	}
 	return value
@@ -305,17 +305,17 @@ func (r *reader) image(name string) *Image {
 	info, err := os.Stat(path)
 	switch {
 	case err != nil:
-		r.problem(name, "must name a mounted file: %v", err)
+		r.problemf(name, "must name a mounted file: %v", err)
 	case !info.Mode().IsRegular():
-		r.problem(name, "must name a file, and %s isn't one", path)
+		r.problemf(name, "must name a file, and %s isn't one", path)
 	case kind == "":
-		r.problem(name, "must name a .svg, .png, .webp, .jpg, .gif or .ico file, not %s", path)
+		r.problemf(name, "must name a .svg, .png, .webp, .jpg, .gif or .ico file, not %s", path)
 	case info.Size() > largestImage:
-		r.problem(name, "names a file larger than 1 MB: %s", path)
+		r.problemf(name, "names a file larger than 1 MB: %s", path)
 	default:
 		content, err := os.ReadFile(path) // #nosec G304 G703 -- the path is the administrator's own setting
 		if err != nil {
-			r.problem(name, "can't be read: %v", err)
+			r.problemf(name, "can't be read: %v", err)
 			return nil
 		}
 		return &Image{Type: kind, Content: content}
@@ -327,18 +327,18 @@ func (r *reader) database() *pgxpool.Config {
 	before := len(r.problems)
 	host := r.text("DB_HOST", "127.0.0.1")
 	if _, err := netip.ParseAddr(host); err != nil && strings.ContainsAny(host, "/:@,?#%[] \t\n") {
-		r.problem("DB_HOST", "must be a host name or an IP address alone, without a port, not %q", host)
+		r.problemf("DB_HOST", "must be a host name or an IP address alone, without a port, not %q", host)
 	}
 	port := r.number("DB_PORT", 5432, 65_535)
 	name, user := r.text("DB_NAME", "lancensus"), r.text("DB_USER", "lancensus")
 	mode := r.text("DB_SSL_MODE", "disable")
 	if !slices.Contains(sslModes, mode) {
-		r.problem("DB_SSL_MODE", "must be one of %s, not %q", strings.Join(sslModes, ", "), mode)
+		r.problemf("DB_SSL_MODE", "must be one of %s, not %q", strings.Join(sslModes, ", "), mode)
 	}
 	beforePassword := len(r.problems)
 	password := r.secret("DB_PASSWORD")
 	if password == "" && len(r.problems) == beforePassword {
-		r.problem("DB_PASSWORD", "is required")
+		r.problemf("DB_PASSWORD", "is required")
 	}
 	if len(r.problems) > before {
 		return nil
@@ -351,7 +351,7 @@ func (r *reader) database() *pgxpool.Config {
 	parsed, err := pgxpool.ParseConfig(address.String())
 	if err != nil {
 		// Not the error itself, which repeats parts of the address
-		r.problem("DB_HOST", "and the other DB_ settings don't make a valid PostgreSQL address")
+		r.problemf("DB_HOST", "and the other DB_ settings don't make a valid PostgreSQL address")
 		return nil
 	}
 	parsed.MaxConns = databaseConnections
@@ -364,7 +364,7 @@ func (r *reader) database() *pgxpool.Config {
 func (r *reader) listen() string {
 	host := r.text("HOST", "0.0.0.0")
 	if _, err := netip.ParseAddr(host); err != nil {
-		r.problem("HOST", "must be an IP address, not %q", host)
+		r.problemf("HOST", "must be an IP address, not %q", host)
 	}
 	return net.JoinHostPort(host, strconv.Itoa(r.number("PORT", 8282, 65_535)))
 }
@@ -373,7 +373,7 @@ func (r *reader) location() *time.Location {
 	name := r.text("TZ", "UTC")
 	location, err := time.LoadLocation(name)
 	if err != nil {
-		r.problem("TZ", "must be a time zone such as Europe/London, not %q", name)
+		r.problemf("TZ", "must be a time zone such as Europe/London, not %q", name)
 		return time.UTC
 	}
 	return location
@@ -384,7 +384,7 @@ func (r *reader) logLevel() slog.Level {
 	value := r.text("LOG_LEVEL", "info")
 	level, ok := levels[strings.ToLower(value)]
 	if !ok {
-		r.problem("LOG_LEVEL", "must be DEBUG, INFO, WARN or ERROR, not %q", value)
+		r.problemf("LOG_LEVEL", "must be DEBUG, INFO, WARN or ERROR, not %q", value)
 	}
 	return level
 }
@@ -397,7 +397,7 @@ func (r *reader) interfaces() []string {
 	names := strings.Fields(r.text("NETWORK_INTERFACES_TO_SCAN", ""))
 	for _, name := range names {
 		if !validInterface(name) {
-			r.problem("NETWORK_INTERFACES_TO_SCAN", "holds %q, which can't be an interface name. Separate names with spaces", name)
+			r.problemf("NETWORK_INTERFACES_TO_SCAN", "holds %q, which can't be an interface name. Separate names with spaces", name)
 		}
 	}
 	return r.unique("NETWORK_INTERFACES_TO_SCAN", names)
@@ -410,11 +410,11 @@ func (r *reader) scans() []Scan {
 		prefix, err := netip.ParsePrefix(subnet)
 		switch {
 		case !validInterface(name) || err != nil || !prefix.Addr().Is4():
-			r.problem("ADDITIONAL_SUBNETS_TO_SCAN", "holds %q, which must look like eth0:192.168.5.0/24", item)
+			r.problemf("ADDITIONAL_SUBNETS_TO_SCAN", "holds %q, which must look like eth0:192.168.5.0/24", item)
 		case prefix != prefix.Masked():
-			r.problem("ADDITIONAL_SUBNETS_TO_SCAN", "holds %q: did you mean %s:%s?", item, name, prefix.Masked())
+			r.problemf("ADDITIONAL_SUBNETS_TO_SCAN", "holds %q: did you mean %s:%s?", item, name, prefix.Masked())
 		case prefix.Bits() < largestSubnetBits:
-			r.problem("ADDITIONAL_SUBNETS_TO_SCAN", "holds %q, which is too large to scan: the largest is a /%d", item, largestSubnetBits)
+			r.problemf("ADDITIONAL_SUBNETS_TO_SCAN", "holds %q, which is too large to scan: the largest is a /%d", item, largestSubnetBits)
 		default:
 			scans = append(scans, Scan{Interface: name, Subnet: prefix})
 		}
@@ -428,7 +428,7 @@ func (r *reader) deviceTypes() []DeviceType {
 		name, icon, found := strings.Cut(item, ":")
 		name, icon = strings.TrimSpace(name), strings.TrimSpace(icon)
 		if name == "" || !found || !ValidIcon(icon) {
-			r.problem("DEVICE_TYPES", "holds %q, which must be a name and an icon, such as Phone:smartphone", item)
+			r.problemf("DEVICE_TYPES", "holds %q, which must be a name and an icon, such as Phone:smartphone", item)
 			continue
 		}
 		deviceTypes, names = append(deviceTypes, DeviceType{Name: name, Icon: icon}), append(names, name)
@@ -445,10 +445,10 @@ func (r *reader) password() Password {
 		return p
 	}
 	if p.Username == "" {
-		r.problem("ADMIN_USERNAME", "is required when PASSWORD_AUTH_ENABLED is true")
+		r.problemf("ADMIN_USERNAME", "is required when PASSWORD_AUTH_ENABLED is true")
 	}
 	if len([]rune(p.Password)) < shortestPassword {
-		r.problem("ADMIN_PASSWORD", "must have at least %d characters when PASSWORD_AUTH_ENABLED is true", shortestPassword)
+		r.problemf("ADMIN_PASSWORD", "must have at least %d characters when PASSWORD_AUTH_ENABLED is true", shortestPassword)
 	}
 	return p
 }
@@ -474,14 +474,14 @@ func (r *reader) oidc() OIDC {
 	}
 	for _, name := range []string{"OIDC_ISSUER_URL", "OIDC_CLIENT_ID", "OIDC_ADMIN_GROUP"} {
 		if r.text(name, "") == "" {
-			r.problem(name, "is required when OIDC_ENABLED is true")
+			r.problemf(name, "is required when OIDC_ENABLED is true")
 		}
 	}
 	if r.text("OIDC_CLIENT_SECRET", "") == "" && r.text("OIDC_CLIENT_SECRET_FILE", "") == "" {
-		r.problem("OIDC_CLIENT_SECRET", "is required when OIDC_ENABLED is true")
+		r.problemf("OIDC_CLIENT_SECRET", "is required when OIDC_ENABLED is true")
 	}
 	if issuer, err := url.Parse(o.IssuerURL); err == nil && issuer.Scheme == "http" { // address refuses all but http and https
-		r.problem("OIDC_ISSUER_URL", "must start with https://: over http, others could change the provider's answers, and sign in as anybody")
+		r.problemf("OIDC_ISSUER_URL", "must start with https://: over http, others could change the provider's answers, and sign in as anybody")
 	}
 	return o
 }

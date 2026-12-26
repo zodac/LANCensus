@@ -11,6 +11,7 @@
 #                 markdown   markdownlint
 #                 compose    doc/docker-compose-example.yml is valid, with doc/.env.template
 #                 go         gofmt, go vet, go test -race with a real PostgreSQL, golangci-lint
+#                            with the rules of code-quality-config
 #                 frontend   types, ESLint, stylelint and unit tests
 #                 network    the scanner's packets, against another container on a Docker network
 #                 vuln       govulncheck: known vulnerabilities in the Go code the app really calls, and npm audit of the
@@ -36,6 +37,7 @@ GOVULNCHECK_VERSION="v1.11.0"
 POSTGRES_IMAGE="postgres:19.0-alpine"
 GRYPE_IMAGE="anchore/grype:v0.124.0"
 
+GOLANGCI_LINT_CONFIG="code-quality-config/go/.golangci.yml"
 SCRIPTS_DIR=".github/scripts"
 RUNTIME_IMAGE="lancensus:gate"
 CACHE_DIR="${GATE_CACHE_DIR:-${HOME}/.cache/lancensus-gate}"
@@ -59,6 +61,10 @@ in_go_image() {
 }
 
 step_go() {
+    if [[ ! -f "${GOLANGCI_LINT_CONFIG}" ]]; then
+        echo "❌ ${GOLANGCI_LINT_CONFIG} is missing: run \`git submodule update --init\`" >&2
+        exit 1
+    fi
     # The tests share the database's network, so it is at 127.0.0.1 to them and nothing is published
     local database="lancensus-gate-db-${$}"
     # shellcheck disable=SC2064  # expanded now, as the variable is gone by the time the trap runs
@@ -85,8 +91,8 @@ step_go() {
         go mod tidy -diff
         go vet ./...
         go test -race -count=1 ./...'  # -count=1: never a cached result, as the database is outside the cache
-    GO_DOCKER_ARGS=()
-    in_go_image "${GOLANGCI_LINT_IMAGE}" golangci-lint run ./...
+    GO_DOCKER_ARGS=(-v "${PWD}/${GOLANGCI_LINT_CONFIG}:/golangci.yml:ro")
+    in_go_image "${GOLANGCI_LINT_IMAGE}" golangci-lint run --config /golangci.yml ./...
 }
 
 step_network() {

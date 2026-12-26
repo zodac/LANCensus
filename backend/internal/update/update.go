@@ -18,14 +18,14 @@ import (
 
 const (
 	repository = "https://github.com/zodac/LANCensus"
-	// The list, as /releases/latest leaves out pre-releases
+	// The list, as /releases/latest leaves out pre-releases.
 	releases      = "https://api.github.com/repos/zodac/LANCensus/releases?per_page=30"
 	timeout       = 10 * time.Second
 	largestAnswer = 4 << 20
 )
 
 // A tag of anything else, such as readme-assets, isn't a version.
-var versionTag = regexp.MustCompile(`^v?([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})$`)
+var versionTag = regexp.MustCompile(`^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})$`)
 
 // Checker knows the newer release that Check found.
 type Checker struct {

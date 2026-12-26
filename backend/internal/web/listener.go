@@ -43,7 +43,7 @@ func (l *limitedListener) Accept() (net.Conn, error) {
 	connection, err := l.Listener.Accept()
 	if err != nil {
 		<-l.slots
-		return nil, err //nolint:wrapcheck // the server looks at what kind of error it is
+		return nil, err
 	}
 	return &limitedConnection{Conn: connection, stalled: l.stalled, free: sync.OnceFunc(func() { <-l.slots })}, nil
 }
@@ -63,12 +63,12 @@ func (c *limitedConnection) Write(content []byte) (int, error) {
 	for {
 		part := content[sent:min(len(content), sent+largestWrite)]
 		if err := c.SetWriteDeadline(time.Now().Add(c.stalled)); err != nil {
-			return sent, err //nolint:wrapcheck // as the connection itself would
+			return sent, err
 		}
 		n, err := c.Conn.Write(part)
 		sent += n
 		if err != nil || sent == len(content) {
-			return sent, err //nolint:wrapcheck // as above
+			return sent, err
 		}
 	}
 }
@@ -76,12 +76,12 @@ func (c *limitedConnection) Write(content []byte) (int, error) {
 // CloseWrite lets the server end a connection without cutting off its last answer, as it does with a plain TCP connection.
 func (c *limitedConnection) CloseWrite() error {
 	if tcp, ok := c.Conn.(*net.TCPConn); ok {
-		return tcp.CloseWrite() //nolint:wrapcheck // as above
+		return tcp.CloseWrite()
 	}
 	return nil
 }
 
 func (c *limitedConnection) Close() error {
 	defer c.free()
-	return c.Conn.Close() //nolint:wrapcheck // as above
+	return c.Conn.Close()
 }

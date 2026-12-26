@@ -168,7 +168,10 @@ func backupDevices(ctx context.Context, tx pgx.Tx) ([]BackupDevice, error) {
 		d          BackupDevice
 		m          BackupMAC
 	)
-	into := []any{&id, &d.Name, &d.DeviceType, &d.Owner, &d.Room, &d.VendorName, &d.Notes, &d.Known, &d.Muted, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen}
+	into := []any{
+		&id, &d.Name, &d.DeviceType, &d.Owner, &d.Room, &d.VendorName, &d.Notes, &d.Known, &d.Muted,
+		&m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen,
+	}
 	_, err = pgx.ForEachRow(rows, into, func() error {
 		if id != before {
 			before = id
@@ -235,7 +238,11 @@ func plainLabel(name string) error {
 }
 
 func (d *BackupDevice) check(deviceTypes, owners, rooms, macs map[string]bool) error {
-	if err := cmp.Or(validText("name", d.Name, longestName), validText("vendor", d.VendorName, longestName), validText("notes", d.Notes, longestNotes)); err != nil {
+	if err := cmp.Or(
+		validText("name", d.Name, longestName),
+		validText("vendor", d.VendorName, longestName),
+		validText("notes", d.Notes, longestNotes),
+	); err != nil {
 		return err
 	}
 	if !deviceTypes[d.DeviceType] {
@@ -251,31 +258,42 @@ func (d *BackupDevice) check(deviceTypes, owners, rooms, macs map[string]bool) e
 		return InvalidError("it has no MAC address")
 	}
 	for i := range d.MACs {
-		m := &d.MACs[i]
-		mac, err := ParseMAC(m.MAC)
-		if err = cmp.Or(err, validText("vendor", m.Vendor, longestName), validText("DNS name", m.DNSName, longestName)); err != nil {
+		if err := d.MACs[i].check(macs); err != nil {
 			return err
 		}
-		if macs[mac] {
-			return InvalidError("its MAC address " + strings.ToUpper(mac) + " is in the backup twice")
-		}
-		if (m.FirstSeen == nil) != (m.LastSeen == nil) || (m.FirstSeen != nil && m.LastSeen.Before(*m.FirstSeen)) {
-			return InvalidError("the dates of " + strings.ToUpper(mac) + " don't fit together")
-		}
-		for _, a := range m.Addresses {
-			if ip, err := netip.ParseAddr(a.IP); err != nil || !ip.Is4() {
-				return InvalidError(fmt.Sprintf("%q isn't an IPv4 address", a.IP))
-			}
-			if a.Target == "" || a.LastSeen.IsZero() {
-				return InvalidError("the address " + a.IP + " has no network or date")
-			}
-			if err = validText("network", a.Target, longestName); err != nil {
-				return err
-			}
-		}
-		macs[mac], m.MAC = true, mac
 	}
 	return nil
+}
+
+// check also writes the MAC in the usual way, and adds it to those that were already in the backup.
+func (m *BackupMAC) check(macs map[string]bool) error {
+	mac, err := ParseMAC(m.MAC)
+	if err = cmp.Or(err, validText("vendor", m.Vendor, longestName), validText("DNS name", m.DNSName, longestName)); err != nil {
+		return err
+	}
+	if macs[mac] {
+		return InvalidError("its MAC address " + strings.ToUpper(mac) + " is in the backup twice")
+	}
+	if (m.FirstSeen == nil) != (m.LastSeen == nil) || (m.FirstSeen != nil && m.LastSeen.Before(*m.FirstSeen)) {
+		return InvalidError("the dates of " + strings.ToUpper(mac) + " don't fit together")
+	}
+	for _, a := range m.Addresses {
+		if err := a.check(); err != nil {
+			return err
+		}
+	}
+	macs[mac], m.MAC = true, mac
+	return nil
+}
+
+func (a BackupAddress) check() error {
+	if ip, err := netip.ParseAddr(a.IP); err != nil || !ip.Is4() {
+		return InvalidError(fmt.Sprintf("%q isn't an IPv4 address", a.IP))
+	}
+	if a.Target == "" || a.LastSeen.IsZero() {
+		return InvalidError("the address " + a.IP + " has no network or date")
+	}
+	return validText("network", a.Target, longestName)
 }
 
 // Restore puts a backup into the database. The backup wins over the devices that have its MACs, which a first scan may have
@@ -304,7 +322,7 @@ func (s *Store) Restore(ctx context.Context, b Backup, now time.Time) (Restored,
 			}
 		}
 		// Those whose every MAC now belongs to a device of the backup
-		if _, err = tx.Exec(ctx, "DELETE FROM device d WHERE NOT EXISTS (SELECT FROM device_mac m WHERE m.device_id = d.id)"); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM device d WHERE NOT EXISTS (SELECT FROM device_mac m WHERE m.device_id = d.id)"); err != nil {
 			return fmt.Errorf("delete the devices that were taken over: %w", err)
 		}
 		return nil
@@ -326,7 +344,8 @@ func restoreLabels(ctx context.Context, tx pgx.Tx, b Backup) (labelIDs, error) {
 		var id int64
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO device_type (name, icon, colour) VALUES ($1, $2, $3)
-			ON CONFLICT (name) DO UPDATE SET icon = excluded.icon, colour = excluded.colour RETURNING id`, c.Name, c.Icon, c.Colour).Scan(&id); err != nil {
+			ON CONFLICT (name) DO UPDATE SET icon = excluded.icon, colour = excluded.colour RETURNING id`,
+			c.Name, c.Icon, c.Colour).Scan(&id); err != nil {
 			return labelIDs{}, fmt.Errorf("restore device type %q: %w", c.Name, err)
 		}
 		ids.deviceTypes[c.Name] = &id
@@ -379,7 +398,8 @@ func restoreDevice(
 	if _, err = tx.Exec(ctx, `
 		UPDATE device SET name = $2, device_type_id = $3, owner_id = $4, notes = $5, known = $6, muted = $7, room_id = $8, vendor_name = $9
 		WHERE id = $1`,
-		id, d.Name, labels.deviceTypes[d.DeviceType], labels.owners[d.Owner], d.Notes, d.Known, d.Muted, labels.rooms[d.Room], d.VendorName); err != nil {
+		id, d.Name, labels.deviceTypes[d.DeviceType], labels.owners[d.Owner], d.Notes, d.Known, d.Muted,
+		labels.rooms[d.Room], d.VendorName); err != nil {
 		return 0, false, err
 	}
 	for _, m := range d.MACs {

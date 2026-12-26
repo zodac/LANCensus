@@ -43,13 +43,13 @@ func newProvider(settings config.OIDC, callback string) *provider {
 }
 
 // discover asks the provider for its addresses, the first time that it can be reached. Sign-ins at the same time share one attempt.
-func (p *provider) discover() (*oidc.Provider, error) {
+func (p *provider) discover(ctx context.Context) (*oidc.Provider, error) {
 	if found := p.found.Load(); found != nil {
 		return found, nil
 	}
 	_, err, _ := p.attempts.Do("", func() (any, error) {
-		// Not a request's context, as what is found outlives the request. The client has a timeout
-		found, err := oidc.NewProvider(oidc.ClientContext(context.Background(), p.client), p.settings.IssuerURL)
+		// What is found outlives the request, and other requests may wait for it. The client has a timeout
+		found, err := oidc.NewProvider(oidc.ClientContext(context.WithoutCancel(ctx), p.client), p.settings.IssuerURL)
 		if err != nil {
 			return nil, fmt.Errorf("read the configuration of %s: %w", p.settings.IssuerURL, err)
 		}
@@ -66,8 +66,8 @@ func (p *provider) oauth(found *oidc.Provider) *oauth2.Config {
 	}
 }
 
-func (p *provider) signInURL(begun attempt) (string, error) {
-	found, err := p.discover()
+func (p *provider) signInURL(ctx context.Context, begun attempt) (string, error) {
+	found, err := p.discover(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -84,7 +84,7 @@ func (p *provider) finish(ctx context.Context, code string, begun attempt) (Sess
 	case <-waiting.Done():
 		return Session{}, errors.New("too many sign-ins at once")
 	}
-	found, err := p.discover()
+	found, err := p.discover(ctx)
 	if err != nil {
 		return Session{}, err
 	}

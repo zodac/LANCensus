@@ -152,7 +152,8 @@ func TestInterfaceNotBuilt(t *testing.T) {
 		t.Skip("a built interface is embedded")
 	}
 	recorder := httptest.NewRecorder()
-	Handler(fakeDatabase{}, &API{AppURL: testAppURL}, files).ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
+	Handler(fakeDatabase{}, &API{AppURL: testAppURL}, files).ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusNotFound {
 		t.Errorf("got %d", recorder.Code)
 	}

@@ -70,41 +70,55 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, files fs.FS) error {
 		return fmt.Errorf("list the migrations: %w", err)
 	}
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		// Held until the transaction ends, so that two copies starting together don't both migrate
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", migrationLock); err != nil {
-			return fmt.Errorf("lock the migrations: %w", err)
-		}
-		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migration (
-			version    integer     PRIMARY KEY,
-			applied_at timestamptz NOT NULL DEFAULT now()
-		)`); err != nil {
-			return fmt.Errorf("create the migration table: %w", err)
-		}
-		var current int
-		if err := tx.QueryRow(ctx, "SELECT coalesce(max(version), 0) FROM schema_migration").Scan(&current); err != nil {
-			return fmt.Errorf("read the database's version: %w", err)
+		current, err := prepare(ctx, tx)
+		if err != nil {
+			return err
 		}
 		if current > len(names) {
 			return fmt.Errorf("the database is at version %d, newer than this program's %d: use a newer LANCensus", current, len(names))
 		}
-		for i, name := range names {
-			version, err := versionOf(name)
-			if err != nil {
-				return err
-			}
-			if version != i+1 {
-				return fmt.Errorf("migration %s should be number %d", name, i+1)
-			}
-			if version <= current {
-				continue
-			}
-			if err := apply(ctx, tx, files, name, version); err != nil {
-				return fmt.Errorf("migration %s: %w", name, err)
-			}
-			slog.Debug("Applied a database migration", "name", name)
-		}
-		return nil
+		return applyNew(ctx, tx, files, names, current)
 	})
+}
+
+// applyNew runs the migrations that the database doesn't have yet.
+func applyNew(ctx context.Context, tx pgx.Tx, files fs.FS, names []string, current int) error {
+	for i, name := range names {
+		version, err := versionOf(name)
+		if err != nil {
+			return err
+		}
+		if version != i+1 {
+			return fmt.Errorf("migration %s should be number %d", name, i+1)
+		}
+		if version <= current {
+			continue
+		}
+		if err := apply(ctx, tx, files, name, version); err != nil {
+			return fmt.Errorf("migration %s: %w", name, err)
+		}
+		slog.Debug("Applied a database migration", "name", name)
+	}
+	return nil
+}
+
+// prepare lets no other copy migrate at the same time, and returns the version of the database.
+func prepare(ctx context.Context, tx pgx.Tx) (int, error) {
+	// Held until the transaction ends, so that two copies starting together don't both migrate
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", migrationLock); err != nil {
+		return 0, fmt.Errorf("lock the migrations: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migration (
+		version    integer     PRIMARY KEY,
+		applied_at timestamptz NOT NULL DEFAULT now()
+	)`); err != nil {
+		return 0, fmt.Errorf("create the migration table: %w", err)
+	}
+	var current int
+	if err := tx.QueryRow(ctx, "SELECT coalesce(max(version), 0) FROM schema_migration").Scan(&current); err != nil {
+		return 0, fmt.Errorf("read the database's version: %w", err)
+	}
+	return current, nil
 }
 
 func versionOf(name string) (int, error) {

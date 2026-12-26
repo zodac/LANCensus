@@ -71,7 +71,8 @@ func (s *Store) UpdateNotifications(ctx context.Context, c NotificationChanges) 
 		if err = CheckNotifications(n); err != nil {
 			return err
 		}
-		if _, err = tx.Exec(ctx, "UPDATE notification SET url = $1, tag = $2, events = $3, offline_hours = $4", n.URL, n.Tag, n.Events, n.OfflineHours); err != nil {
+		if _, err = tx.Exec(ctx, "UPDATE notification SET url = $1, tag = $2, events = $3, offline_hours = $4",
+			n.URL, n.Tag, n.Events, n.OfflineHours); err != nil {
 			return fmt.Errorf("change the notification settings: %w", err)
 		}
 		return nil

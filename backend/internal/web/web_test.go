@@ -37,7 +37,8 @@ func TestHealth(t *testing.T) {
 		{http.MethodGet, "/", nil, http.StatusNotFound},
 	} {
 		recorder := httptest.NewRecorder()
-		Handler(fakeDatabase{test.err}, &API{AppURL: testAppURL}, fstest.MapFS{}).ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), test.method, test.path, http.NoBody))
+		request := httptest.NewRequestWithContext(t.Context(), test.method, test.path, http.NoBody)
+		Handler(fakeDatabase{test.err}, &API{AppURL: testAppURL}, fstest.MapFS{}).ServeHTTP(recorder, request)
 		if recorder.Code != test.want {
 			t.Errorf("%s %s with error %v: got %d, want %d", test.method, test.path, test.err, recorder.Code, test.want)
 		}
@@ -179,7 +180,8 @@ func TestSlowBody(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = connection.SetDeadline(time.Now().Add(5 * time.Second))
-		_, err = fmt.Fprintf(connection, "POST %s HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n%s", test.path, test.body)
+		_, err = fmt.Fprintf(connection, "POST %s HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n%s",
+			test.path, test.body)
 		if err != nil {
 			t.Fatal(err)
 		}
