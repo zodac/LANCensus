@@ -28,10 +28,12 @@
 - **The README's screenshots aren't in git** (Decided). As in the owner's other projects they are files of a release, `readme-assets`, that isn't a
   software release. After each release a workflow takes them again, of the real app with invented devices, and replaces them in place. GitHub's
   "Immutable releases" setting must stay off for that.
+- **The README** follows diurnal's structure, and building and testing are in `CONTRIBUTING.md`. Keep it under 25,000 bytes with its links written
+  out in full (about 1.5 KB more than the file), as Docker Hub cuts off the rest.
 - Commit messages are `[Category] message`. Work on `main`, without feature branches.
 
 ## Licence
 
-BSD Zero Clause. LANCensus takes ideas and behaviour from WatchYourLAN (MIT) but none of its code, so its notice isn't needed. The README and the
-About page credit it, and Lucide (ISC and MIT), Chivo (OFL 1.1) and Swagger UI (Apache 2.0) too. The image carries the licence
-texts of everything compiled into the program.
+BSD Zero Clause. LANCensus takes ideas and behaviour from WatchYourLAN (MIT) and LanLens (a licence of its own) but none of their code, so no notice
+is needed. The README and the About page credit them as inspirations, and Lucide (ISC and MIT), Chivo (OFL 1.1) and Swagger UI (Apache 2.0) too.
+The image carries the licence texts of everything compiled into the program.

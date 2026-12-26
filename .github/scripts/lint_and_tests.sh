@@ -9,7 +9,7 @@
 #                 workflows  actionlint
 #                 shell      ShellCheck
 #                 markdown   markdownlint
-#                 compose    doc/docker-compose-example.yml is valid
+#                 compose    doc/docker-compose-example.yml is valid, with doc/.env.template
 #                 go         gofmt, go vet, go test -race with a real PostgreSQL, golangci-lint
 #                 frontend   types, ESLint, stylelint and unit tests
 #                 network    the scanner's packets, against another container on a Docker network
@@ -136,7 +136,7 @@ step_image() {
 }
 
 step_compose() {
-    POSTGRES_PASSWORD=gate docker compose --file doc/docker-compose-example.yml config --quiet
+    POSTGRES_PASSWORD=gate docker compose --file doc/docker-compose-example.yml --env-file doc/.env.template config --quiet
 }
 
 step_shell() {

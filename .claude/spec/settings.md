@@ -3,8 +3,11 @@
 Startup checks all of them and stops with one clear message that lists everything wrong. Secrets, marked †, also accept a `_FILE` variant naming a
 file, and setting both is an error. Unquoted numbers and booleans in a Compose file must work.
 
-The [README](../../README.md#settings) lists the variables with their purpose and default: add a new one there and in
+The [README](../../README.md#environment-variables) lists the variables with their purpose and default: add a new one there and in
 `doc/docker-compose-example.yml`. The root `docker-compose.yml` is somebody's own copy, and isn't in git.
+What is secret or personal (passwords, owners and rooms) comes from `.env`, whose template is `doc/.env.template` (Decided). It isn't an `env_file`,
+which would give each container all of it.
+
 This has only what the README leaves out.
 
 | Variable | Rule or reason |
@@ -13,9 +16,9 @@ This has only what the README leaves out.
 | `DB_PASSWORD` † | May hold any character |
 | `DB_SSL_MODE` | Off by default, as the database is on the same machine |
 | `PORT` | For the interface and the API. The app is on the host's network, so a common port like 8080 would often be taken |
-| `SCAN_INTERVAL` | A wait from `1s` to `24h`, or a cron schedule. Only for a new instance, or the first start after an update from 0.8.1 or earlier |
+| `SCAN_INTERVAL` | A wait from `1s` to `24h`, or a cron schedule. Only for a new instance |
 | `DEVICE_TYPES` | An unknown icon is drawn as a plain device, with a warning in the log. Each gets the next colour of the set |
-| `APPRISE_URL` †, `APPRISE_TAG`, `NOTIFY_EVENTS`, `NOTIFY_OFFLINE_HOURS` | Only for a new instance, or the first start after an update from 0.8 or earlier. The hours go up to 8760. The events are in [Notifications](notifications.md#notifications) |
+| `APPRISE_URL` †, `APPRISE_TAG`, `NOTIFY_EVENTS`, `NOTIFY_OFFLINE_HOURS` | Only for a new instance. The hours go up to 8760. The events are in [Notifications](notifications.md#notifications) |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` † | The provider's exact issuer, and the client registered there. Required with OIDC |
 | `OIDC_USER_GROUP`, `OIDC_ADMIN_GROUP` | Who may view, and who may edit. The admin group is required with OIDC |
 | `OIDC_GROUPS_CLAIM` | Default `groups`. Dots reach inside another claim, as in Keycloak's `realm_access.roles` |

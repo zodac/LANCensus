@@ -36,20 +36,20 @@ services:
       APP_UPDATE_CHECK_ENABLED: "false"  # ask GitHub once at each start whether there is a newer version, and show it to administrators
       APP_URL: ""      # how your browser reaches LANCensus, such as https://lancensus.example.com. OIDC needs it, with https
       HOST: "0.0.0.0"  # 127.0.0.1 if a reverse proxy on this machine is the only way in
-      LOG_LEVEL: "info"  # debug, info, warn or error
+      LOG_LEVEL: "INFO"  # DEBUG, INFO, WARN or ERROR, in capitals or not
       PORT: "8282"
       TZ: "UTC"  # such as Europe/London
-      # What to scan. Empty scans the network of this machine's default route
-      IFACES: ""  # network interfaces, separated by spaces, such as eth0 wlan0
+      # What to scan. With no subnets or interfaces, that is the network this machine uses to reach the internet: normally your home network
+      ADDITIONAL_SUBNETS_TO_SCAN: ""  # separated by commas, such as eth0:192.168.5.0/24
+      DEVICE_UPTIME_RETENTION_DAYS: "365"  # how long to keep uptime data
+      NETWORK_INTERFACES_TO_SCAN: ""  # separated by spaces, such as eth0 wlan0
       OFFLINE_AFTER_MISSED_SCANS: "3"  # how many scans in a row a device may miss before it is offline
-      PRESENCE_RETENTION_DAYS: "365"   # how long to keep uptime data
-      SCANS: ""  # more subnets, separated by commas, such as eth0:192.168.5.0/24
       # Only for the first start of a new instance. After that, change it on the Settings page
       SCAN_INTERVAL: "5m"  # the wait between scans, such as 30s or 1h, or a cron schedule, such as @hourly or */15 * * * *
       # Only for the first start of a new instance. After that, change these on the Labels page
       DEVICE_TYPES: "Phone:smartphone,Laptop:laptop,Desktop:monitor,Server:server,Network:network,TV:tv,Printer:printer,Smart home:house"  # name:icon. Every icon: https://lucide.dev/icons
-      OWNERS: "${OWNERS:-}"  # people, separated by commas, such as Alice,Ben
-      ROOMS: ""  # separated by commas, such as Kitchen,Office
+      OWNERS: "${OWNERS:-}"  # set it in .env: people, separated by commas, such as Alice,Ben
+      ROOMS: "${ROOMS:-}"  # set it in .env: separated by commas, such as Kitchen,Office
       # Notifications, through your own Apprise API server. Also only for the first start: after that, change these on the Settings page
       APPRISE_TAG: ""  # which of Apprise's services to use. Empty uses those without a tag
       APPRISE_URL: ""  # such as http://127.0.0.1:8000/notify/lancensus. Empty turns them off
@@ -113,7 +113,7 @@ services:
     memswap_limit: "256M"
     environment:
       POSTGRES_DB: "lancensus"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"  # Set it in a .env file beside this one
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"  # set it in .env, which starts as a copy of .env.template
       POSTGRES_USER: "lancensus"
       TZ: "UTC"
     healthcheck:

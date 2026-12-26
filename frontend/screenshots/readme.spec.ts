@@ -40,6 +40,18 @@ test.describe("on a computer", () => {
             await shoot(page, `labels-${theme}`, true)
         })
 
+        test(`the form of a device type, ${theme}`, async ({ page }) => {
+            await page.setViewportSize({ width: 1280, height: 1000 }) // all of the form
+            await page.emulateMedia({ colorScheme: theme })
+            await page.goto("/labels")
+            await page.getByRole("button", { name: "Edit Phone" }).click()
+            const form = page.getByRole("dialog")
+            await form.getByRole("radio", { name: "smartphone" }).waitFor()
+            await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })
+            await page.waitForLoadState("networkidle") // the icons
+            await form.screenshot({ path: `/out/device-type-${theme}.png`, animations: "disabled" })
+        })
+
         test(`the settings, ${theme}`, async ({ page }) => {
             await page.emulateMedia({ colorScheme: theme })
             // The invented home's network, and not the one between the containers
