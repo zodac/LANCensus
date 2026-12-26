@@ -37,7 +37,7 @@ test("the list has pages, whose size the browser remembers", async ({ page, requ
 
         // A device's page leads back to the same page
         await rows.first().getByRole("link").first().click()
-        await page.getByRole("link", { name: "Back to the devices" }).click()
+        await page.getByRole("link", { name: "Devices", exact: true }).click()
         await expect(rows.first()).toContainText("Paged 26")
         await next.click()
         await expect(rows).toHaveCount(10)

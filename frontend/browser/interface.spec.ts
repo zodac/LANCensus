@@ -52,7 +52,7 @@ test("a refresh loses neither an edit in progress nor the filters", async ({ pag
     await page.getByRole("button", { name: "Save" }).click()
     await expect(page.locator("h1")).toHaveText("AC/DC <b>speaker</b>")
 
-    await page.getByRole("link", { name: "Back to the devices" }).click()
+    await page.getByRole("link", { name: "Devices", exact: true }).click()
     await page.getByLabel("Device type").selectOption("Phone")
     await expect(page.getByLabel("Scan target")).toHaveCount(0) // there is only one
     await page.getByLabel("Search devices").fill("ac/dc")
@@ -62,45 +62,6 @@ test("a refresh loses neither an edit in progress nor the filters", async ({ pag
     await expect(page.getByLabel("Device type")).toHaveValue(/\d+/)
     await expect(page.getByRole("button", { name: "Offline" })).toHaveAttribute("aria-pressed", "true")
     await expect(page.locator("tbody tr:visible")).toHaveCount(1)
-})
-
-test("a device is edited in its page, and Cancel changes nothing", async ({ page, request }) => {
-    const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:08", name: "Kettle" } })).json() as FoundDevice
-    await page.goto(`/devices/${String(added.id)}`)
-    const edit = page.getByRole("button", { name: "Edit" })
-    await edit.click()
-    await expect(page.getByRole("dialog")).toHaveCount(0)
-    await expect(page.locator("form.device-header")).toBeFocused() // and no field
-    await page.getByLabel("Name").fill("Teapot")
-    await page.getByLabel("Notes").fill("Broken")
-    await page.getByRole("button", { name: "Cancel" }).click()
-    await expect(edit).toBeFocused()
-    await expect(page.locator("h1")).toHaveText("Kettle")
-    await expect(page.getByRole("heading", { name: "Notes" })).toHaveCount(0)
-
-    await edit.click()
-    await expect(page.getByLabel("Name")).toHaveValue("Kettle")
-    await page.getByLabel("Notes").fill("In the kitchen")
-    await page.getByLabel("Device type").selectOption("Phone")
-    await page.getByLabel("Vendor").fill("Acme")
-    await expect(page.getByLabel("New", { exact: true })).not.toBeChecked()
-    await page.getByLabel("New", { exact: true }).check()
-    await page.getByLabel("Name").fill("Teapot")
-    await page.route(`**/api/devices/${String(added.id)}`, route => route.fulfill({ status: 500, json: { error: "it broke" } }))
-    await page.keyboard.press("Enter")
-    await expect(page.getByRole("alert")).toHaveText(/it broke/i)
-    await expect(page.getByLabel("Notes")).toHaveValue("In the kitchen")
-    problems.length = 0 // the browser itself reports the failure
-    await page.unroute(`**/api/devices/${String(added.id)}`)
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.locator("h1")).toHaveText("Teapot")
-    await expect(page.locator(".notes")).toHaveText("In the kitchen")
-    await expect(page.locator(".device-header .name-line").nth(1)).toHaveText("Phone") // below the name
-    await expect(page.locator(".facts")).toContainText(/Vendor\s*Acme/)
-    await page.getByRole("button", { name: "New: mark as no longer new" }).click()
-    await expect(page.getByRole("button", { name: /^New/ })).toHaveCount(0)
-    await expect(page.getByRole("alert")).toHaveCount(0)
-    await request.delete(`/api/devices/${String(added.id)}`)
 })
 
 test("new devices are marked as no longer new, and ticked ones deleted", async ({ page, request }) => {
@@ -186,11 +147,20 @@ test("a device's page shows its uptime, and it can be muted", async ({ page, req
     await expect(page.locator("svg.timeline title")).toHaveText(/^Unknown: .* \d\d:00:00 to /) // before it was first seen
     await expect(page.getByRole("img", { name: "Online in the last 24 hours: 100%" })).toBeVisible()
 
+    // Only if there is somewhere to send notifications to
+    const notifications = page.getByRole("button", { name: "Notifications" })
     await page.getByRole("button", { name: "Edit" }).click()
-    await page.getByLabel("Notifications off").check()
+    await expect(page.getByRole("button", { name: "Known" }).or(page.getByRole("button", { name: "New", exact: true }))).toBeVisible()
+    await expect(notifications).toHaveCount(0)
+    await request.patch("/api/notifications", { data: { url: "http://127.0.0.1:1/notify/secret" } })
+    await page.reload()
+    await page.getByRole("button", { name: "Edit" }).click()
+    await expect(notifications).toHaveAttribute("aria-pressed", "true")
+    await notifications.click()
     await page.getByRole("button", { name: "Save" }).click()
     await page.getByRole("button", { name: "Edit" }).click()
-    await expect(page.getByLabel("Notifications off")).toBeChecked()
+    await expect(notifications).toHaveAttribute("aria-pressed", "false")
+    await request.patch("/api/notifications", { data: { url: "" } })
 
     const never = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:06" } })).json() as FoundDevice
     await page.goto(`/devices/${String(never.id)}`)

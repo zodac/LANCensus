@@ -46,15 +46,18 @@ that, whose cells have the few longest texts of their column. A phone has the sa
 It opens with a short animation, except where the browser asks for reduced motion.
 
 1. A header panel: icon, name with status and "New" beside it, and device type, owner and room below it (Decided), with small boxes for IP, MAC,
-   vendor, last seen or how long it is online, and 30-day uptime. The status is left out while editing. The vendor is the typed one, or otherwise each
-   different one of its MACs, and its box is left out if there is none.
+   vendor, last seen or how long it is online, and 30-day uptime. The vendor is the typed one, with the scanned one small below it (Decided), or
+   otherwise each different one of its MACs, or "Unknown". There is no back arrow (Decided): the browser's own and the sidebar do that.
 2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the bars below them), **Addresses** (each MAC with
    its IP on each target, DNS name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could
-   otherwise not be split (Decided)), **Notes** (only if there are any, or while editing), and **Network Tools** (Wake-on-LAN and port scan).
-3. **Edit**, in the header, turns the details into fields where they are, without a dialog (Decided): name, device type, owner, room, vendor, new
-   and notifications off in the header, and the notes in their panel. No field is selected at first (Decided). The empty vendor field shows
-   the scanned one. **Edit** and **Delete** become **Save**, in the main button's colour, and
-   **Cancel**. A MAC can't be split off meanwhile.
+   otherwise not be split (Decided)), **Network Tools** (Wake-on-LAN and port scan), and **Notes** (only if there are any, or while editing).
+3. **Edit**, in the header, makes the details editable where they are, without a dialog, and the header looks the same and moves nothing (Decided):
+   the name and the vendor are typed in their place, and a click on a label opens its menu. A missing label is a grey, dashed "Device type", "Owner"
+   or "Room", as no real label is dashed. The status stays, and can't be changed. Beside it, only while editing, a green "Known" turns to "New" and
+   back, and **Notifications** is green with a bell, or red with a crossed-out one if the device is muted. That one is left out without
+   an Apprise address. No field is selected at first (Decided). The empty vendor field shows the scanned one. **Edit** and **Delete** become
+   **Save**, in the main button's colour, and **Cancel**, in the same place. On a phone they are above the name, which can wrap. A MAC can't be
+   split off meanwhile.
 4. **Delete**, next to it, asks without a dialog (Decided): **Edit** and **Delete** become **Confirm**, in the colour of **Delete**, and **Cancel**.
    **Cancel** is exactly where **Delete** was, so that a double click deletes nothing. **Confirm** then returns to the list.
 

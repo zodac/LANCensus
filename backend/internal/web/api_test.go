@@ -280,8 +280,13 @@ func TestOtherSitesAreRefused(t *testing.T) {
 func TestStatusAndNotifications(t *testing.T) {
 	s := newSite(t)
 	got := s.ask("GET", "/api/status", "", 200)
-	if !strings.Contains(got, `"scanning":false`) || !strings.Contains(got, `"version":"1.2.3","newerVersion":"1.3.0","scanInterval":"5m"`) {
+	if !strings.Contains(got, `"scanning":false`) ||
+		!strings.Contains(got, `"version":"1.2.3","newerVersion":"1.3.0","scanInterval":"5m","notifications":false`) {
 		t.Errorf("got %s", got)
+	}
+	s.ask("PATCH", "/api/notifications", `{"url":"http://apprise.example/notify/secret"}`, 200)
+	if got = s.ask("GET", "/api/status", "", 200); !strings.Contains(got, `"notifications":true`) || strings.Contains(got, "secret") {
+		t.Errorf("with an address got %s", got)
 	}
 	s.ask("POST", "/api/scan", "", 202)
 	s.ask("POST", "/api/notifications/test", `{}`, 204)

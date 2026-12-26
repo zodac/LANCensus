@@ -3,6 +3,7 @@ import { createSignal, For, onMount, Show, type JSX } from "solid-js"
 import { change, get, patch, type NotificationEvent, type NotificationSettings } from "../api"
 import { messageOf } from "../format"
 import { createAction, Field, Problem } from "../parts"
+import { refresh } from "../state"
 
 const events: Array<{ event: NotificationEvent, label: string }> = [
     { event: "new", label: "A new device is found" },
@@ -38,6 +39,7 @@ function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
             setSaved(now)
             setTag(now.tag)
             setAddress(now.url)
+            void refresh() // a device's page only offers to mute it if there is an address
             return "Saved"
         })
     }

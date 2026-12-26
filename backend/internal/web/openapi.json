@@ -1856,6 +1856,7 @@
           "version",
           "newerVersion",
           "scanInterval",
+          "notifications",
           "scanning",
           "lastScan",
           "targets"
@@ -1871,6 +1872,10 @@
           "scanInterval": {
             "type": "string",
             "description": "A wait after each scan from `1s` to `24h`, or a cron schedule such as `@hourly` or `*/15 * * * *`"
+          },
+          "notifications": {
+            "type": "boolean",
+            "description": "There is an Apprise address to send notifications to"
           },
           "scanning": {
             "type": "boolean",

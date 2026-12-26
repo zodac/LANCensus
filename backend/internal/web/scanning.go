@@ -13,13 +13,18 @@ func (a *API) status(r *http.Request) (int, any, error) {
 	if a.Auth == nil || isAdmin(r) {
 		newer = a.Newer()
 	}
+	settings, err := a.Store.Notifications(r.Context())
+	if err != nil {
+		return 0, nil, err
+	}
 	return http.StatusOK, struct {
 		monitor.State
 
-		Version      string `json:"version"`
-		NewerVersion string `json:"newerVersion"` // only for administrators
-		ScanInterval string `json:"scanInterval"`
-	}{a.Scans.State(), a.Version, newer, a.Scans.Interval().String()}, nil
+		Version       string `json:"version"`
+		NewerVersion  string `json:"newerVersion"` // only for administrators
+		ScanInterval  string `json:"scanInterval"`
+		Notifications bool   `json:"notifications"` // never the address, which can hold a password
+	}{a.Scans.State(), a.Version, newer, a.Scans.Interval().String(), settings.URL != ""}, nil
 }
 
 func (a *API) scanNow(*http.Request) (int, any, error) {

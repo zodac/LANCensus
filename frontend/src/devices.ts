@@ -43,8 +43,10 @@ export function labelOptions(labels: Label[]): Option[] {
     return labels.map(({ id, name }) => ({ value: String(id), label: name }))
 }
 
+export const UNNAMED = "Unnamed device"
+
 export function displayName(device: Device): string {
-    return device.name.trim() === "" ? "Unnamed device" : device.name
+    return device.name.trim() === "" ? UNNAMED : device.name
 }
 
 // The MAC to show where there is room for one: the one that has the IP address shown.

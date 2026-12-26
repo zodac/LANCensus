@@ -111,7 +111,7 @@ test("a device is put in a room, and found by it", async ({ page, request }) => 
     await page.getByLabel("Room").selectOption("Kitchen")
     await page.getByRole("button", { name: "Save" }).click()
     await expect(page.locator(".device-header")).toContainText("Kitchen")
-    await page.getByRole("link", { name: "Back to the devices" }).click()
+    await page.getByRole("link", { name: "Devices", exact: true }).click()
     await page.getByLabel("Room").selectOption("Kitchen")
     await expect(page.locator("tbody tr:visible")).toHaveCount(1)
     await expect(page.locator("tbody tr:visible")).toContainText("Kettle")
