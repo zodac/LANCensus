@@ -229,6 +229,11 @@ input[type="number"] {
     color: var(--online);
 }
 
+.fading {
+    opacity: 0;
+    transition: opacity 0.5s;
+}
+
 .text-new {
     color: var(--new);
 }
@@ -1597,6 +1602,7 @@ input[type="range"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .fading,
     .sidebar,
     .splitter::after {
         transition: none;

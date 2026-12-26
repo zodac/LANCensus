@@ -1,5 +1,5 @@
 // The small pieces that several pages use.
-import { createSignal, createUniqueId, For, onMount, Show, type JSX, type ParentProps } from "solid-js"
+import { createSignal, createUniqueId, For, onCleanup, onMount, Show, type JSX, type ParentProps } from "solid-js"
 import type { DeviceType, Status } from "./api"
 import { isCustom } from "./colour"
 import type { Option } from "./devices"
@@ -61,23 +61,39 @@ interface Action {
     Outcome(): JSX.Element
 }
 
-// For a form that stays on the page: runs what its buttons do, and shows the text that this returns or why it failed.
+const FADE_AFTER = 10_000
+const FADE_TIME = 500 // as .fading in style.css
+
+// For a form that stays on the page: runs what its buttons do, and shows the text that this returns or why it failed. That
+// text goes away after a while, and a failure stays.
 export function createAction(): Action {
     const [busy, setBusy] = createSignal(false)
     const [message, setMessage] = createSignal("")
     const [problem, setProblem] = createSignal("")
+    const [fading, setFading] = createSignal(false)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const clear = (): void => {
+        clearTimeout(timer)
+        setFading(false)
+        setMessage("")
+    }
+    onCleanup(() => { clearTimeout(timer) })
     const run = async (action: () => Promise<string>): Promise<void> => {
         setBusy(true)
-        setMessage("")
+        clear()
         setProblem("")
         try {
             setMessage(await action())
+            timer = setTimeout(() => {
+                setFading(true)
+                timer = setTimeout(clear, FADE_TIME)
+            }, FADE_AFTER)
         } catch (error) {
             setProblem(messageOf(error))
         }
         setBusy(false)
     }
-    return { busy, run, Outcome: () => <><span class="text-online" role="status">{message()}</span><Problem text={problem()} /></> }
+    return { busy, run, Outcome: () => <><span class="text-online" classList={{ fading: fading() }} role="status">{message()}</span><Problem text={problem()} /></> }
 }
 
 export function Choice(props: { label: string, value: string, options: Option[], onChange(value: string): void, class?: string, id?: string }): JSX.Element {

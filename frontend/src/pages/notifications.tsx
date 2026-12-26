@@ -38,7 +38,7 @@ function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
             setSaved(now)
             setTag(now.tag)
             setAddress(now.url)
-            return "Saved."
+            return "Saved"
         })
     }
     // Tries what is in the form, saved or not

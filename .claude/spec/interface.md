@@ -69,10 +69,12 @@ can set, and the browser sends it anyway.
 ## Settings and About pages
 
 - **Settings** has a form for the notifications, with the test; one for the scan interval, as a number with a unit or as a cron schedule, above the
-  scan targets with the state of the last scan; and **Export** and **Import** for a backup. It has no explanations, and doesn't name the environment
-  variables (Decided). Without an Apprise address the other notification settings are disabled. Each **Save** is disabled until something
-  differs from what is saved (Decided). Only an administrator sees this page.
-- **About** has the version, and credits with links to WatchYourLAN, Lucide, Chivo and Swagger UI.
+  scan targets with the state of the last scan; **Export** and **Import** for a backup; and, with a sign-in, the API
+  key: masked, with **Show**, **Copy** and a red **Regenerate**, which asks first (Decided). It has no explanations, and doesn't name the
+  environment variables (Decided). A message that something worked, such as "Saved", fades after 10 seconds, and a failure stays (Decided).
+  Without an Apprise address the other notification settings are disabled. Each **Save** is disabled until something differs from what is saved
+  (Decided). Only an administrator sees this page.
+- **About** has the version, and credits with links to WatchYourLAN and LanLens as inspirations, Lucide, Chivo and Swagger UI.
 - Neither ever shows an address or secret of PostgreSQL or OIDC. The Settings page shows the Apprise address, as it is typed there.
 
 ## Times
