@@ -10,7 +10,7 @@
       "url": "/"
     }
   ],
-  "security": [{"session": []}],
+  "security": [{"session": []}, {"apiKey": []}],
   "tags": [
     {
       "name": "Devices"
@@ -1293,6 +1293,72 @@
         }
       }
     },
+    "/api/api-key": {
+      "get": {
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Get the API key",
+        "security": [{"session": []}],
+        "description": "Only for administrators, and not with the key itself. Only exists if there is a way to sign in.",
+        "responses": {
+          "200": {
+            "description": "The key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "key"
+                  ],
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "description": "Empty: none was made yet"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Make a new API key",
+        "security": [{"session": []}],
+        "description": "The old one stops working at once. Not with the key itself. Only exists if there is a way to sign in.",
+        "responses": {
+          "200": {
+            "description": "The key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "key"
+                  ],
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "description": "Empty: none was made yet"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/auth/password": {
       "post": {
         "tags": [
@@ -1420,6 +1486,11 @@
         "in": "cookie",
         "name": "lancensus-session",
         "description": "Set by logging in. If `APP_URL` is `https`, its name is `__Host-lancensus-session`."
+      },
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The API key from the Settings page, for scripts: `Authorization: Bearer <key>`. It may do everything but read or replace itself."
       }
     },
     "parameters": {

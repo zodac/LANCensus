@@ -41,7 +41,8 @@ test("a lock marks what needs a login, if there is one", async ({ page }) => {
     })
     await page.reload()
     await expect(docs.locator(".opblock").filter({ hasText: "List the devices" }).getByRole("img", { name: "Needs a login" })).toBeVisible()
-    expect(await locks.count()).toBe(await docs.locator(".opblock").count() - 4)
+    // Four are open. The two of the API key say for themselves what they need, and this app without a sign-in says nothing
+    expect(await locks.count()).toBe(await docs.locator(".opblock").count() - 6)
     await expect(docs.getByRole("button", { name: /authoriz/i })).toHaveCount(0)
 })
 

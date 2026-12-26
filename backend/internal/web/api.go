@@ -57,6 +57,15 @@ func (p problem) Error() string { return p.text }
 // endpoint returns the status and content of an answer. Nil content sends none.
 type endpoint func(r *http.Request) (int, any, error)
 
+func (e endpoint) answer(w http.ResponseWriter, r *http.Request) {
+	status, content, err := e(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, r, status, content)
+}
+
 func (a *API) register(mux *routes) {
 	for pattern, e := range map[string]endpoint{
 		"GET /api/devices":             a.listDevices,
@@ -99,14 +108,7 @@ func (a *API) register(mux *routes) {
 
 		"GET /api/openapi.json": a.describe,
 	} {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			status, content, err := e(r)
-			if err != nil {
-				writeError(w, r, err)
-				return
-			}
-			writeJSON(w, r, status, content)
-		})
+		mux.HandleFunc(pattern, e.answer)
 	}
 	mux.HandleFunc("GET /api/backup", a.backup)
 	mux.HandleFunc("POST /api/devices/{id}/port-scan", a.scanPorts)

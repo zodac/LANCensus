@@ -20,8 +20,8 @@ There is no list of the routes here. Read the one you need, such as with
 
 ## Security
 
-1. Everything needs a session except `/healthz`, the login routes, `/api/me` (which says only whether the visitor is signed in) and the interface's
-   own files. A route that nobody listed as open is protected. A test walks every route and proves it.
+1. Everything needs a session, or the API key, except `/healthz`, the login routes, `/api/me` (which says only whether the visitor is signed in)
+   and the interface's own files. A route that nobody listed as open is protected. A test walks every route and proves it.
 2. OIDC uses the authorisation code flow with PKCE, `state` and `nonce`. A user is identified by issuer and subject, never by email.
    Nothing is specific to one provider, and a real Authelia was tried. There is one provider at a time (Decided), and a second would need only its
    own settings, as sessions already name their issuer.
@@ -58,7 +58,11 @@ There is no list of the routes here. Read the one you need, such as with
 13. Strangers can't use up the memory or the log: at most 512 connections are open at once and further ones wait, a connection that takes nothing
     of an answer for a minute is closed, 4 codes at once are exchanged with the OIDC provider, and texts from outside are cut short in the log of a
     sign-in. Limits for each address are left to the reverse proxy, as the app sees only the proxy's own.
-14. Without a sign-in, firewall the port or keep the app behind the sign-in of a reverse proxy.
+14. **The API key** lets scripts in without signing in, also with only OIDC: `Authorization: Bearer`. There is one, made in the app, with full access
+    (Decided). It can't read or replace itself, so that regenerating it always ends a leak. It is stored as it is, not as a hash, as the Settings page
+    shows it again (Decided), so a dump of the database has it. A backup file doesn't. It doesn't exist without a sign-in, as anybody could then read
+    it and still use it later. A wrong one is ignored and not refused, as a reverse proxy may use that header itself.
+15. Without a sign-in, firewall the port or keep the app behind the sign-in of a reverse proxy.
 
 Accepted risks (Decided), after a review in December 2026:
 

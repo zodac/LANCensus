@@ -15,8 +15,9 @@ var description []byte
 // noVersion is how the description has the version.
 const noVersion = `"version": "0.0.0"`
 
-// needsSession and needsNothing are how the description says whether requests need a login, unless one says otherwise itself.
+// How the description says what requests need. The first is for all that don't say otherwise themselves.
 const (
+	needsEither  = `"security": [{"session": []}, {"apiKey": []}]`
 	needsSession = `"security": [{"session": []}]`
 	needsNothing = `"security": []`
 )
@@ -29,7 +30,9 @@ func (a *API) describe(*http.Request) (int, any, error) {
 	}
 	answer := bytes.Replace(description, []byte(noVersion), append([]byte(`"version": `), version...), 1)
 	if a.Auth == nil {
-		answer = bytes.Replace(answer, []byte(needsSession), []byte(needsNothing), 1)
+		for _, needs := range []string{needsEither, needsSession} {
+			answer = bytes.ReplaceAll(answer, []byte(needs), []byte(needsNothing))
+		}
 	}
 	return http.StatusOK, json.RawMessage(answer), nil
 }

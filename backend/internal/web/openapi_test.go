@@ -89,7 +89,7 @@ func TestDescriptionIsOfThisApp(t *testing.T) {
 	for _, test := range []struct {
 		auth  *auth.Auth
 		needs int
-	}{{nil, 0}, {auth.New(config.OIDC{}, boss, "", time.Hour, nil), 1}} {
+	}{{nil, 0}, {auth.New(config.OIDC{}, boss, "", time.Hour, nil), 2}} {
 		_, content, err := (&API{Version: "1.2.3", Auth: test.auth}).describe(nil)
 		if err != nil {
 			t.Fatal(err)

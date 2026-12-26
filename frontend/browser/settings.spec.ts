@@ -1,6 +1,6 @@
 // The Settings page, in a real browser.
 import { expect, test } from "@playwright/test"
-import { problems, watchForProblems } from "./app"
+import { pretendToBe, problems, watchForProblems } from "./app"
 
 watchForProblems()
 
@@ -41,7 +41,7 @@ test("the notification settings can be changed, and tested", async ({ page }) =>
     await page.getByRole("button", { name: "Send a test" }).click() // before it is saved
     await expect(page.getByText("Notification successfully sent")).toHaveClass("text-online")
     await save.click()
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible()
     await page.getByRole("button", { name: "Send a test" }).click()
     await expect(page.getByText("Notification successfully sent")).toBeVisible()
     expect(tested).toEqual([{ tag: "network", url: "http://127.0.0.1:1/notify/secret" }, { tag: "network", url: "http://127.0.0.1:1/notify/secret" }])
@@ -55,7 +55,7 @@ test("the notification settings can be changed, and tested", async ({ page }) =>
     await page.getByLabel("Apprise address").fill("")
     await expect(page.getByRole("button", { name: "Send a test" })).toHaveCount(0)
     await save.click()
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible()
     await expect(deleted).toBeDisabled()
 })
 
@@ -79,7 +79,7 @@ test("the notification settings can only be saved when one differs", async ({ pa
     await expect(save).toBeDisabled()
     await event.click()
     await save.click()
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible()
     await expect(save).toBeDisabled()
     await event.click()
     await expect(save).toBeEnabled()
@@ -92,6 +92,7 @@ test("the scan interval can be changed, also to a cron schedule", async ({ page,
     const save = page.locator(".panel", { hasText: "Last scan" }).getByRole("button", { name: "Save" })
     const interval = page.getByLabel("Scan interval")
     const unit = page.getByLabel("Unit")
+    await page.clock.install()
     await page.goto("/settings")
     await expect(interval).toHaveValue("5")
     await expect(unit).toHaveValue("s")
@@ -107,14 +108,16 @@ test("the scan interval can be changed, also to a cron schedule", async ({ page,
     expect(problems.splice(0)).toHaveLength(1) // the browser logs the refused request
     await interval.fill("*/20 * * * *")
     await save.click()
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible()
     await page.reload()
     await expect(interval).toHaveValue("*/20 * * * *")
     await expect(unit).toHaveValue("cron")
     await unit.selectOption("minutes")
     await interval.fill("7")
     await save.click()
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible()
+    await page.clock.runFor(11_000)
+    await expect(page.getByText("Saved", { exact: true })).toHaveCount(0)
     await page.reload()
     await expect(interval).toHaveValue("7")
     await expect(unit).toHaveValue("m")
@@ -122,9 +125,67 @@ test("the scan interval can be changed, also to a cron schedule", async ({ page,
     await unit.selectOption("seconds")
     await interval.fill("120")
     await save.click()
-    await expect(page.getByText("Saved.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible()
     await expect(interval).toHaveValue("2")
     await expect(unit).toHaveValue("m")
     await expect(save).toBeDisabled()
     await request.patch("/api/scanning", { data: { interval: "5s" } }) // as the other tests expect
+})
+
+test("without a sign-in there is no API key", async ({ page }) => {
+    await page.goto("/settings")
+    await expect(page.getByRole("heading", { name: "Backup" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "API Key" })).toHaveCount(0)
+})
+
+// The app of these tests has no sign-in, and so no key: the answers are invented.
+test("the API key is masked, and can be shown, copied and regenerated", async ({ page }) => {
+    const keys = ["FIRSTKEYFIRSTKEYFIRSTKEY22", "SECONDKEYSECONDKEYSECOND33"]
+    let made = 0
+    await page.clock.install()
+    await pretendToBe(page, { name: "Zoë", role: "admin" })
+    await page.route("**/api/api-key", async route => {
+        if (route.request().method() === "POST") {
+            made++
+        }
+        await route.fulfill({ json: { key: keys[made - 1] ?? "" } })
+    })
+    await page.goto("/settings")
+    const panel = page.locator(".panel", { has: page.getByRole("heading", { name: "API Key" }) })
+    const field = panel.getByLabel("API key")
+    const outcome = panel.getByRole("status")
+    const copied = async (): Promise<string> => {
+        await panel.getByRole("button", { name: "Copy" }).click()
+        await expect(outcome).toHaveText("API key copied to clipboard")
+        await page.getByLabel("Apprise address").fill("")
+        await page.getByLabel("Apprise address").press("Control+v")
+        return await page.getByLabel("Apprise address").inputValue()
+    }
+    await expect(field).toHaveCount(0)
+    await panel.getByRole("button", { name: "Generate" }).click()
+    await expect(outcome).toHaveText("API key generated")
+    await expect(field).toHaveValue("•".repeat(26))
+    await expect(field).toHaveAttribute("readonly")
+    // Each message has its own 10 seconds
+    await page.clock.runFor(8000)
+    expect(await copied()).toBe(keys[0])
+    await page.clock.runFor(8000)
+    await expect(outcome).toHaveText("API key copied to clipboard")
+    await page.clock.runFor(3000)
+    await expect(outcome).toHaveText("")
+    await panel.getByRole("button", { name: "Show" }).click()
+    await expect(field).toHaveValue(keys[0] ?? "")
+    await panel.getByRole("button", { name: "Hide" }).click()
+    await expect(field).toHaveValue("•".repeat(26))
+
+    // It asks first
+    await panel.getByRole("button", { name: "Regenerate" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
+    expect(made).toBe(1)
+    await panel.getByRole("button", { name: "Regenerate" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Regenerate" }).click()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(outcome).toHaveText("API key regenerated")
+    expect(made).toBe(2)
+    expect(await copied()).toBe(keys[1])
 })

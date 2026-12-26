@@ -4,7 +4,8 @@ import { patch } from "../api"
 import type { Option } from "../devices"
 import { count, exact, lengthOfTime } from "../format"
 import { Ago, Choice, createAction } from "../parts"
-import { refresh, state } from "../state"
+import { me, refresh, state } from "../state"
+import { ApiKey } from "./api-key"
 import { Backup } from "./backup"
 import { Notifications } from "./notifications"
 
@@ -34,7 +35,7 @@ function IntervalForm(props: { initial: string }): JSX.Element {
                 setCron(interval)
             }
             await refresh()
-            return "Saved."
+            return "Saved"
         })
     }
     return (
@@ -84,6 +85,8 @@ export function Settings(): JSX.Element {
             <Notifications />
             <Scanning />
             <Backup />
+            {/* Without a sign-in the API needs no key */}
+            <Show when={me()?.signIn}><ApiKey /></Show>
         </>
     )
 }

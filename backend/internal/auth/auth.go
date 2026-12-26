@@ -47,6 +47,7 @@ type Sessions interface {
 	SaveSession(ctx context.Context, id []byte, session Session, now time.Time) error
 	Session(ctx context.Context, id []byte, issuer string, now time.Time) (Session, error)
 	DeleteSession(ctx context.Context, id []byte) error
+	APIKey(ctx context.Context) (string, error) // empty: there is none
 }
 
 const (
@@ -112,6 +113,9 @@ func (a *Auth) Check() {
 
 // Session returns who sent a request, or ErrNoSession if they aren't signed in.
 func (a *Auth) Session(r *http.Request) (Session, error) {
+	if session, err := a.keySession(r); !errors.Is(err, ErrNoSession) {
+		return session, err
+	}
 	if cookie, err := r.Cookie(a.cookieName("session")); err == nil && a.provider != nil {
 		session, err := a.sessions.Session(r.Context(), hash(cookie.Value), a.provider.settings.IssuerURL, time.Now())
 		if !errors.Is(err, ErrNoSession) {

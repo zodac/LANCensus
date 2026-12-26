@@ -23,8 +23,8 @@ Decided.
 The gate enforces these. They are guidelines: raise one when a feature is worth it.
 
 **Left out:** agents on other networks, VLAN tags, `nmap`, IPv6 discovery, Home Assistant packaging, merge suggestions, bulk edit, importing from
-WatchYourLAN, CSV files, IP history, API tokens, Linux packages, 32-bit builds, selectable themes, translations, a topology map, a list of the
-notifications sent, archived devices.
+WatchYourLAN, CSV files, IP history, more than one API key, Linux packages, 32-bit builds, selectable themes, translations, a topology map, a list
+of the notifications sent, archived devices.
 
 ## Technology
 
