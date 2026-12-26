@@ -41,7 +41,7 @@ docker run -d --name "${name}-db" --network "${name}" --ip "${subnet}.20" --tmpf
     -e POSTGRES_PASSWORD=demo "${postgres_image}" >/dev/null
 # It scans once, at the start, and then leaves the invented devices alone
 docker run -d --name "${name}" --network "${name}" --ip "${subnet}.10" --read-only --cap-drop ALL --cap-add NET_RAW \
-    -e IFACES=eth0 -e SCAN_INTERVAL=24h -e OWNERS=Alice,Ben -e "ROOMS=Hallway,Landing,Living room,Office" \
+    -e NETWORK_INTERFACES_TO_SCAN=eth0 -e SCAN_INTERVAL=24h -e OWNERS=Alice,Ben -e "ROOMS=Hallway,Landing,Living room,Office" \
     -e "DB_HOST=${subnet}.20" -e DB_NAME=postgres -e DB_USER=postgres -e DB_PASSWORD=demo "${image}" >/dev/null
 
 mkdir -p "${CACHE_DIR}/npm"

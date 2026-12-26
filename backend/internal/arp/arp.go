@@ -32,7 +32,7 @@ type Target struct {
 	Subnet    netip.Prefix
 }
 
-// String is how a target is stored, and is also how SCANS writes it. Without a subnet it is only the interface.
+// String is how a target is stored, and is also how ADDITIONAL_SUBNETS_TO_SCAN writes it. Without a subnet it is only the interface.
 func (t Target) String() string {
 	if !t.Subnet.IsValid() {
 		return t.Interface
@@ -78,7 +78,7 @@ func defaultInterface(routes string) (string, error) {
 		}
 	}
 	if best == "" {
-		return "", errors.New("this machine has no default route: name the interface to scan in IFACES")
+		return "", errors.New("this machine has no default route, which would show its main network: name the interface to scan in NETWORK_INTERFACES_TO_SCAN")
 	}
 	return best, nil
 }
@@ -100,7 +100,7 @@ func (Scanner) Subnets(interfaceName string) ([]netip.Prefix, error) {
 			continue
 		}
 		if subnet.Bits() < smallestBits {
-			return nil, fmt.Errorf("%s is too large to scan: the largest is a /%d. Name a smaller part of it in SCANS", subnet, smallestBits)
+			return nil, fmt.Errorf("%s is too large to scan: the largest is a /%d. Name a smaller part of it in ADDITIONAL_SUBNETS_TO_SCAN", subnet, smallestBits)
 		}
 		subnets = append(subnets, subnet)
 	}

@@ -145,7 +145,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		Scans:                   r.scans(),
 		ScanInterval:            r.schedule("SCAN_INTERVAL", "5m"),
 		OfflineAfterMissedScans: r.number("OFFLINE_AFTER_MISSED_SCANS", 3, 1000),
-		PresenceRetentionDays:   r.number("PRESENCE_RETENTION_DAYS", 365, 36_500),
+		PresenceRetentionDays:   r.number("DEVICE_UPTIME_RETENTION_DAYS", 365, 36_500),
 		DeviceTypes:             r.deviceTypes(),
 		Owners:                  r.labels("OWNERS", r.list("OWNERS", "")),
 		Rooms:                   r.labels("ROOMS", r.list("ROOMS", "")),
@@ -384,7 +384,7 @@ func (r *reader) logLevel() slog.Level {
 	value := r.text("LOG_LEVEL", "info")
 	level, ok := levels[strings.ToLower(value)]
 	if !ok {
-		r.problem("LOG_LEVEL", "must be debug, info, warn or error, not %q", value)
+		r.problem("LOG_LEVEL", "must be DEBUG, INFO, WARN or ERROR, not %q", value)
 	}
 	return level
 }
@@ -394,27 +394,27 @@ func validInterface(name string) bool {
 }
 
 func (r *reader) interfaces() []string {
-	names := strings.Fields(r.text("IFACES", ""))
+	names := strings.Fields(r.text("NETWORK_INTERFACES_TO_SCAN", ""))
 	for _, name := range names {
 		if !validInterface(name) {
-			r.problem("IFACES", "holds %q, which can't be an interface name. Separate names with spaces", name)
+			r.problem("NETWORK_INTERFACES_TO_SCAN", "holds %q, which can't be an interface name. Separate names with spaces", name)
 		}
 	}
-	return r.unique("IFACES", names)
+	return r.unique("NETWORK_INTERFACES_TO_SCAN", names)
 }
 
 func (r *reader) scans() []Scan {
 	scans := []Scan{}
-	for _, item := range r.unique("SCANS", r.list("SCANS", "")) {
+	for _, item := range r.unique("ADDITIONAL_SUBNETS_TO_SCAN", r.list("ADDITIONAL_SUBNETS_TO_SCAN", "")) {
 		name, subnet, _ := strings.Cut(item, ":")
 		prefix, err := netip.ParsePrefix(subnet)
 		switch {
 		case !validInterface(name) || err != nil || !prefix.Addr().Is4():
-			r.problem("SCANS", "holds %q, which must look like eth0:192.168.5.0/24", item)
+			r.problem("ADDITIONAL_SUBNETS_TO_SCAN", "holds %q, which must look like eth0:192.168.5.0/24", item)
 		case prefix != prefix.Masked():
-			r.problem("SCANS", "holds %q: did you mean %s:%s?", item, name, prefix.Masked())
+			r.problem("ADDITIONAL_SUBNETS_TO_SCAN", "holds %q: did you mean %s:%s?", item, name, prefix.Masked())
 		case prefix.Bits() < largestSubnetBits:
-			r.problem("SCANS", "holds %q, which is too large to scan: the largest is a /%d", item, largestSubnetBits)
+			r.problem("ADDITIONAL_SUBNETS_TO_SCAN", "holds %q, which is too large to scan: the largest is a /%d", item, largestSubnetBits)
 		default:
 			scans = append(scans, Scan{Interface: name, Subnet: prefix})
 		}

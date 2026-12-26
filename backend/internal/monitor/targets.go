@@ -20,7 +20,7 @@ type TargetState struct {
 	Found        int        `json:"found"` // devices that answered the last successful scan
 
 	logged     string // the error that the log has, or empty
-	configured bool   // from SCANS, and not from the interface's own address
+	configured bool   // from ADDITIONAL_SUBNETS_TO_SCAN, and not from the interface's own address
 }
 
 // logTargets logs what is scanned at first, and when it changes.
