@@ -111,14 +111,21 @@ func TestDeletedTogether(t *testing.T) {
 
 func TestBody(t *testing.T) {
 	m := Message{Title: "x", Text: "Hello.", Path: "/devices/1", Items: []Item{
-		{Name: "a\n# [b](http://evil) @everyone", Details: []Detail{{"IP", "192.0.2.1"}, {"DNS", ""}, {"Vendor", "<b> `x`"}}},
+		{Name: "a\n# [b](http://evil) @everyone", Details: []Detail{
+			{Label: "IP", Value: "192.0.2.1"}, {Label: "DNS"}, {Label: "Vendor", Value: "<b> `x`"}, {Label: "MAC", Value: "0A", Path: "/devices/1"},
+		}},
+		{Name: "0B", Details: []Detail{{Label: "MAC", Value: "0B", Path: "/devices/2"}}},
 		{Name: strings.Repeat("é", 100)},
 	}}
-	want := "Hello.\n\n[Open LANCensus](https://lan/devices/1)\n\n### a # (b)(http://evil) @\u200beveryone\n" +
-		"- IP: 192.0.2.1\n- Vendor: ‹b› 'x'\n\n### " +
+	want := "Hello.\n\n[Open LANCensus](https://lan/devices/1)\n\n" +
+		"- a # (b)(http://evil) @\u200beveryone: [0A](https://lan/devices/1)\n- [0B](https://lan/devices/2)\n\n" +
+		"### a # (b)(http://evil) @\u200beveryone\n- IP: 192.0.2.1\n- Vendor: ‹b› 'x'\n- MAC: 0A\n\n### 0B\n- MAC: 0B\n\n### " +
 		strings.Repeat("é", 59) + "…"
 	if got := m.body("https://lan"); got != want {
 		t.Errorf("got %s", got)
+	}
+	if got := m.body(""); strings.Contains(got, "](") {
+		t.Errorf("without an address, got links in %s", got)
 	}
 	if got := (Message{Title: "x"}).body(""); got != "x" {
 		t.Errorf("got %q", got)

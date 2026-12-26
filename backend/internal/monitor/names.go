@@ -91,7 +91,7 @@ func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, from ma
 		slog.Info("Found a new device", "ip", one.IP, "mac", strings.ToUpper(one.MAC), "vendor", one.Vendor, "name", name, "interface", from[one.MAC])
 		items = append(items, notify.Item{Name: called(name, one.MAC), Details: []notify.Detail{
 			{Label: "IP", Value: one.IP.String()},
-			{Label: "MAC", Value: strings.ToUpper(one.MAC)},
+			macDetail(one.MAC, one.Device),
 			{Label: "Vendor", Value: cmp.Or(one.Vendor, "unknown")},
 			{Label: "Interface", Value: from[one.MAC]},
 		}})

@@ -29,6 +29,11 @@ func called(name, mac string) string {
 
 func devicePath(id int64) string { return "/devices/" + strconv.FormatInt(id, 10) }
 
+// macDetail names a device's MAC, which links to the device's page.
+func macDetail(mac string, device int64) notify.Detail {
+	return notify.Detail{Label: "MAC", Value: strings.ToUpper(mac), Path: devicePath(device)}
+}
+
 // alertMessages tells which devices are offline in one message, and which returned in another.
 func alertMessages(alerts []store.Alert, hours int) []eventMessage {
 	offline := notify.Message{Kind: notify.Warning, Text: fmt.Sprintf("Not seen for at least %d hours.", hours)}
@@ -38,7 +43,7 @@ func alertMessages(alerts []store.Alert, hours int) []eventMessage {
 	returned := notify.Message{Kind: notify.Success}
 	for _, one := range alerts {
 		to, state := &offline, "is offline"
-		details := []notify.Detail{{Label: "IP", Value: one.IP}, {Label: "MAC", Value: strings.ToUpper(one.MAC)}}
+		details := []notify.Detail{{Label: "IP", Value: one.IP}, macDetail(one.MAC, one.Device)}
 		if one.Online {
 			to, state = &returned, "is back online"
 		} else {
@@ -75,7 +80,7 @@ func readdressedMessages(changes []store.Readdressed) []eventMessage {
 		}
 		message.Title, message.Path = name+" has a new IP address", devicePath(one.Device)
 		message.Items = append(message.Items, notify.Item{Name: name, Details: []notify.Detail{
-			{Label: "New IP", Value: one.IP.String()}, {Label: "Old IP", Value: one.Before}, {Label: "MAC", Value: strings.ToUpper(one.MAC)},
+			{Label: "New IP", Value: one.IP.String()}, {Label: "Old IP", Value: one.Before}, macDetail(one.MAC, one.Device),
 		}})
 	}
 	switch len(message.Items) {

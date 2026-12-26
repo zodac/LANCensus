@@ -75,7 +75,7 @@ func (n *Notifier) Test(ctx context.Context, settings config.Notifications) erro
 	}
 	return send(ctx, settings, Message{
 		Kind: Info, Title: "LANCensus test", Text: "Notifications from LANCensus work.",
-		Items: []Item{{Name: "Example device", Details: []Detail{{"IP", "192.0.2.1"}, {"MAC", "00:00:5E:00:53:01"}}}},
+		Items: []Item{{Name: "Example device", Details: []Detail{{Label: "IP", Value: "192.0.2.1"}, {Label: "MAC", Value: "00:00:5E:00:53:01"}}}},
 	}, n.appURL)
 }
 

@@ -418,7 +418,7 @@ func TestOneMessageForOneScan(t *testing.T) {
 	sent := round(t, m, notifier, "new: 2 new devices [phone.lan, 02:00:00:00:00:02]")
 	want := []notify.Detail{
 		{Label: "IP", Value: "192.168.1.2"},
-		{Label: "MAC", Value: "02:00:00:00:00:01"},
+		{Label: "MAC", Value: "02:00:00:00:00:01", Path: "/devices/1"},
 		{Label: "Vendor", Value: "Maker"},
 		{Label: "Interface", Value: "eth0"},
 	}
@@ -490,7 +490,7 @@ func TestAddressChangesAreSent(t *testing.T) {
 	network.set(func() { network.replies = append(answers(1, "192.168.1.20"), answers(2, "192.168.1.30")...) })
 	sent := round(t, m, notifier, "ip-changed: NAS has a new IP address [NAS]") // and it isn't a new device
 	if got := sent[0].message; got.Items[0].Details[0].Value != "192.168.1.20" ||
-		got.Items[0].Details[1].Value != "192.168.1.2" || got.Path != "/devices/1" {
+		got.Items[0].Details[1].Value != "192.168.1.2" || got.Items[0].Details[2].Path != "/devices/1" || got.Path != "/devices/1" {
 		t.Errorf("sent %+v", got)
 	}
 	round(t, m, notifier)

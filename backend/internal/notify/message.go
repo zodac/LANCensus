@@ -40,10 +40,13 @@ type Item struct {
 }
 
 // Detail is a line about an item. One without a value is left out.
-type Detail struct{ Label, Value string }
+type Detail struct {
+	Label, Value string
+	Path         string // the page in the app that the value links to. May be empty
+}
 
 // body writes Markdown: a heading and a list for each item. Apprise makes the headings the fields of a Discord embed, with the
-// lists shown as they are written. So nothing may be escaped with a backslash, and the link must come before the first heading.
+// lists shown as they are written. So nothing may be escaped with a backslash, and every link must come before the first heading.
 func (m Message) body(appURL string) string {
 	var intro []string
 	if m.Text != "" {
@@ -56,6 +59,9 @@ func (m Message) body(appURL string) string {
 	}
 	if appURL != "" {
 		intro = append(intro, fmt.Sprintf("[Open LANCensus](%s%s)", appURL, m.Path))
+		if links := linksOf(items, appURL); len(links) > 0 {
+			intro = append(intro, strings.Join(links, "\n"))
+		}
 	}
 	var parts []string
 	if len(intro) > 0 {
@@ -74,6 +80,24 @@ func (m Message) body(appURL string) string {
 		return plain(m.Title, longestTitle) // Apprise refuses a message without a body
 	}
 	return strings.Join(parts, "\n\n")
+}
+
+// linksOf lists the details that have a page of their own, with their item's name unless that is the same.
+func linksOf(items []Item, appURL string) []string {
+	var links []string
+	for _, item := range items {
+		for _, d := range item.Details {
+			if d.Path == "" || d.Value == "" {
+				continue
+			}
+			link := fmt.Sprintf("[%s](%s%s)", plain(d.Value, longestValue), appURL, d.Path)
+			if item.Name != d.Value {
+				link = plain(item.Name, longestName) + ": " + link
+			}
+			links = append(links, "- "+link)
+		}
+	}
+	return links
 }
 
 // harmless replaces what could make a link, a tag or code in Markdown, or mention everybody in a chat.

@@ -104,7 +104,8 @@ LANCensus sends notifications using [Apprise](https://github.com/caronc/apprise-
 You can also disable notifications on a device level from its **Edit** page.
 
 For coloured embeds in **Discord**, add `?format=markdown` to its address in Apprise's own configuration, such as
-`discord://WEBHOOK_ID/WEBHOOK_TOKEN?format=markdown`. If `APP_URL` is set, each message also links back to LANCensus.
+`discord://WEBHOOK_ID/WEBHOOK_TOKEN?format=markdown`. If `APP_URL` is set, each message also links back to LANCensus, and
+from each MAC address to its device.
 
 <details>
 <summary>Screenshot: the Settings page</summary>

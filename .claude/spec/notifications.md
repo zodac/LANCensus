@@ -21,8 +21,9 @@
 - What one scan finds goes in one message for each event, and so do devices that are deleted within a few seconds. A message names at most 10 devices,
   with their IP, MAC and other details. New devices, changed addresses and what is sent as offline or returned are also logged.
 - **Format:** Markdown, with Apprise's type `info`, `success`, `warning` or `failure`. With `?format=markdown` on Apprise's Discord address this gives
-  an embed (Decided): the type is its colour, and each device a field. Apprise shows a field as code, so nothing in one is escaped, and the link to
-  the app is above them. Names, DNS names and vendors are untrusted, so characters that could make a link or mention somebody are replaced.
+  an embed (Decided): the type is its colour, and each device a field. Apprise shows a field as code, so nothing in one is escaped, and the links are
+  above them: to the app, and from each MAC to its device's page (Decided), unless the device was deleted. Names, DNS names and
+  vendors are untrusted, so characters that could make a link or mention somebody are replaced.
 - Sent outside the scan loop, with a timeout and a few retries. A stopped Apprise never delays a scan.
 - A test button on the Settings page reports whether Apprise accepted the message. It tries the address and tag in the form, without saving them.
 - **The address can be changed in the app** (Decided), and is stored in the database, as it is. An administrator can so make the server send a
