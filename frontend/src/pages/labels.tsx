@@ -142,7 +142,7 @@ export function Labels(): JSX.Element {
         <>
             <h1>Labels</h1>
             <div class="columns">
-                {panel("deviceTypes", "Device types", "None yet.")}
+                {panel("deviceTypes", "Device Types", "None yet.")}
                 {panel("owners", "Owners", "None yet. An owner is a name for whoever a device belongs to.")}
                 {panel("rooms", "Rooms", "None yet. A room is where a device is.")}
             </div>

@@ -50,7 +50,7 @@ It opens with a short animation, except where the browser asks for reduced motio
    different one of its MACs, and its box is left out if there is none.
 2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the bars below them), **Addresses** (each MAC with
    its IP on each target, DNS name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could
-   otherwise not be split (Decided)), **Notes** (only if there are any, or while editing), and **Network tools** (Wake-on-LAN and port scan).
+   otherwise not be split (Decided)), **Notes** (only if there are any, or while editing), and **Network Tools** (Wake-on-LAN and port scan).
 3. **Edit**, in the header, turns the details into fields where they are, without a dialog (Decided): name, device type, owner, room, vendor, new
    and notifications off in the header, and the notes in their panel. No field is selected at first (Decided). The empty vendor field shows
    the scanned one. **Edit** and **Delete** become **Save**, in the main button's colour, and

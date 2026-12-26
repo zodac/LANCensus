@@ -353,7 +353,7 @@ export function DevicePage(props: { id: number }): JSX.Element {
                     </Show>
                     <Show when={mayEdit()}>
                         <section class="panel">
-                            <h2>Network tools</h2>
+                            <h2>Network Tools</h2>
                             <Wake device={found()} />
                             <PortScan device={found()} />
                         </section>
