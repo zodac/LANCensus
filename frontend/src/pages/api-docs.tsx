@@ -13,7 +13,10 @@ export function ApiDocs(): JSX.Element {
     return (
         <>
             <h1>API</h1>
-            <iframe ref={frame} class="panel api-docs" src="/swagger-ui" title="API documentation" onLoad={() => setLoaded(true)} />
+            {/* Hidden until it has the theme, as it would first be white */}
+            <div class="panel api-docs">
+                <iframe ref={frame} classList={{ unseen: !loaded() }} src="/swagger-ui" title="API documentation" onLoad={() => setLoaded(true)} />
+            </div>
         </>
     )
 }

@@ -261,6 +261,27 @@ test("the columns keep their widths, whatever the filters hide", async ({ page, 
     await request.delete(`/api/owners/${String(owner.id)}`)
 })
 
+test("every column fits in a window of 1280 pixels, and the vendor is cut short for that", async ({ page, request }) => {
+    const long = "A name that is much too long"
+    const created = async (path: string, data: object): Promise<number> => (await (await request.post(path, { data })).json() as { id: number }).id
+    const device = await created("/api/devices", { mac: "00:11:22:00:00:A9", name: long })
+    const owner = await created("/api/owners", { name: long })
+    const room = await created("/api/rooms", { name: long })
+    await request.patch(`/api/devices/${String(device)}`, { data: { ownerId: owner, roomId: room, vendorName: `${long}, and then some more` } })
+    await page.goto("/")
+    const vendor = page.locator("tbody tr:visible").filter({ hasText: "and then some more" }).locator("td.vendor")
+    await expect(vendor.locator("span")).toHaveAttribute("title", /some more$/)
+    for (const width of [1280, 1366, 1440, 1600, 1920]) {
+        await page.setViewportSize({ width, height: 800 })
+        expect(await page.locator(".table").evaluate(table => table.scrollWidth - table.clientWidth), String(width)).toBe(0)
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    expect(await vendor.evaluate(cell => cell.scrollWidth > cell.clientWidth)).toBe(true)
+    await request.delete(`/api/devices/${String(device)}`)
+    await request.delete(`/api/owners/${String(owner)}`)
+    await request.delete(`/api/rooms/${String(room)}`)
+})
+
 test("a stranger sees only the sign-in page", async ({ page }) => {
     const asked: string[] = []
     page.on("request", request => asked.push(new URL(request.url()).pathname))
@@ -415,7 +436,7 @@ test("the list shows each device's last day, and fills the window", async ({ pag
 
 test("columns are moved on the table's header, and hidden, and stay so", async ({ page }) => {
     const headers = async (): Promise<string[]> => (await page.locator("th.column").allInnerTexts()).map(text => text.replace(/[▲▼]/, "").trim())
-    const usual = ["Device", "Owner", "Room", "IP address", "Vendor", "Status", "Uptime (24h)", "Last seen"]
+    const usual = ["Device", "Device type", "Owner", "Room", "IP address", "Vendor", "Status", "Uptime (24h)", "Last seen"]
     const middle = async (name: string): Promise<{ x: number, y: number, width: number }> => {
         const box = await page.locator("th.column").filter({ hasText: name }).boundingBox()
         return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width } : { x: 0, y: 0, width: 0 }
@@ -433,10 +454,10 @@ test("columns are moved on the table's header, and hidden, and stay so", async (
     await page.mouse.move(to.x - to.width / 4, to.y, { steps: 5 })
     await expect(page.locator(".drop-before")).toContainText("Owner")
     await page.mouse.up()
-    const moved = ["Device", "Status", "Owner", "Room", "IP address", "Vendor", "Uptime (24h)", "Last seen"]
+    const moved = ["Device", "Device type", "Status", "Owner", "Room", "IP address", "Vendor", "Uptime (24h)", "Last seen"]
     await expect.poll(headers).toEqual(moved)
     await expect(sorted).toContainText("IP address")
-    await expect(page.locator("tbody tr").first().locator("td").nth(2)).toHaveText(/Online|Offline|Unknown/)
+    await expect(page.locator("tbody tr").first().locator("td").nth(3)).toHaveText(/Online|Offline|Unknown/)
     await page.getByRole("button", { name: "Vendor" }).click()
     await expect(sorted).toContainText("Vendor")
 
@@ -452,7 +473,7 @@ test("columns are moved on the table's header, and hidden, and stay so", async (
     await expect(left).toBeFocused()
     await page.keyboard.press("Escape")
     await expect(menu).toBeHidden()
-    const chosen = ["Device", "Status", "Owner", "IP address", "Vendor", "Last seen", "Uptime (24h)"]
+    const chosen = ["Device", "Device type", "Status", "Owner", "IP address", "Vendor", "Last seen", "Uptime (24h)"]
     await expect.poll(headers).toEqual(chosen)
     await page.reload()
     await expect.poll(headers).toEqual(chosen)

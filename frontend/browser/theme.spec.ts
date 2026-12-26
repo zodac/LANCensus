@@ -45,3 +45,18 @@ test("a button switches between dark and light mode, and is remembered", async (
     await expect(button).toBeVisible()
     expect(await sidewaysScroll(page)).toBe(0)
 })
+
+test("the page fades to the other theme, except with reduced motion", async ({ page }) => {
+    await page.goto("/")
+    const button = page.getByRole("button", { name: "Dark mode" })
+    const fades = async (): Promise<boolean> => {
+        const before = await button.getAttribute("aria-pressed")
+        await button.click()
+        await expect(button).not.toHaveAttribute("aria-pressed", before ?? "")
+        return await page.evaluate(() => document.getAnimations().some(one => (one.effect as KeyframeEffect).pseudoElement?.startsWith("::view-transition") ?? false))
+    }
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    expect(await fades()).toBe(false)
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await expect.poll(fades).toBe(true)
+})

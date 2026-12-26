@@ -22,8 +22,8 @@ The home page, from top to bottom:
    (Decided): the only network, or "No owner" without any owners. Then **Add device**. On a phone the search and menus are hidden until a
    **Filter** button beside the tabs is pressed, which also shows how many of them are in use, and **Add device** is a plus sign on the same
    line. On a narrow phone **Filter** is only its icon.
-3. The table. The **device** column holds the device type's icon, the name, a "New" badge, the MAC in small monospaced text ("+1" if there are more)
-   and the device type as a coloured pill. Then owner, room, IP, vendor, status as a pill with a dot, uptime as a bar for each of
+3. The table. The **device** column holds the device type's icon, the name, a "New" badge and the MAC in small monospaced text ("+1" if there are more).
+   Then device type, owner and room as coloured pills (Decided), IP, vendor, status as a pill with a dot, uptime as a bar for each of
    the last 24 hours, and last seen as relative time, with the exact time
    on hover. Clicking a row opens the device, and clicking an IP opens it in the browser.
 
@@ -37,7 +37,8 @@ hides and moves columns, also from the keyboard, and resets them. The device col
 
 "New" means that nobody has confirmed the device yet. Clicking the badge does, and removes it. Ticking rows shows a bar with **Merge** and
 **Delete**, which only ever act on ticked rows that the filters show. These can be on other pages too, which the bar counts. The box in the header
-ticks one page. The table takes the whole width of the window, and scrolls inside its panel where the columns need more. The columns are as wide as
+ticks one page. The table takes the whole width of the window. All columns fit from 1280 pixels, for which the vendor is
+the first to be cut short, with the whole one on hover (Decided). In a narrower window it scrolls inside its panel. The columns are as wide as
 all devices need, also those that are filtered out or on another page, so neither changes the widths. One invisible row does
 that, whose cells have the few longest texts of their column. A phone has the same columns and menu, and the page itself never scrolls sideways.
 
@@ -48,9 +49,10 @@ It opens with a short animation, except where the browser asks for reduced motio
 1. A header panel: icon, name with status and "New" beside it, and device type, owner and room below it (Decided), with small boxes for IP, MAC,
    vendor, last seen or how long it is online, and 30-day uptime. The vendor is the typed one, with the scanned one small below it (Decided), or
    otherwise each different one of its MACs, or "Unknown". There is no back arrow (Decided): the browser's own and the sidebar do that.
-2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the bars below them), **Addresses** (each MAC with
-   its IP on each target, DNS name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could
-   otherwise not be split (Decided)), **Network Tools** (Wake-on-LAN and port scan), and **Notes** (only if there are any, or while editing).
+2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the bars below them. The bars differ in
+   height, but their legend only in colour (Decided)), **Addresses** (each MAC with its IP on each target, DNS name if it has one, first and last
+   seen, and **Split**. Only for a device with several IPs, or several MACs, which could otherwise not be split (Decided)), **Network Tools**
+   (**Wake on LAN**, with only its button, and **Port Scan** below it (Decided)), and **Notes** (only if there are any, or while editing).
 3. **Edit**, in the header, makes the details editable where they are, without a dialog, and the header looks the same and moves nothing (Decided):
    the name and the vendor are typed in their place, and a click on a label opens its menu. A missing label is a grey, dashed "Device type", "Owner"
    or "Room", as no real label is dashed. The status stays, and can't be changed. Beside it, only while editing, a green "Known" turns to "New" and
@@ -65,9 +67,10 @@ It opens with a short animation, except where the browser asks for reduced motio
 
 Swagger UI shows every request of the [API](api-security.md#api), and sends them from the page, as the user who is signed in and with real effects
 (Decided). It is a page of its own, `/swagger-ui`, in a frame inside the app, so that its styles and the app's don't mix. It has the app's dark or
-light mode and panel colour. The frame fills the window below the title and scrolls inside. Only administrators have this page. With a sign-in, a lock
-marks each request that needs a login. Swagger UI's own dialog for that is left out (Decided): it would ask for the session's cookie, which no page
-can set, and the browser sends it anyway.
+light mode and panel colour, and is hidden until it has them, as it would flash white. Above the requests are only the title and the link to
+`openapi.json`, without a description (Decided). The frame fills the window below the title and scrolls inside. Only
+administrators have this page. With a sign-in, a lock marks each request that needs a login. Swagger UI's own dialog for that is left out (Decided):
+it would ask for the session's cookie, which no page can set, and the browser sends it anyway.
 
 ## Settings page
 
@@ -88,6 +91,7 @@ Exact times follow the browser's language, but always with 24 hours (Decided).
 
 The colours are the logo's slate and sky. The theme follows the browser's light or dark setting, until the button in
 the top bar switches to the other one (Decided). The browser remembers that. Switching back follows its setting again.
+The page fades to the other theme (Decided), except where the browser asks for reduced motion.
 
 | Use | Dark | Light |
 | --- | ---- | ----- |
@@ -101,6 +105,7 @@ the top bar switches to the other one (Decided). The browser remembers that. Swi
 | Online, and what a form did | `#4ade80` | `#166534` |
 | New | `#fbbf24` | `#92400e` |
 | Partly online, in the bars of the last day | `#fbbf24` | `#c08400` |
+| Unknown, in the bars | `#475569` | `#cbd5e1` |
 | Errors, delete | `#fca5a5` | `#b91c1c` |
 
 - **Proposed:** offline is the quieter text colour, not red. A phone or laptop being off is normal at home, so red is kept for problems.

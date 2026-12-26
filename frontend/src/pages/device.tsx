@@ -308,11 +308,14 @@ function Wake(props: { device: Device }): JSX.Element {
         setBusy(false)
     }
     return (
-        <div class="tool">
-            <button type="button" disabled={busy()} onClick={() => void wake()}>Wake up</button>
-            <span class="quiet" role="status">{sent() ? "Sent. A device that supports it takes a moment to start." : "Sends a Wake-on-LAN packet."}</span>
-            <Problem text={problem()} />
-        </div>
+        <>
+            <h3>Wake on LAN</h3>
+            <div class="tool">
+                <button type="button" disabled={busy()} onClick={() => void wake()}>Wake up</button>
+                <span class="quiet" role="status">{sent() ? "Sent. A device that supports it takes a moment to start." : ""}</span>
+                <Problem text={problem()} />
+            </div>
+        </>
     )
 }
 
@@ -351,16 +354,19 @@ function PortScan(props: { device: Device }): JSX.Element {
         }
     }
     return (
-        <form class="tool" onSubmit={submit}>
-            <label>Ports <input type="number" min="1" max="65535" required value={from()} onInput={event => setFrom(event.currentTarget.valueAsNumber)} aria-label="First port" /></label>
-            <label>to <input type="number" min={from() || 1} max="65535" required value={to()} onInput={event => setTo(event.currentTarget.valueAsNumber)} aria-label="Last port" /></label>
-            <button type="submit" disabled={props.device.ip === ""}>{running() ? "Stop" : "Scan ports"}</button>
-            <span class="quiet" role="status">{props.device.ip === "" ? "Its address isn't known yet." : message()}</span>
-            <Problem text={problem()} />
-            <Show when={ports().length > 0}>
-                <ul class="ports"><For each={ports()}>{port => <li><AddressLink ip={props.device.ip} port={port} /></li>}</For></ul>
-            </Show>
-        </form>
+        <>
+            <h3>Port Scan</h3>
+            <form class="tool" onSubmit={submit}>
+                <label>Ports <input type="number" min="1" max="65535" required value={from()} onInput={event => setFrom(event.currentTarget.valueAsNumber)} aria-label="First port" /></label>
+                <label>to <input type="number" min={from() || 1} max="65535" required value={to()} onInput={event => setTo(event.currentTarget.valueAsNumber)} aria-label="Last port" /></label>
+                <button type="submit" class="main" disabled={props.device.ip === ""}>{running() ? "Stop" : "Scan ports"}</button>
+                <span class="quiet" role="status">{props.device.ip === "" ? "Its address isn't known yet." : message()}</span>
+                <Problem text={problem()} />
+                <Show when={ports().length > 0}>
+                    <ul class="ports"><For each={ports()}>{port => <li><AddressLink ip={props.device.ip} port={port} /></li>}</For></ul>
+                </Show>
+            </form>
+        </>
     )
 }
 

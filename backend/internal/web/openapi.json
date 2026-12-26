@@ -2,8 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "LANCensus API",
-    "version": "0.0.0",
-    "description": "The same API that the interface uses. **Execute** sends a real request, as the user who is signed in here, and changes real data.\n\nA lock marks what needs a login. This page has yours already, as the browser sends the session's cookie. 401 means that there is no session. Viewers may only read, and get 403 for the rest."
+    "version": "0.0.0"
   },
   "servers": [
     {
@@ -16,7 +15,7 @@
       "name": "Devices"
     },
     {
-      "name": "Network tools"
+      "name": "Network Tools"
     },
     {
       "name": "Labels"
@@ -361,7 +360,7 @@
       ],
       "post": {
         "tags": [
-          "Network tools"
+          "Network Tools"
         ],
         "summary": "Wake a device with Wake-on-LAN",
         "responses": {
@@ -385,7 +384,7 @@
       ],
       "post": {
         "tags": [
-          "Network tools"
+          "Network Tools"
         ],
         "summary": "Scan a device's TCP ports",
         "description": "Closing the request stops it. The device's address must be in a network that is being scanned.",

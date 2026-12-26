@@ -26,6 +26,7 @@
     --online: light-dark(#166534, #4ade80);
     --new: light-dark(#92400e, #fbbf24);
     --partial: light-dark(#c08400, #fbbf24);
+    --unknown: light-dark(#cbd5e1, #475569);
     --problem: light-dark(#b91c1c, #fca5a5);
     --sky: light-dark(#075985, #38bdf8);
     --violet: light-dark(#5b21b6, #c4b5fd);
@@ -48,6 +49,11 @@
 
 :root[data-theme="dark"] {
     color-scheme: dark;
+}
+
+/* Clicks reach the page while it fades to the other theme */
+::view-transition {
+    pointer-events: none;
 }
 
 * {
@@ -74,6 +80,7 @@ body {
 
 h1,
 h2,
+h3,
 p,
 ul,
 dl,
@@ -90,6 +97,10 @@ h1 {
 
 h2 {
     font-size: 15px;
+}
+
+h3 {
+    font-size: 13px;
 }
 
 ul {
@@ -748,6 +759,7 @@ main {
     position: relative; /* or what is positioned inside would widen the page */
     padding: 0;
     overflow-x: auto;
+    container-type: inline-size;
 }
 
 table {
@@ -987,6 +999,48 @@ td .mono {
     white-space: nowrap;
 }
 
+/* So that every column fits in a window of 1280 pixels. The vendor gets what the others leave, and is the first to be cut short. A phone scrolls */
+@media (width > 800px) {
+    td.vendor {
+        width: 15%;
+        max-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    @container (width < 1400px) {
+        th,
+        td {
+            padding-inline: 6px;
+        }
+
+        .tick {
+            padding: 0;
+        }
+
+        td.uptime {
+            min-width: 84px;
+        }
+
+        /* At most two lines, such as "10 minutes" and "ago" */
+        td[class="lastSeen"] {
+            min-width: 86px;
+        }
+
+        td .pill.label {
+            max-width: clamp(92px, 27.4cqi - 184px, 220px);
+        }
+
+        /* Over the space between the columns */
+        .arrow {
+            width: 12px;
+            margin-right: -12px;
+            padding-left: 2px;
+        }
+    }
+}
+
 /* Device page */
 
 /* It grows a little as it opens. Growing from smaller never makes the page scroll */
@@ -1147,7 +1201,15 @@ dt {
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 12px;
+    margin-top: 8px;
+}
+
+h2 + h3 {
     margin-top: 12px;
+}
+
+.tool + h3 {
+    margin-top: 20px;
 }
 
 .ports {
@@ -1210,8 +1272,8 @@ td.uptime {
 
 .timeline .unknown,
 .swatch-unknown {
-    fill: var(--page);
-    background: var(--page);
+    fill: var(--unknown);
+    background: var(--unknown);
 }
 
 .legend {
@@ -1231,19 +1293,6 @@ td.uptime {
     width: 12px;
     height: 12px;
     border-radius: 2px;
-}
-
-/* As low as in the timeline */
-.legend .swatch-partial {
-    height: 9px;
-}
-
-.legend .swatch-offline {
-    height: 5px;
-}
-
-.legend .swatch-unknown {
-    border: 1px solid var(--quiet);
 }
 
 summary {
@@ -1329,6 +1378,14 @@ main:has(.api-docs) {
     width: 100%;
     height: 100%;
     padding: 0;
+    overflow: hidden;
+}
+
+.api-docs iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
 }
 
 /* Dialogs */

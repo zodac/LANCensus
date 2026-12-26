@@ -30,6 +30,18 @@ function apply(theme: Theme | undefined): void {
 }
 
 apply(chosen())
+const lessMotion = matchMedia("(prefers-reduced-motion: reduce)")
+
+// Fades from the page as it was to how a change makes it, also what is in a frame. At once in a browser that can't, or was asked not to.
+function fade(change: () => void): void {
+    if (lessMotion.matches || !("startViewTransition" in document)) {
+        change()
+        return
+    }
+    // It is rejected if there is no fade, such as in a hidden window. The change is made anyway
+    document.startViewTransition(change).ready.catch(() => undefined)
+}
+
 light.addEventListener("change", event => setBrowsers(themeOf(event)))
 
 export function isDark(): boolean {
@@ -38,6 +50,10 @@ export function isDark(): boolean {
 
 // Back at the browser's own theme there is no choice to remember, and it is followed again.
 export function switchTheme(): void {
+    fade(chooseOther)
+}
+
+function chooseOther(): void {
     const other = isDark() ? "light" : "dark"
     const choice = other === browsers() ? undefined : other
     setChosen(choice)

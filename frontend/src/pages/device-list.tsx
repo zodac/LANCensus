@@ -112,19 +112,17 @@ function Cell(props: { device: Device, column: Column }): JSX.Element {
                             <NewBadge label={`New: mark ${displayName(props.device)} as no longer new`} onClick={markKnown} />
                         </Show>
                     </div>
-                    <div class="name-line">
-                        <span class="mono small quiet">
-                            {macText(mainMac(props.device)?.mac)}<Show when={props.device.macs.length > 1}> +{props.device.macs.length - 1}</Show>
-                        </span>
-                        <Show when={deviceType()}>{found => <LabelPill label={found()} />}</Show>
-                    </div>
+                    <span class="mono small quiet">
+                        {macText(mainMac(props.device)?.mac)}<Show when={props.device.macs.length > 1}> +{props.device.macs.length - 1}</Show>
+                    </span>
                 </div>
             </>
         ),
+        deviceType: () => <Show when={deviceType()}>{found => <LabelPill label={found()} />}</Show>,
         owner: () => <Show when={ownerOf(props.device, state.owners)}>{found => <LabelPill label={found()} />}</Show>,
         room: () => <Show when={roomOf(props.device, state.rooms)}>{found => <LabelPill label={found()} />}</Show>,
         ip: () => <Show when={props.device.ip !== ""}><AddressLink ip={props.device.ip} /></Show>,
-        vendor: () => <>{vendorsOf(props.device)[0]}</>,
+        vendor: () => <span title={vendorsOf(props.device)[0]}>{vendorsOf(props.device)[0]}</span>,
         status: () => <StatusPill status={props.device.status} />,
         uptime: () => <Hours hours={props.device.hours} until={props.device.hoursUntil} />,
         lastSeen: () => <span class="quiet"><Ago time={props.device.lastSeen} title={seen()} /></span>,

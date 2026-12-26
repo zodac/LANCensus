@@ -3,7 +3,7 @@ import type { Device, DeviceType, Label, Mac, Status } from "./api"
 import { ago, macText } from "./format"
 
 export type Tab = "all" | "online" | "offline" | "new"
-export type Column = "device" | "owner" | "room" | "ip" | "vendor" | "status" | "uptime" | "lastSeen"
+export type Column = "device" | "deviceType" | "owner" | "room" | "ip" | "vendor" | "status" | "uptime" | "lastSeen"
 
 // The device type, owner and room are IDs as text: "" is any, and "none" those without one.
 export interface Filters {
@@ -179,11 +179,11 @@ const WIDEST = 3 // texts by each measure, as the longest isn't always the wides
 
 // The texts in each column, one for each part that stays on a line of its own. The hours are as wide for every device.
 const columnTexts: Record<Column, (device: Device, labels: Labels, now: Date) => string[]> = {
-    device: (device, labels) => {
-        const deviceType = nameOf(deviceTypeOf(device, labels.deviceTypes))
+    device: device => {
         const more = device.macs.length > 1 ? ` +${String(device.macs.length - 1)}` : ""
-        return [displayName(device) + (device.known ? "" : " New"), deviceType, `${macText(mainMac(device)?.mac)}${more} ${deviceType}`]
+        return [displayName(device) + (device.known ? "" : " New"), `${macText(mainMac(device)?.mac)}${more}`]
     },
+    deviceType: (device, labels) => [nameOf(deviceTypeOf(device, labels.deviceTypes))],
     owner: (device, labels) => [nameOf(ownerOf(device, labels.owners))],
     room: (device, labels) => [nameOf(roomOf(device, labels.rooms))],
     ip: device => [device.ip],
@@ -241,6 +241,7 @@ function hoursOnline(device: Device): number | undefined {
 // The values to sort by. Undefined is an empty cell, which goes last in either direction.
 const sortValues: Record<Column, (device: Device, labels: Labels) => string | number | undefined> = {
     device: device => filled(device.name),
+    deviceType: (device, labels) => deviceTypeOf(device, labels.deviceTypes)?.name,
     owner: (device, labels) => ownerOf(device, labels.owners)?.name,
     room: (device, labels) => roomOf(device, labels.rooms)?.name,
     ip: device => device.ip === "" ? undefined : ipNumber(device.ip),

@@ -70,7 +70,7 @@ export function UptimePanel(props: { uptime: Uptime | undefined }): JSX.Element 
                 <li><span class="swatch-online" />Online</li>
                 <li><span class="swatch-partial" />Partly online</li>
                 <li><span class="swatch-offline" />Offline</li>
-                <li><span class="swatch-unknown" />Unknown: not scanned</li>
+                <li><span class="swatch-unknown" />Unknown</li>
             </ul>
         </section>
     )

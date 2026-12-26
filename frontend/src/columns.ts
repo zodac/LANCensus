@@ -6,12 +6,13 @@ export interface ColumnChoice {
     shown: boolean
 }
 
-export const usualColumns: ColumnChoice[] = (["device", "owner", "room", "ip", "vendor", "status", "uptime", "lastSeen"] as const).map(column => ({ column, shown: true }))
+export const usualColumns: ColumnChoice[] = (["device", "deviceType", "owner", "room", "ip", "vendor", "status", "uptime", "lastSeen"] as const).map(column => ({ column, shown: true }))
 
 // It has the device's name and the link to its page
 export const alwaysShown: Column = "device"
 
 // Makes a usable list of what the browser remembered, which can be nonsense, or from before a column existed.
+// Such a column goes after the one that it usually follows.
 export function arrange(saved: unknown): ColumnChoice[] {
     const found = new Map<Column, ColumnChoice>()
     for (const one of Array.isArray(saved) ? saved as Array<Partial<ColumnChoice> | null> : []) {
@@ -20,7 +21,14 @@ export function arrange(saved: unknown): ColumnChoice[] {
             found.set(known.column, { column: known.column, shown: one?.shown !== false || known.column === alwaysShown })
         }
     }
-    return [...found.values(), ...usualColumns.filter(({ column }) => !found.has(column))]
+    const arranged = [...found.values()]
+    usualColumns.forEach((usual, index) => {
+        if (!found.has(usual.column)) {
+            const previous = usualColumns[index - 1]?.column
+            arranged.splice(arranged.findIndex(({ column }) => column === previous) + 1, 0, usual)
+        }
+    })
+    return arranged
 }
 
 // Puts a column before another one, or at the end.

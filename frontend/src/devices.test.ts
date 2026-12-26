@@ -113,8 +113,9 @@ test("a few devices decide a column's width: those with its longest texts and wo
         device(2004, { ip: "192.168.100.200" }), device(2005, { deviceTypeId: 1 }), device(2006, { ownerId: 5 }), device(2007, { roomId: 7 }),
     ]
     const found = (column: Column): number[] => ids(widest([...many, ...special], column, labels, now))
-    expect(found("device")).toEqual(expect.arrayContaining([2001, 2002, 2005]))
-    expect(found("device").length).toBeLessThanOrEqual(18)
+    expect(found("device")).toEqual(expect.arrayContaining([2001, 2002]))
+    expect(found("device").length).toBeLessThanOrEqual(12)
+    expect(found("deviceType")).toContain(2005)
     expect(found("vendor")).toContain(2003)
     expect(found("ip")).toContain(2004)
     expect(found("owner")).toContain(2006)

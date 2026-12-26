@@ -72,10 +72,28 @@ test("the API page fills the window, and follows the theme", async ({ page }) =>
     await expect(docs.locator(".swagger-ui").first()).toHaveCSS("background-color", "rgb(255, 255, 255)")
     for (const [width, padding] of [[1280, 24], [390, 12], [320, 12]] as const) {
         await page.setViewportSize({ width, height: 800 })
-        const frame = await page.locator("iframe").boundingBox()
+        const frame = await page.locator(".api-docs").boundingBox()
         expect((frame?.x ?? 0) + (frame?.width ?? 0), String(width)).toBeCloseTo(width - padding, 0)
         expect((frame?.y ?? 0) + (frame?.height ?? 0), String(width)).toBeCloseTo(800 - padding, 0)
         expect(await sidewaysScroll(page), String(width)).toBe(0)
         expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight), String(width)).toBe(0)
     }
+})
+
+test("the API page is never white in dark mode while it loads", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" })
+    let release = (): void => undefined
+    const held = new Promise<void>(resolve => { release = resolve })
+    // The frame has its page, and waits for its script
+    await page.route("**/assets/swagger-ui*.js", async route => {
+        await held
+        await route.continue()
+    })
+    await page.goto("/")
+    await page.getByRole("navigation").getByRole("link", { name: "API" }).click()
+    await expect(page.locator(".api-docs")).toHaveCSS("background-color", "rgb(30, 41, 59)")
+    await expect(page.locator("iframe")).toBeHidden()
+    release()
+    await expect(page.locator("iframe")).toBeVisible()
+    await expect(page.frameLocator("iframe").locator("html")).toHaveCSS("background-color", "rgb(30, 41, 59)")
 })

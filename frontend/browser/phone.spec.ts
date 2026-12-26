@@ -59,7 +59,7 @@ test("a phone hides the search and menus behind a button, and has every column",
     await expect(page.locator("tbody tr:visible")).toHaveCount(1)
 
     // The table scrolls to its last column, and the menu for the columns stays in place
-    await expect(page.locator("th.column")).toHaveCount(8)
+    await expect(page.locator("th.column")).toHaveCount(9)
     const button = page.getByRole("button", { name: "Columns" })
     await expect(button).toBeInViewport({ ratio: 1 })
     const before = await button.boundingBox()
@@ -71,7 +71,7 @@ test("a phone hides the search and menus behind a button, and has every column",
     const menu = page.getByRole("group", { name: "Columns" })
     await expect(menu).toBeInViewport({ ratio: 1 })
     await menu.getByLabel("Owner", { exact: true }).uncheck()
-    await expect(page.locator("th.column")).toHaveCount(7)
+    await expect(page.locator("th.column")).toHaveCount(8)
     expect(await sidewaysScroll(page)).toBe(0)
 
     await page.setViewportSize({ width: 1280, height: 800 })
