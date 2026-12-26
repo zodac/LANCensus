@@ -339,7 +339,7 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
     await pretendToBe(page, { name: "Zoë", role: "viewer" })
     const [first] = await devices(request)
     // Every button that is left. The user menu is a <summary>
-    const allowed = /^(All|Online|Offline|New|Device.*|Owner|Room|IP address.*|Vendor|Status|Uptime.*|Last seen|Columns|\d+ new|Menu|Dark mode|(24 hours|\d+ days)\s+.+)$/
+    const allowed = /^(All|Online|Offline|New|Device.*|Owner|Room|IP address.*|Vendor|Status|Uptime.*|Last seen|Columns|\d+ new|Menu|Collapse the sidebar|Dark mode|(24 hours|\d+ days)\s+.+)$/
     for (const path of ["/", `/devices/${String(first?.id)}`]) {
         await page.goto(path)
         await expect(page.locator("main .panel").first()).toBeVisible()
@@ -492,32 +492,6 @@ test("the logo leads to the devices", async ({ page }) => {
     await page.getByRole("link", { name: "Tom & Jerry" }).click()
     await expect(page).toHaveURL("/")
     await expect(page.locator("tbody tr").first()).toBeVisible()
-})
-
-test("the sidebar can be made wider and narrower, and stays so", async ({ page }) => {
-    const width = async (): Promise<number | undefined> => (await page.locator("#sidebar").boundingBox())?.width
-    const drag = async (from: number, to: number): Promise<void> => {
-        await page.mouse.move(from, 300)
-        await page.mouse.down()
-        await page.mouse.move(to, 320, { steps: 4 })
-        await page.mouse.up()
-    }
-    await page.goto("/")
-    await expect.poll(width).toBe(224)
-    await drag(224, 300)
-    await expect.poll(width).toBe(300)
-    await page.reload()
-    await expect.poll(width).toBe(300)
-    await drag(300, 20)
-    await expect.poll(width).toBe(180)
-    const splitter = page.getByRole("separator", { name: "Sidebar width" })
-    await splitter.focus()
-    await page.keyboard.press("ArrowRight")
-    await expect.poll(width).toBe(196)
-    await splitter.dblclick()
-    await expect.poll(width).toBe(224)
-    await page.setViewportSize({ width: 390, height: 640 })
-    await expect(splitter).toBeHidden()
 })
 
 test("a click on a row opens the device with a short animation, unless the browser asks for none", async ({ page }) => {

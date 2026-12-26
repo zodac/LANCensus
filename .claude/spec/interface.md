@@ -5,8 +5,10 @@
 - **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (device types, owners and
   rooms), **Settings** and **API**. The logo and title lead to the devices. The version is at the bottom, with
   GitHub's logo, and leads to the repository. After it, only for administrators, an arrow leads to a newer release, if the
-  [update check](notifications.md#update-check) found one. The sidebar's edge can be dragged, or moved with the
-  arrow keys, to make it wider or narrower, and the browser remembers that. On a phone it is hidden behind a menu button.
+  [update check](notifications.md#update-check) found one. The sidebar is at first as narrow as it can be
+  (Decided). Its edge can be dragged, or moved with the arrow keys, to make it wider. A small arrow at the bottom collapses it to its icons, and
+  turns around (Decided): the names are then tooltips, the network is only the count above its bar, and the arrow of a newer release is above
+  GitHub's logo. The browser remembers both. On a phone it is hidden behind a menu button instead.
 - **Top bar:** devices online out of the total, a "new" count, **Scan now**, a button for dark or light mode, and the signed-in user with a
   sign-out menu. On a narrow phone **Scan now** is only its icon. A failed scan shows below it on every page. So does a server that can't be
   reached, with a countdown to the next try: the refresh of every minute, or 5 seconds later while the app is starting (Decided).

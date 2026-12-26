@@ -504,7 +504,7 @@ progress::-moz-progress-bar {
     align-items: center;
     gap: 6px;
     margin-top: auto;
-    padding: 16px;
+    padding: 16px 16px 8px 24px;
     font-size: 12px;
 }
 
@@ -530,6 +530,66 @@ progress::-moz-progress-bar {
 .version .update,
 .version .update:hover {
     color: var(--accent);
+}
+
+/* In the same place with and without the words, so that it can be clicked again */
+.collapse-button {
+    display: grid;
+    margin: 0 0 12px 13px;
+    padding: 8px;
+    width: 38px;
+    color: var(--quiet);
+}
+
+.collapse-button:hover {
+    color: var(--text);
+}
+
+/* Turned the other way round, clockwise when the sidebar opens */
+.collapse-button .icon {
+    transition: rotate 0.25s;
+}
+
+.collapsed .collapse-button .icon {
+    rotate: -180deg;
+}
+
+/* Only the icons. On a phone the whole sidebar is hidden instead */
+@media (width > 800px) {
+    .collapsed {
+        --sidebar-shown: 64px;
+    }
+
+    .collapsed .sidebar .word {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .collapsed .network {
+        padding-inline: 6px;
+        font-size: 11px;
+        text-align: center;
+        white-space: nowrap;
+    }
+
+    .collapsed .network .split {
+        justify-content: center;
+    }
+
+    .collapsed .links a {
+        justify-content: center;
+        padding-inline: 0;
+    }
+
+    /* A newer version is above the logo */
+    .collapsed .version {
+        padding-inline: 0;
+        flex-direction: column-reverse;
+        gap: 12px;
+    }
 }
 
 .top-bar {
@@ -1564,7 +1624,8 @@ input[type="range"] {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .splitter {
+    .splitter,
+    .collapse-button {
         display: none;
     }
 
@@ -1755,7 +1816,8 @@ input[type="range"] {
 @media (prefers-reduced-motion: reduce) {
     .fading,
     .sidebar,
-    .splitter::after {
+    .splitter::after,
+    .collapse-button .icon {
         transition: none;
     }
 

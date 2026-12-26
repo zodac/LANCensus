@@ -11,7 +11,7 @@ import { CloseButton } from "./parts"
 import { deviceId, Link, navigate, path } from "./router"
 import { signedOut } from "./api"
 import { SignIn } from "./pages/sign-in"
-import { sidebarWidth, Splitter } from "./splitter"
+import { CollapseButton, sidebarCollapsed, sidebarWidth, Splitter } from "./splitter"
 import { isDark, switchTheme } from "./theme"
 import {
     actionProblem, anyFilters, appTitle, begin, changeView, mayEdit, me, nextTry, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signOut, state,
@@ -25,7 +25,7 @@ function Version(): JSX.Element {
     return (
         <div class="version">
             <a href={REPOSITORY} target="_blank" rel="noreferrer" title="View the source on GitHub">
-                <GitHubLogo />LANCensus<Show when={state.status}>{status => <> v{status().version}</>}</Show>
+                <GitHubLogo /><span class="word">LANCensus<Show when={state.status}>{status => <> v{status().version}</>}</Show></span>
             </a>
             <Show when={state.status?.newerVersion}>
                 {newer => {
@@ -42,27 +42,30 @@ function Version(): JSX.Element {
 }
 
 function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
+    // Without their words, the links need a tooltip
+    const hint = (text: string): string | undefined => sidebarCollapsed() ? text : undefined
     return (
         <nav id="sidebar" class="sidebar" classList={{ open: props.open }} aria-label="Main" onClick={event => {
             if ((event.target as Element).closest("a")) {
                 props.onLeave()
             }
         }}>
-            <Link to="/" class="brand"><img src="/logo" alt="" width="32" height="32" />{appTitle}</Link>
-            <div class="network">
-                <div class="split"><span>Network</span><span>{counts().online}/{counts().total}</span></div>
+            <Link to="/" class="brand" title={hint(appTitle)}><img src="/logo" alt="" width="32" height="32" /><span class="word">{appTitle}</span></Link>
+            <div class="network" title={hint(`${String(counts().online)} online, ${String(counts().offline)} offline`)}>
+                <div class="split"><span class="word">Network</span><span>{counts().online}/{counts().total}</span></div>
                 <progress max={Math.max(counts().total, 1)} value={counts().online} aria-label="Devices online" />
-                <div class="split"><span class="text-online">{counts().online} online</span><span>{counts().offline} offline</span></div>
+                <div class="split word"><span class="text-online">{counts().online} online</span><span>{counts().offline} offline</span></div>
             </div>
             <div class="links">
-                <Link to="/" current={path() === "/" || deviceId(path()) !== undefined}><Icon name="list" />Devices</Link>
+                <Link to="/" current={path() === "/" || deviceId(path()) !== undefined} title={hint("Devices")}><Icon name="list" /><span class="word">Devices</span></Link>
                 <Show when={mayEdit()}>
-                    <Link to="/labels" current={path() === "/labels"}><Icon name="tag" />Labels</Link>
-                    <Link to="/settings" current={path() === "/settings"}><Icon name="settings" />Settings</Link>
-                    <Link to="/api-docs" current={path() === "/api-docs"}><Icon name="braces" />API</Link>
+                    <Link to="/labels" current={path() === "/labels"} title={hint("Labels")}><Icon name="tag" /><span class="word">Labels</span></Link>
+                    <Link to="/settings" current={path() === "/settings"} title={hint("Settings")}><Icon name="settings" /><span class="word">Settings</span></Link>
+                    <Link to="/api-docs" current={path() === "/api-docs"} title={hint("API")}><Icon name="braces" /><span class="word">API</span></Link>
                 </Show>
             </div>
             <Version />
+            <CollapseButton />
         </nav>
     )
 }
@@ -192,13 +195,13 @@ function Pages(): JSX.Element {
     createEffect(on(path, () => main?.focus({ preventScroll: true }), { defer: true }))
 
     return (
-        <div class="layout" style={{ "--sidebar": `${String(sidebarWidth())}px` }} onKeyDown={event => {
+        <div class="layout" classList={{ collapsed: sidebarCollapsed() }} style={{ "--sidebar": `${String(sidebarWidth())}px` }} onKeyDown={event => {
             if (event.key === "Escape") {
                 setMenuOpen(false)
             }
         }}>
             <Sidebar open={menuOpen()} onLeave={() => setMenuOpen(false)} />
-            <Splitter />
+            <Show when={!sidebarCollapsed()}><Splitter /></Show>
             <Show when={menuOpen()}><div class="backdrop" onClick={() => setMenuOpen(false)} /></Show>
             <div class="content">
                 <TopBar menuOpen={menuOpen()} onMenu={() => setMenuOpen(open => !open)} />
