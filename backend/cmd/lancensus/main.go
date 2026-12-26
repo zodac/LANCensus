@@ -48,7 +48,7 @@ func main() {
 func command(ctx context.Context, args []string) error {
 	switch {
 	case len(args) == 0:
-		return run(ctx)
+		return run(ctx, time.Now())
 	case len(args) == 1 && args[0] == "healthcheck":
 		address, err := config.ListenAddress()
 		if err != nil {
@@ -60,7 +60,7 @@ func command(ctx context.Context, args []string) error {
 	}
 }
 
-func run(ctx context.Context) error {
+func run(ctx context.Context, started time.Time) error {
 	settings, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("LANCensus can't start, as these settings are wrong:\n  - %s", strings.ReplaceAll(err.Error(), "\n", "\n  - "))
@@ -121,7 +121,7 @@ func run(ctx context.Context) error {
 		group.Go(func() { updates.Check(ctx, version) })
 	}
 	group.Go(func() { scans.Run(ctx) })
-	return web.Serve(ctx, settings.Listen, web.Handler(devices, api, ui))
+	return web.Serve(ctx, settings.Listen, web.Handler(devices, api, ui), started)
 }
 
 // newAPI returns the part of the API that only needs the settings and the database.

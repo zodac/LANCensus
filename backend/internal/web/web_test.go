@@ -125,7 +125,9 @@ func TestServeAndCheckHealth(t *testing.T) {
 
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, address, Handler(fakeDatabase{}, &API{AppURL: testAppURL}, fstest.MapFS{})) }()
+	go func() {
+		done <- Serve(ctx, address, Handler(fakeDatabase{}, &API{AppURL: testAppURL}, fstest.MapFS{}), time.Now())
+	}()
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if err = CheckHealth(t.Context(), address); err == nil {
 			break
@@ -137,6 +139,22 @@ func TestServeAndCheckHealth(t *testing.T) {
 	stop()
 	if err = <-done; err != nil {
 		t.Errorf("didn't stop cleanly: %v", err)
+	}
+}
+
+func TestUptimeText(t *testing.T) {
+	for _, test := range []struct {
+		uptime time.Duration
+		want   string
+	}{
+		{900 * time.Millisecond, "0s"},
+		{61 * time.Second, "1m 1s"},
+		{time.Hour, "1h 0m 0s"},
+		{75*time.Hour + 4*time.Minute + time.Second, "3d 3h 4m 1s"},
+	} {
+		if got := uptimeText(test.uptime); got != test.want {
+			t.Errorf("%s is %q, want %q", test.uptime, got, test.want)
+		}
 	}
 }
 
