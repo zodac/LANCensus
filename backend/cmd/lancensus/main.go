@@ -126,7 +126,7 @@ func scanOptions(settings config.Config) monitor.Options {
 	options := monitor.Options{
 		Interfaces: settings.Interfaces, Scans: settings.Scans, Missed: settings.OfflineAfterMissedScans,
 		Retention: time.Duration(settings.PresenceRetentionDays) * 24 * time.Hour,
-		Lookup:    monitor.DNSName,
+		Lookup:    monitor.DNSName, NamesAtOnce: settings.NamesAtOnce,
 	}
 	if settings.MDNSNames {
 		options.Lookup = monitor.DNSOrMDNSName

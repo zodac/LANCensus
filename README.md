@@ -238,6 +238,7 @@ additional information is sent, and the app is not updated by itself even with t
 | `ADDITIONAL_SUBNETS_TO_SCAN`        | None      | More subnets, separated by commas, such as `eth0:192.168.5.0/24` |
 | `DEVICE_UPTIME_RETENTION_DAYS`      | `365`     | How long to keep uptime data                                     |
 | `ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES` | `false`   | Ask devices for their [names](#device-page) using `mDNS`         |
+| `MDNS_SCAN_DEVICES_AT_ONCE`         | `8`       | How many devices to look up names for at once, also using DNS    |
 | `NETWORK_INTERFACES_TO_SCAN`        | Automatic | Network interfaces, separated by spaces, such as `eth0 wlan0`    |
 | `OFFLINE_AFTER_MISSED_SCANS`        | `3`       | How many scans in a row a device may miss before it is offline   |
 | `SCAN_INTERVAL` ‡                   | `5m`      | How often to scan: a length of time or a cron schedule           |

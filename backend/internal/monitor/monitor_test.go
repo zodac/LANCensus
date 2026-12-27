@@ -130,7 +130,7 @@ func newMonitorOn(t *testing.T, pool *pgxpool.Pool, network Network, change func
 	}
 	s := store.New(pool)
 	options := Options{
-		Interval: schedule.Every(time.Hour), Missed: 3,
+		Interval: schedule.Every(time.Hour), Missed: 3, NamesAtOnce: 8,
 		Vendor: func(net.HardwareAddr) untrusted.Text { return untrusted.New("Maker") },
 		Lookup: func(context.Context, netip.Addr) untrusted.Text { return untrusted.Text{} }, Notifier: make(fakeNotifier, 100),
 	}
@@ -266,15 +266,63 @@ func TestEndOfAScanIsLogged(t *testing.T) {
 		o.Scans = []config.Scan{{Interface: "eth0", Subnet: netip.MustParsePrefix("192.168.5.0/24")}}
 	})
 	m.scanAll(t.Context(), manualScan)
+	m.group.Wait()
 	network.set(func() { network.scanError = errors.New("broken") })
 	m.scanAll(t.Context(), scheduledScan)
-	for _, want := range []string{
-		`level=INFO msg="Starting a scan" type=manual`, `level=INFO msg="Finished a scan" type=manual devices=2 new=2 failedTargets=0 took=`,
+	m.group.Wait()
+	rest := logged.text.String()
+	for _, want := range []string{ // in this order
+		`level=INFO msg="Starting a scan" type=manual`, `msg="Found a new device"`, `msg="Found a new device"`,
+		`level=INFO msg="Finished a scan" type=manual devices=2 new=2 failedTargets=0 took=`,
 		`level=DEBUG msg="Starting a scan" type=scheduled`, `level=DEBUG msg="Finished a scan" type=scheduled devices=0 new=0 failedTargets=2 took=`,
 	} {
-		if logged.count(want) != 1 {
-			t.Errorf("the log has no %q:\n%s", want, logged.text.String())
+		_, after, found := strings.Cut(rest, want)
+		if !found {
+			t.Fatalf("the log has no %q, or not in its place:\n%s", want, logged.text.String())
 		}
+		rest = after
+	}
+}
+
+// A device is logged as soon as its own name is known, the scan ends after the last one, and only so many are asked at once.
+func TestNewDevicesAreLoggedOneByOne(t *testing.T) {
+	logged := &lockedLog{}
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logged, nil)))
+	defer slog.SetDefault(before)
+	replies := slices.Concat(answers(1, "192.168.1.2"), answers(2, "192.168.1.3"), answers(3, "192.168.1.4"), answers(4, "192.168.1.5"))
+	slow := make(chan struct{})
+	var running atomic.Int32
+	var lock sync.Mutex
+	most := int32(0)
+	m, _ := newMonitor(t, &fakeNetwork{replies: replies}, func(o *Options) {
+		o.NamesAtOnce = 2
+		o.Lookup = func(_ context.Context, ip netip.Addr) untrusted.Text {
+			now := running.Add(1)
+			defer running.Add(-1)
+			lock.Lock()
+			most = max(most, now)
+			lock.Unlock()
+			if ip.String() == "192.168.1.2" {
+				<-slow
+			} else {
+				time.Sleep(20 * time.Millisecond)
+			}
+			return untrusted.Text{}
+		}
+	})
+	m.scanAll(t.Context(), manualScan)
+	waitFor(t, "the quick devices are logged", func() bool { return logged.count("Found a new device") == 3 })
+	if logged.has("ip=192.168.1.2 ") || logged.has("Finished a scan") {
+		t.Error("the log didn't wait for the slow device")
+	}
+	close(slow)
+	m.group.Wait()
+	if !logged.has("ip=192.168.1.2 ") || !logged.has("Finished a scan") {
+		t.Error("the slow device or the end of the scan isn't logged")
+	}
+	if most != 2 {
+		t.Errorf("%d devices were asked at once, want 2", most)
 	}
 }
 

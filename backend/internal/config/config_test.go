@@ -45,7 +45,7 @@ func TestDefaults(t *testing.T) {
 		t.Errorf("interval %v, missed scans %d, retention %d", c.ScanInterval, c.OfflineAfterMissedScans, c.PresenceRetentionDays)
 	}
 	if len(c.Interfaces) != 0 || len(c.Scans) != 0 || len(c.Owners) != 0 || len(c.Rooms) != 0 ||
-		len(c.DeviceTypes) == 0 || c.Title != "LANCensus" || c.UpdateCheck || c.MDNSNames {
+		len(c.DeviceTypes) == 0 || c.Title != "LANCensus" || c.UpdateCheck || c.MDNSNames || c.NamesAtOnce != 8 {
 		t.Errorf("unexpected defaults: %+v", c)
 	}
 	if want := []string{"openid", "email", "groups", "profile"}; !slices.Equal(c.OIDC.Scopes, want) {
@@ -59,6 +59,7 @@ func TestValues(t *testing.T) {
 		"NETWORK_INTERFACES_TO_SCAN", "eth0  wlan0", "ADDITIONAL_SUBNETS_TO_SCAN", "eth0:192.168.5.0/24, br-lan:10.0.0.0/16",
 		"DEVICE_TYPES", "Phone:phone, Smart home:home", "OWNERS", "Ann, Bob", "ROOMS", "Kitchen, Living room",
 		"APP_URL", "https://lan.example.com/", "APP_UPDATE_CHECK_ENABLED", "true", "ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES", "true",
+		"MDNS_SCAN_DEVICES_AT_ONCE", "32",
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -79,8 +80,8 @@ func TestValues(t *testing.T) {
 	if want := []DeviceType{{"Phone", "phone"}, {"Smart home", "home"}}; !slices.Equal(c.DeviceTypes, want) {
 		t.Errorf("device types %v, want %v", c.DeviceTypes, want)
 	}
-	if !c.MDNSNames {
-		t.Error("mDNS is off")
+	if !c.MDNSNames || c.NamesAtOnce != 32 {
+		t.Errorf("mDNS is %t, for %d at once", c.MDNSNames, c.NamesAtOnce)
 	}
 	if !c.UpdateCheck {
 		t.Error("the update check is off")
@@ -124,6 +125,7 @@ func TestInvalid(t *testing.T) {
 		{"PORT", "0", "from 1 to 65535"},
 		{"PORT", "8282x", "from 1 to 65535"},
 		{"PORT", "8282.0", "from 1 to 65535"},
+		{"MDNS_SCAN_DEVICES_AT_ONCE", "0", "from 1 to 256"},
 		{"TZ", "Mars/Olympus", "must be a time zone"},
 		{"LOG_LEVEL", "loud", "must be DEBUG, INFO, WARN or ERROR"},
 		{"SCAN_INTERVAL", "120", "must be a time from 1s to 24h"},

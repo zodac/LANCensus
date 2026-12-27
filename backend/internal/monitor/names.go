@@ -23,16 +23,15 @@ import (
 const (
 	dnsTimeout  = 3 * time.Second
 	mdnsTimeout = 2 * time.Second
-	namesAtOnce = 8
 	nameEvery   = 24 * time.Hour
 )
 
-// retryNames looks up the online MACs without a DNS name again, at the first scan and then once a day, as they may have a name by then.
-// It leaves out those that moved, which followUp looks up. The lookups run beside the scan loop.
-func (m *Monitor) retryNames(ctx context.Context, moved []store.Sighting) {
+// nameless returns the online MACs without a DNS name, at the first scan and then once a day, as they may have a name by then. It leaves out
+// those that moved, which are looked up anyway.
+func (m *Monitor) nameless(ctx context.Context, moved []store.Sighting) []store.Sighting {
 	now := time.Now()
 	if now.Sub(m.named) < nameEvery {
-		return
+		return nil
 	}
 	var nameless []store.Sighting
 	err := m.limited(ctx, func(ctx context.Context) (err error) {
@@ -41,27 +40,25 @@ func (m *Monitor) retryNames(ctx context.Context, moved []store.Sighting) {
 	})
 	m.failures.report("Couldn't find the devices without a DNS name", err)
 	if err != nil {
-		return
+		return nil
 	}
 	m.named = now
-	nameless = slices.DeleteFunc(nameless, func(one store.Sighting) bool {
+	return slices.DeleteFunc(nameless, func(one store.Sighting) bool {
 		return slices.ContainsFunc(moved, func(s store.Sighting) bool { return s.MAC == one.MAC })
 	})
-	if len(nameless) > 0 {
-		m.group.Go(func() { m.lookUp(ctx, nameless) })
-	}
 }
 
-// lookUp asks for the name of each sighting's address, stores those it finds, and returns them all in the same order.
-func (m *Monitor) lookUp(ctx context.Context, sightings []store.Sighting) []string {
+// lookUp asks for the name of each sighting's address, and stores those it finds. It passes each MAC and its name, or nothing, to done as soon
+// as that is known, from several goroutines, and returns the names by MAC.
+func (m *Monitor) lookUp(ctx context.Context, sightings []store.Sighting, done func(mac, name string)) map[string]string {
 	names := make([]string, len(sightings))
-	limit := make(chan struct{}, namesAtOnce)
 	var group sync.WaitGroup
 	for i, one := range sightings {
-		limit <- struct{}{}
+		m.lookups <- struct{}{}
 		group.Go(func() {
-			defer func() { <-limit }()
+			defer func() { <-m.lookups }()
 			names[i] = m.options.Lookup(ctx, one.IP).Host()
+			done(one.MAC, names[i])
 			if names[i] == "" {
 				return
 			}
@@ -71,26 +68,33 @@ func (m *Monitor) lookUp(ctx context.Context, sightings []store.Sighting) []stri
 		})
 	}
 	group.Wait()
-	found := len(slices.DeleteFunc(slices.Clone(names), func(name string) bool { return name == "" }))
-	slog.Debug("Asked for names", "addresses", len(sightings), "found", found)
-	return names
+	found := map[string]string{}
+	for i, one := range sightings {
+		if names[i] != "" {
+			found[one.MAC] = names[i]
+		}
+	}
+	slog.Debug("Asked for names", "addresses", len(sightings), "found", len(found))
+	return found
 }
 
-// followUp looks up names, then announces the new devices. It runs beside the scan loop, as names and Apprise can be slow.
-func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, from map[string]string) {
-	names := m.lookUp(ctx, recorded.Moved)
+// followUp looks up the names of what moved and of the nameless, and logs each new device as soon as its own lookup ends. Then it calls
+// finished, and sends one message about the new devices. It runs beside the scan loop, as names and Apprise can be slow.
+func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, nameless []store.Sighting, from map[string]string, finished func()) {
+	names := m.lookUp(ctx, slices.Concat(recorded.Moved, nameless), func(mac, name string) {
+		if i := slices.IndexFunc(recorded.New, func(s store.Sighting) bool { return s.MAC == mac }); i >= 0 {
+			one := recorded.New[i]
+			slog.Info("Found a new device", "ip", one.IP, "mac", strings.ToUpper(mac), "vendor", one.Vendor, "name", name, "interface", from[mac])
+		}
+	})
+	finished()
 	if len(recorded.New) == 0 || ctx.Err() != nil {
 		return
 	}
 
 	items := []notify.Item{}
 	for _, one := range recorded.New {
-		name := ""
-		if i := slices.IndexFunc(recorded.Moved, func(s store.Sighting) bool { return s.MAC == one.MAC }); i >= 0 {
-			name = names[i]
-		}
-		slog.Info("Found a new device", "ip", one.IP, "mac", strings.ToUpper(one.MAC), "vendor", one.Vendor, "name", name, "interface", from[one.MAC])
-		items = append(items, notify.Item{Name: called(name, one.MAC), Details: []notify.Detail{
+		items = append(items, notify.Item{Name: called(names[one.MAC], one.MAC), Details: []notify.Detail{
 			{Label: "IP", Value: one.IP.String()},
 			macDetail(one.MAC, one.Device),
 			{Label: "Vendor", Value: cmp.Or(one.Vendor, "unknown")},

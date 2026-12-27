@@ -56,11 +56,12 @@ type Notifier interface {
 
 // Options are the monitor's settings and helpers.
 type Options struct {
-	Interfaces []string // empty: the default route's
-	Scans      []config.Scan
-	Interval   schedule.Schedule // at first: SetInterval changes it
-	Missed     int
-	Retention  time.Duration // of presence and coverage. 0: for ever
+	Interfaces  []string // empty: the default route's
+	Scans       []config.Scan
+	Interval    schedule.Schedule // at first: SetInterval changes it
+	Missed      int
+	Retention   time.Duration // of presence and coverage. 0: for ever
+	NamesAtOnce int           // how many addresses are looked up at the same time, at least 1
 
 	Vendor   func(mac net.HardwareAddr) untrusted.Text
 	Lookup   func(ctx context.Context, ip netip.Addr) untrusted.Text // a name from DNS or mDNS, or nothing. It limits its own time
@@ -88,6 +89,7 @@ type Monitor struct {
 	changed chan struct{}  // the interval is another one
 	group   sync.WaitGroup // work that a scan leaves behind: DNS and notifications
 	pruned  time.Time      // only the scan loop uses it
+	lookups chan struct{}  // holds one item for each address that is being looked up
 	named   time.Time      // when the missing names were last looked up. Only the scan loop uses it
 
 	failures failures      // of the database
@@ -107,6 +109,7 @@ func New(s *store.Store, network Network, options Options) *Monitor {
 	return &Monitor{
 		store: s, network: network, options: options, patience: storeTimeout, interval: options.Interval,
 		wake: make(chan struct{}, 1), changed: make(chan struct{}, 1), states: []TargetState{},
+		lookups: make(chan struct{}, options.NamesAtOnce),
 	}
 }
 
@@ -230,15 +233,21 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	m.lock.Lock()
 	m.scanning, m.lastScan, m.states, m.earlier = false, &now, states, nil
 	m.lock.Unlock()
-	slog.Log(ctx, levelOf(kind), "Finished a scan", "type", kind, "devices", answered, "new", len(recorded.New), "failedTargets", failed,
-		"took", now.Sub(began).Round(time.Millisecond))
-	if len(recorded.Moved) > 0 {
-		m.group.Go(func() { m.followUp(ctx, recorded, from) })
+	messages := slices.Concat(alertMessages(alerts, offlineHours), readdressedMessages(recorded.Readdressed), scanningMessages(before, states))
+	finished := func() {
+		slog.Log(ctx, levelOf(kind), "Finished a scan", "type", kind, "devices", answered, "new", len(recorded.New), "failedTargets", failed,
+			"took", time.Since(began).Round(time.Millisecond))
 	}
+	var nameless []store.Sighting
 	if answered > 0 {
-		m.retryNames(ctx, recorded.Moved)
+		nameless = m.nameless(ctx, recorded.Moved)
 	}
-	m.send(ctx, alertMessages(alerts, offlineHours), readdressedMessages(recorded.Readdressed), scanningMessages(before, states))
+	if len(recorded.Moved)+len(nameless) > 0 {
+		m.group.Go(func() { m.followUp(ctx, recorded, nameless, from, finished) })
+	} else {
+		finished()
+	}
+	m.send(ctx, messages)
 }
 
 // recordFailures stores which targets failed, and returns how many.
@@ -282,8 +291,8 @@ func combine(results []store.Recorded, targets []arp.Target) (store.Recorded, ma
 }
 
 // send passes messages on beside the scan loop, as Apprise can be slow.
-func (m *Monitor) send(ctx context.Context, messages ...[]eventMessage) {
-	for _, one := range slices.Concat(messages...) {
+func (m *Monitor) send(ctx context.Context, messages []eventMessage) {
+	for _, one := range messages {
 		m.group.Go(func() { m.options.Notifier.Notify(ctx, one.event, one.message) })
 	}
 }

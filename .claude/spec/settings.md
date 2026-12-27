@@ -18,6 +18,7 @@ This has only what the README leaves out.
 | `PORT` | For the interface and the API. The app is on the host's network, so a common port like 8080 would often be taken |
 | `SCAN_INTERVAL` | A wait from `1s` to `24h`, or a cron schedule. Only for a new instance |
 | `ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES` | Off by default (Decided). Reverse DNS is asked either way, and names that were found stay when it is turned off again |
+| `MDNS_SCAN_DEVICES_AT_ONCE` | From 1 to 256. Named after the setting above (Decided), but it limits the whole lookup of a name, so reverse DNS too, even with mDNS off |
 | `DEVICE_TYPES` | An unknown icon is drawn as a plain device, with a warning in the log. Each gets the next colour of the set |
 | `APPRISE_URL` †, `APPRISE_TAG`, `NOTIFY_EVENTS`, `NOTIFY_OFFLINE_HOURS` | Only for a new instance. The hours go up to 8760. The events are in [Notifications](notifications.md#notifications) |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` † | The provider's exact issuer, and the client registered there. Required with OIDC |

@@ -59,7 +59,7 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
    logged or sent (see [Untrusted text](api-security.md#untrusted-text)). An mDNS answer is read up to 9,000 bytes, and at most 20 of one device.
    NetBIOS, SMB, LLMNR, UPnP and listening for DHCP are left out: `scripts/lan_names.py` compares them, and on the owner's network they gave no host
    name that mDNS didn't. A MAC is looked up when it is new or has another address. Online MACs without a DNS name are also looked up again at the
-   first scan that finds a device after a start, and then once a day.
+   first scan that finds a device after a start, and then once a day. `MDNS_SCAN_DEVICES_AT_ONCE` limits how many are looked up at once.
 9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow, and each scan writes it again.
    A person can give a device another one to show, which no scan touches (Decided). Subnets larger than a
    `/16` are refused.
