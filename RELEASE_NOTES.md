@@ -15,6 +15,7 @@
 - The sidebar can now be collapsed
 - Reduced unnecessary data being sent between UI and server
 - Apprise notifications now link each MAC address to the device page directly
+- Scheduled scans are only logged at `DEBUG` level (the scan at startup and those started by hand are still logged at `INFO`)
 
 ## API
 
@@ -24,5 +25,4 @@
 
 ## Documentation
 
-- Scheduled scans are only logged at `DEBUG` level (the scan at startup and those started by hand are still logged at `INFO`)
-- The [docker-compose-example.yml](./doc/docker-compose-example.yml) file now keeps the database on an internal network, without a published port (optional)
+- The [docker-compose-example.yml](https://github.com/zodac/LANCensus/blob/main/doc/docker-compose-example.yml) file now keeps the database on an internal network, without a published port (optional)
