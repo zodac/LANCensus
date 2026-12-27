@@ -203,7 +203,7 @@ func findChanges(ctx context.Context, tx pgx.Tx, target string, seen []Sighting,
 
 // SetDNSName stores the name that DNS gives a MAC's address. The device's own name is only ever a person's.
 func (s *Store) SetDNSName(ctx context.Context, mac, name string) error {
-	if err := validText("DNS name", name, longestName); err != nil {
+	if err := validHost(name); err != nil {
 		return err
 	}
 	if _, err := s.pool.Exec(ctx, "UPDATE device_mac SET dns_name = $2 WHERE mac = $1::text::macaddr", mac, name); err != nil {

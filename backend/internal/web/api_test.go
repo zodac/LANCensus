@@ -26,6 +26,7 @@ import (
 	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/store"
 	"github.com/zodac/LANCensus/internal/testdb"
+	"github.com/zodac/LANCensus/internal/untrusted"
 )
 
 var testRules = store.Rules{Missed: 3, Grace: time.Hour}
@@ -78,7 +79,7 @@ func newSite(t *testing.T) *site {
 		Version: "1.2.3", Newer: func() string { return "1.3.0" }, AppURL: testAppURL, Store: store.New(pool),
 		Scans: &fakeScans{interval: schedule.Every(5 * time.Minute)}, Ports: portscan.New(t.Context()),
 		Notifier: s.notifier,
-		Vendor:   func(net.HardwareAddr) string { return "Maker" },
+		Vendor:   func(net.HardwareAddr) untrusted.Text { return untrusted.New("Maker") },
 		Wake: func(name string, mac net.HardwareAddr) error {
 			s.woken = append(s.woken, name+" "+mac.String())
 			return nil

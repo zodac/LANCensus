@@ -24,6 +24,7 @@ import (
 	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/store"
 	"github.com/zodac/LANCensus/internal/testdb"
+	"github.com/zodac/LANCensus/internal/untrusted"
 )
 
 var lan = netip.MustParsePrefix("192.168.1.0/24")
@@ -130,8 +131,8 @@ func newMonitorOn(t *testing.T, pool *pgxpool.Pool, network Network, change func
 	s := store.New(pool)
 	options := Options{
 		Interval: schedule.Every(time.Hour), Missed: 3,
-		Vendor: func(net.HardwareAddr) string { return "Maker" },
-		Lookup: func(context.Context, netip.Addr) string { return "" }, Notifier: make(fakeNotifier, 100),
+		Vendor: func(net.HardwareAddr) untrusted.Text { return untrusted.New("Maker") },
+		Lookup: func(context.Context, netip.Addr) untrusted.Text { return untrusted.Text{} }, Notifier: make(fakeNotifier, 100),
 	}
 	if _, err := s.SeedNotifications(t.Context(), config.Notifications{URL: "http://apprise", Events: config.Events, OfflineHours: 24}); err != nil {
 		t.Fatal(err)
@@ -437,11 +438,11 @@ func TestOneMessageForOneScan(t *testing.T) {
 	network := &fakeNetwork{replies: append(answers(1, "192.168.1.2"), answers(2, "192.168.1.3")...)}
 	m, s := newMonitor(t, network, func(o *Options) {
 		o.Notifier = notifier
-		o.Lookup = func(_ context.Context, ip netip.Addr) string {
+		o.Lookup = func(_ context.Context, ip netip.Addr) untrusted.Text {
 			if ip.String() == "192.168.1.2" {
-				return "phone.lan"
+				return untrusted.New("phone.lan")
 			}
-			return ""
+			return untrusted.Text{}
 		}
 	})
 	sent := round(t, m, notifier, "new: 2 new devices [phone.lan, 02:00:00:00:00:02]")
@@ -469,11 +470,11 @@ func TestMissingNamesAreRetriedOnceADay(t *testing.T) {
 	var lock sync.Mutex
 	asked, known := []string{}, map[string]string{"192.168.1.3": "tv.lan"}
 	m, s := newMonitor(t, network, func(o *Options) {
-		o.Lookup = func(_ context.Context, ip netip.Addr) string {
+		o.Lookup = func(_ context.Context, ip netip.Addr) untrusted.Text {
 			lock.Lock()
 			defer lock.Unlock()
 			asked = append(asked, ip.String())
-			return known[ip.String()]
+			return untrusted.New(known[ip.String()])
 		}
 	})
 	scan := func(when string, want ...string) {
@@ -501,6 +502,42 @@ func TestMissingNamesAreRetriedOnceADay(t *testing.T) {
 	for _, d := range devices {
 		if want := known[d.IP]; d.Name != "" || d.MACs[0].DNSName != want {
 			t.Errorf("%s is called %q, with DNS name %q, want %q", d.IP, d.Name, d.MACs[0].DNSName, want)
+		}
+	}
+}
+
+func TestBadNamesAreRefused(t *testing.T) {
+	bad := map[string]string{
+		"192.168.1.2": "<img src=x onerror=alert(1)>", "192.168.1.3": strings.Repeat("a", 5000), "192.168.1.4": "x'; DROP TABLE device; --",
+		"192.168.1.5": "a\nb", "192.168.1.6": "\x00\xff<", "192.168.1.7": "$(reboot)", "192.168.1.8": "good.lan",
+	}
+	network := &fakeNetwork{}
+	for i := range len(bad) {
+		network.replies = append(network.replies, answers(byte(i+1), fmt.Sprintf("192.168.1.%d", i+2))...)
+	}
+	notifier := make(fakeNotifier, 100)
+	m, s := newMonitor(t, network, func(o *Options) {
+		o.Notifier = notifier
+		o.Lookup = func(_ context.Context, ip netip.Addr) untrusted.Text { return untrusted.New(bad[ip.String()]) }
+	})
+	m.scanAll(t.Context(), scheduledScan)
+	m.group.Wait()
+	devices, err := s.Devices(t.Context(), time.Now(), m.Rules())
+	if err != nil || len(devices) != len(bad) {
+		t.Fatalf("got %d devices and %v", len(devices), err)
+	}
+	for _, d := range devices {
+		want := ""
+		if d.IP == "192.168.1.8" {
+			want = "good.lan"
+		}
+		if d.MACs[0].DNSName != want {
+			t.Errorf("%s has the DNS name %q, want %q", d.IP, d.MACs[0].DNSName, want)
+		}
+	}
+	for _, item := range (<-notifier).message.Items {
+		if item.Name != "good.lan" && !strings.HasPrefix(item.Name, "02:") {
+			t.Errorf("told about %q", item.Name)
 		}
 	}
 }

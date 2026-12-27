@@ -16,6 +16,7 @@ import (
 	"github.com/zodac/LANCensus/internal/config"
 	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/store"
+	"github.com/zodac/LANCensus/internal/untrusted"
 )
 
 const (
@@ -60,7 +61,7 @@ func (m *Monitor) lookUp(ctx context.Context, sightings []store.Sighting) []stri
 			defer func() { <-limit }()
 			lookupCtx, cancel := context.WithTimeout(ctx, dnsTimeout)
 			defer cancel()
-			names[i] = m.options.Lookup(lookupCtx, one.IP)
+			names[i] = m.options.Lookup(lookupCtx, one.IP).Host()
 			if names[i] == "" {
 				return
 			}
@@ -104,13 +105,13 @@ func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, from ma
 }
 
 // LookupName asks DNS for the name of an address.
-func LookupName(ctx context.Context, ip netip.Addr) string {
+func LookupName(ctx context.Context, ip netip.Addr) untrusted.Text {
 	names, err := net.DefaultResolver.LookupAddr(ctx, ip.String())
 	if failure, ok := errors.AsType[*net.DNSError](err); err != nil && (!ok || !failure.IsNotFound) { // most addresses just have no name
 		slog.Debug("DNS didn't answer", "ip", ip, "error", err)
 	}
 	if err != nil || len(names) == 0 {
-		return ""
+		return untrusted.Text{}
 	}
-	return strings.TrimSuffix(names[0], ".")
+	return untrusted.New(strings.TrimSuffix(names[0], "."))
 }

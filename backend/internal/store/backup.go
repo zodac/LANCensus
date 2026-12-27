@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/zodac/LANCensus/internal/untrusted"
 )
 
 const (
@@ -285,6 +287,8 @@ func (m *BackupMAC) check(macs map[string]bool) error {
 			return err
 		}
 	}
+	// A scan found them once, and the file could have been changed since
+	m.Vendor, m.DNSName = untrusted.New(m.Vendor).Line(), untrusted.New(m.DNSName).Host()
 	macs[mac], m.MAC = true, mac
 	return nil
 }

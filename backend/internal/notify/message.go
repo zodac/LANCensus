@@ -3,6 +3,8 @@ package notify
 import (
 	"fmt"
 	"strings"
+
+	"github.com/zodac/LANCensus/internal/untrusted"
 )
 
 const (
@@ -103,8 +105,9 @@ func linksOf(items []Item, appURL string) []string {
 // harmless replaces what could make a link, a tag or code in Markdown, or mention everybody in a chat.
 var harmless = strings.NewReplacer("`", "'", "<", "‹", ">", "›", "[", "(", "]", ")", "*", "·", "\\", "/", "@", "@\u200b")
 
+// plain is the way out of all text in a notification that the app didn't write.
 func plain(text string, longest int) string {
-	text = strings.Join(strings.Fields(text), " ") // also line breaks, which would start another line of the message
+	text = strings.Join(strings.Fields(untrusted.Readable(text)), " ") // also line breaks, which would start another line of the message
 	if short := []rune(text); len(short) > longest {
 		text = string(short[:longest-1]) + "…"
 	}

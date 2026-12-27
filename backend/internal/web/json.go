@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/zodac/LANCensus/internal/store"
+	"github.com/zodac/LANCensus/internal/untrusted"
 )
 
 const (
@@ -20,7 +21,8 @@ const (
 	shortAnswer = 1 << 10 // too little to be worth compressing
 )
 
-// writeJSON compresses all but short answers, as the list of devices is long and repeats itself.
+// writeJSON is the way out of all text that the API answers with, so it makes that readable. A backup leaves by itself, exactly as it is stored.
+// It compresses all but short answers, as the list of devices is long and repeats itself.
 func writeJSON(w http.ResponseWriter, r *http.Request, status int, content any) {
 	w.Header().Set("Cache-Control", "no-store")
 	if content == nil {
@@ -33,6 +35,7 @@ func writeJSON(w http.ResponseWriter, r *http.Request, status int, content any) 
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
+	body = *bytes.NewBuffer(readableJSON(body.Bytes()))
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Vary", "Accept-Encoding")
 	var err error
@@ -49,6 +52,43 @@ func writeJSON(w http.ResponseWriter, r *http.Request, status int, content any) 
 	if err != nil {
 		slog.Debug("An answer wasn't fully sent", "error", err)
 	}
+}
+
+// readableJSON makes every text in a JSON document readable, whatever field it is in.
+func readableJSON(document []byte) []byte {
+	readable := make([]byte, 0, len(document))
+	for {
+		start := bytes.IndexByte(document, '"')
+		if start < 0 {
+			return append(readable, document...)
+		}
+		readable = append(readable, document[:start]...)
+		end := start + 1
+		for document[end] != '"' { // the encoder ends every text
+			if document[end] == '\\' {
+				end++
+			}
+			end++
+		}
+		readable = append(readable, readableLiteral(document[start:end+1])...)
+		document = document[end+1:]
+	}
+}
+
+func readableLiteral(literal []byte) []byte {
+	var before string
+	if json.Unmarshal(literal, &before) != nil {
+		return literal
+	}
+	after := untrusted.Readable(before)
+	if after == before {
+		return literal
+	}
+	changed, err := json.Marshal(after)
+	if err != nil {
+		return literal
+	}
+	return changed
 }
 
 // writeError tells the user what they can act on, and logs the rest.

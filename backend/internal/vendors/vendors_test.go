@@ -19,7 +19,7 @@ func TestName(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := list.Name(mac); got != want {
+		if got := list.Name(mac).Line(); got != want {
 			t.Errorf("%s: got %q, want %q", address, got, want)
 		}
 	}
@@ -30,7 +30,7 @@ func TestEmbeddedList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := list.Name(net.HardwareAddr{0x00, 0x11, 0x32, 1, 2, 3}); got != "Synology Incorporated" {
+	if got := list.Name(net.HardwareAddr{0x00, 0x11, 0x32, 1, 2, 3}).Line(); got != "Synology Incorporated" {
 		t.Errorf("got %q", got)
 	}
 }

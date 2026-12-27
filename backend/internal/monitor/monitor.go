@@ -16,6 +16,7 @@ import (
 	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/store"
+	"github.com/zodac/LANCensus/internal/untrusted"
 )
 
 const (
@@ -61,8 +62,8 @@ type Options struct {
 	Missed     int
 	Retention  time.Duration // of presence and coverage. 0: for ever
 
-	Vendor   func(mac net.HardwareAddr) string
-	Lookup   func(ctx context.Context, ip netip.Addr) string // a name from DNS, or nothing
+	Vendor   func(mac net.HardwareAddr) untrusted.Text
+	Lookup   func(ctx context.Context, ip netip.Addr) untrusted.Text // a name from DNS, or nothing
 	Notifier Notifier
 }
 
@@ -384,7 +385,7 @@ func (m *Monitor) sightings(replies []arp.Reply) []store.Sighting {
 			continue
 		}
 		index[mac] = len(seen)
-		seen = append(seen, store.Sighting{MAC: mac, IP: r.IP, Vendor: m.options.Vendor(r.MAC)})
+		seen = append(seen, store.Sighting{MAC: mac, IP: r.IP, Vendor: m.options.Vendor(r.MAC).Line()})
 	}
 	return seen
 }

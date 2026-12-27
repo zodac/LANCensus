@@ -87,7 +87,7 @@ func (a *API) addDevice(r *http.Request) (int, any, error) {
 	}
 	vendor := ""
 	if mac, err := net.ParseMAC(body.MAC); err == nil {
-		vendor = a.Vendor(mac)
+		vendor = a.Vendor(mac).Line()
 	}
 	id, created, err := a.Store.AddDevice(r.Context(), body.MAC, body.Name, vendor)
 	if err != nil {

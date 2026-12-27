@@ -270,3 +270,14 @@ func TestEveryAnswerHasTheSecurityHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestAnswersAreReadable(t *testing.T) {
+	answer := httptest.NewRecorder()
+	writeJSON(answer, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody), http.StatusOK, map[string]any{
+		"name": "Zo\u00c3\u00ab \u202e\"\\<b>", "list": []string{"a\x00b\\", "plain", "a\nb"}, "number": 1.5,
+	})
+	want := `{"list":["ab\\","plain","a\nb"],"name":"Zoë \"\\\u003cb\u003e","number":1.5}`
+	if got := strings.TrimSpace(answer.Body.String()); got != want {
+		t.Errorf("got %s, not %s", got, want)
+	}
+}

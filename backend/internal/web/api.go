@@ -13,6 +13,7 @@ import (
 	"github.com/zodac/LANCensus/internal/portscan"
 	"github.com/zodac/LANCensus/internal/schedule"
 	"github.com/zodac/LANCensus/internal/store"
+	"github.com/zodac/LANCensus/internal/untrusted"
 )
 
 // Scans is the part of the monitor that the API needs.
@@ -40,7 +41,7 @@ type API struct {
 	Store    *store.Store
 	Scans    Scans
 	Ports    *portscan.Scanner
-	Vendor   func(mac net.HardwareAddr) string
+	Vendor   func(mac net.HardwareAddr) untrusted.Text
 	Wake     func(interfaceName string, mac net.HardwareAddr) error
 	Auth     *auth.Auth // nil: there is no sign-in, and everybody is an administrator
 	Notifier Notifier

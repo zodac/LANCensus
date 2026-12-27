@@ -35,6 +35,7 @@ of the notifications sent, archived devices.
 | Sign-in | `coreos/go-oidc` and `golang.org/x/oauth2`. Sign-ins at the same time share one request for the provider's configuration, with `golang.org/x/sync`, which `pgx` needs anyway |
 | Cron schedules | `robfig/cron/v3`, only to read them and find the next time. It has no dependencies |
 | Logging | `log/slog` |
+| Unicode | `golang.org/x/text`, only to join letters with their accents. `pgx` needs it anyway |
 | Scanner | ARP over a raw `AF_PACKET` socket. Written from the protocol, not from `arp-scan`'s code, which is GPL |
 | Frontend | SolidJS 1.9 and TypeScript 6 (see [Held back](#held-back)) and Vite, built in the Dockerfile and embedded in the program, with scripts and styles compressed. The build output is never committed |
 | Styling | One small stylesheet of our own (see [Interface](interface.md)) |

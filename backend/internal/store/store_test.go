@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -261,6 +262,11 @@ func TestDNSName(t *testing.T) {
 	a, b := f.deviceOf(0, macA), f.deviceOf(0, macB)
 	if a.Name != "" || a.MACs[0].DNSName != "phone.lan" || b.Name != "Mine" || b.MACs[0].DNSName != "phone.lan" {
 		t.Errorf("names %q and %q", a.Name, b.Name)
+	}
+	for _, bad := range []string{"<b>.lan", "a b", "a\nb", strings.Repeat("a", 201)} {
+		if err := f.SetDNSName(t.Context(), macA, bad); err == nil {
+			t.Errorf("stored %q", bad)
+		}
 	}
 	// A notification is about the DNS name if nobody gave the device another one
 	r := f.scan(2, lan, see(macA, "192.168.1.20"), see(macB, "192.168.1.21"))

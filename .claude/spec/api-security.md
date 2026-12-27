@@ -48,9 +48,10 @@ There is no list of the routes here. Read the one you need, such as with
    address, a name that only a local network can have (`nas`, `nas.lan`), nor `APP_URL`'s is refused too, except for `/healthz`. A website could
    otherwise point its own name at the app (DNS rebinding).
 9. Every answer, refusals included, has a content security policy that allows only the app's own files, and `Cross-Origin-Resource-Policy`,
-   `Referrer-Policy` and `X-Content-Type-Options`. Names, DNS names and vendors are untrusted text. `X-Forwarded-` headers are never read, as anybody
-   can send them, and a request's headers have at most about 32 KB. HSTS is left to the reverse proxy, which has the certificate. No page may be in
-   a frame but Swagger UI's, in the app itself. That one's policy also allows the pictures inside its style sheet (`data:`).
+   `Referrer-Policy` and `X-Content-Type-Options`. Names, DNS names and vendors are [untrusted text](#untrusted-text). `X-Forwarded-` headers are
+   never read, as anybody can send them, and a request's headers have at most about 32 KB. HSTS is left to the reverse proxy, which has the
+   certificate. No page may be in a frame but Swagger UI's, in the app itself. That one's policy also allows the pictures inside its style sheet
+   (`data:`).
 10. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
 11. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
     dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` is on: scanning was tested with it on Docker 29.
@@ -73,3 +74,18 @@ Accepted risks (Decided), after a review in December 2026:
 - The release pipeline pins GitHub Actions by tag, and the monthly update takes new versions at once.
 - Wrong passwords from one machine make everybody wait.
 - A session can't be ended by an administrator, and lasts after a change of `OIDC_ADMIN_GROUP` or `OIDC_USER_GROUP`.
+
+## Untrusted text
+
+There is one way in and one way out, both in `backend/internal/untrusted` (Decided).
+
+- **In:** what reads text from the network (DNS, the vendor of a MAC) returns an `untrusted.Text`, never a string. It can't be stored, logged or
+  shown, as only two functions make a string of it, and they clean it: `Host` for a name, which is nothing unless it is a host's, and `Line` for any
+  other text. A new source must do the same. ARP itself brings no text: its addresses are parsed as numbers. The scanned names and vendors in a
+  backup go through it again.
+- **Out:** `Readable` makes text fit to be seen, in the only function that writes the API's answers (`writeJSON`), for every field without exception,
+  and in the one that puts text in a notification (`plain`). It repairs UTF-8 that was read as Windows-1252, joins letters with their accents, and
+  removes broken, invisible and private characters, those that turn the direction of text, and accents beyond 4 on one letter. Every language, emoji
+  and line breaks stay. So it covers what people type too, which is stored as it was typed.
+- A backup file holds what is stored, unchanged, so that a restore loses nothing.
+- The interface only ever shows text as text, never as HTML.

@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+
+	"github.com/zodac/LANCensus/internal/untrusted"
 )
 
 // list holds a sorted line for each prefix, made by .github/scripts/update_vendor_list.sh.
@@ -35,16 +37,16 @@ func Load() (List, error) {
 
 // Name returns the maker, or nothing if it isn't known. A block of addresses can be split into smaller ones, so the longest
 // prefix wins. Addresses that devices make up for privacy have no maker.
-func (l List) Name(mac net.HardwareAddr) string {
+func (l List) Name(mac net.HardwareAddr) untrusted.Text {
 	digits := hex.EncodeToString(mac)
 	for _, length := range []int{9, 7, 6} {
 		if len(digits) >= length {
 			if name, ok := l.find(digits[:length]); ok {
-				return name
+				return untrusted.New(name)
 			}
 		}
 	}
-	return ""
+	return untrusted.Text{}
 }
 
 // find is a binary search. A tab sorts before every digit, so whole lines are in the order of their prefixes.
