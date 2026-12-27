@@ -121,7 +121,7 @@ test("a hidden tab only asks for the status, and for the devices once a scan has
     await expect(page).toHaveTitle("Tom & Jerry")
     await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "hidden" }) })
     const asked: string[] = []
-    page.on("request", one => {
+    page.on("requestfinished", one => {
         const { pathname } = new URL(one.url())
         if (pathname.startsWith("/api/")) {
             asked.push(pathname)
@@ -134,5 +134,5 @@ test("a hidden tab only asks for the status, and for the devices once a scan has
     lastScan = "2026-01-02T03:09:05Z"
     await page.clock.runFor(60_000)
     await expect(page).toHaveTitle("Tom & Jerry (1 new device)")
-    expect(asked).toEqual(["/api/status", "/api/status", "/api/devices"])
+    await expect.poll(() => asked).toEqual(["/api/status", "/api/status", "/api/devices"])
 })
