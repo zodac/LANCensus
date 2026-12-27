@@ -66,14 +66,14 @@ links on one line, which is cut short, "None" if none was open, and nothing if t
 the last scan, show on hover. It sorts by how many there are. While it shows, long labels and vendors are cut a little shorter in a window of 1280
 pixels, so that every column still fits.
 
-"New" means that nobody has confirmed the device yet. Clicking the badge does, and removes it. Ticking rows shows a bar with **Merge** and
-**Delete**, which only ever act on ticked rows that the filters show. These can be on other pages too, which the bar counts. The box in the header
-ticks one page. The table takes the whole width of the window. No column is wider than its longest text, and the uptime gets all that is left
-(Decided). All columns fit from 1280 pixels, for which the vendor is the first to be cut short, with the whole one on hover (Decided). In a narrower
-window it scrolls inside its panel. The columns are as wide as the longest text of all devices needs, also of those that are filtered out or on
-another page. They only change when somebody resizes them, the table is opened again, or the window's size does (Decided), and not with a page, a
-filter or a refresh: what got longer meanwhile wraps or is cut short. One invisible row does that, whose cells have the few widest
-texts of their column. A phone has the same columns and menu, and the page itself never scrolls sideways.
+"New" means that nobody has confirmed the device yet. Clicking the badge does, and removes it. Ticking rows shows a bar with **Merge** and **Delete**,
+which only ever act on ticked rows that the filters show. These can be on other pages too, which the bar counts. The box in the header ticks one page.
+The table takes the whole width of the window. No column is wider than its longest text, and the uptime gets all that is left (Decided). All columns
+fit from 1280 pixels, for which the vendor is the first to be cut short, with the whole one on hover (Decided). An IP is smaller there, also one
+without a DNS name above it. In a narrower window it scrolls inside its panel. The columns are as wide as the longest text of all devices needs, also
+of those that are filtered out or on another page. They only change when somebody resizes them, the table is opened again, or the window's size does
+(Decided), and not with a page, a filter or a refresh: what got longer meanwhile wraps or is cut short. One invisible row does that, whose cells have
+the few widest texts of their column. A phone has the same columns and menu, and the page itself never scrolls sideways.
 
 ## Device page
 

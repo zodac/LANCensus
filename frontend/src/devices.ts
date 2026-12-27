@@ -221,7 +221,10 @@ const columnTexts: Partial<Record<Column, (device: Device, labels: Labels) => st
     deviceType: (device, labels) => [nameOf(deviceTypeOf(device, labels.deviceTypes))],
     owner: (device, labels) => [nameOf(ownerOf(device, labels.owners))],
     room: (device, labels) => [nameOf(roomOf(device, labels.rooms))],
-    ip: device => [device.ip, linkedDnsName(device)],
+    ip: device => {
+        const name = linkedDnsName(device)
+        return name === "" ? ["", "", device.ip] : [name, device.ip, ""] // an IP is smaller below a name than alone
+    },
     vendor: device => [vendorsOf(device)[0] ?? ""],
     openPorts: device => [openPortsText(device)],
 }

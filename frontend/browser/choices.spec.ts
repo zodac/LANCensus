@@ -201,6 +201,22 @@ test("the IP column has the DNS name above the IP, and both are links", async ({
     await expect(cell.getByRole("link")).toHaveText([ip])
 })
 
+test("an IP without a name above it isn't cut short because others have one", async ({ page }) => {
+    await page.route("**/api/devices", async route => {
+        const response = await route.fetch()
+        const [model] = await response.json() as object[]
+        const json = ["10.213.79.1", "10.213.79.20", "10.213.79.21", "10.213.79.22", "10.213.79.23"]
+            .map((ip, index) => ({ ...model, id: index + 1, ip, dnsName: index === 0 ? "" : "tv.lan", macs: [] }))
+        await route.fulfill({ response, json })
+    })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto("/")
+    const links = page.locator("tbody:not(.hidden-row) td.ip .mono")
+    await expect(links).toHaveCount(5)
+    await page.evaluate(() => document.fonts.ready)
+    await expect.poll(() => links.evaluateAll(all => all.filter(link => link.scrollWidth > link.clientWidth).map(link => link.textContent))).toEqual([])
+})
+
 test("a device can't break the list with the name it gives itself", async ({ page }) => {
     const ip = process.env["WIFI_IP"] ?? "?"
     await page.setViewportSize({ width: 1920, height: 1000 })

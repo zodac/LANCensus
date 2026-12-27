@@ -156,6 +156,9 @@ test("a few devices decide a column's width: those with its longest texts and wo
     expect(found("ip")).toContain(2004)
     expect(found("owner")).toContain(2006)
     expect(found("room")).toContain(2007)
+    // An IP without a name above it is drawn larger, so a longer one below a name can be narrower
+    const named = [1, 2, 3, 4].map(id => device(3000 + id, { ip: `10.213.79.20${String(id)}`, dnsName: "tv.lan" }))
+    expect(ids(widest([...named, device(3005, { ip: "10.213.79.1" })], "ip", labels, letters))).toContain(3005)
     // These are as wide for every device
     expect([...found("uptime"), ...found("status"), ...found("lastSeen")]).toEqual([])
     // A wide text can have fewer letters than many others

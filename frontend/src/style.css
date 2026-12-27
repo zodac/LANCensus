@@ -1447,6 +1447,11 @@ td.uptime {
             padding: 0;
         }
 
+        /* An IP alone is then as small as one below a DNS name */
+        td .mono {
+            font-size: 12px;
+        }
+
         td.uptime {
             min-width: 84px;
         }

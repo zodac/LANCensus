@@ -7,6 +7,7 @@
 
 - A device without a name is now shown by its DNS name, if it has one, instead of **Unnamed device** (also on the device page)
 - Added an **Open ports** column, with what the last port scans found (it appears once a device has an open port)
+- An IP address without a DNS name is no longer cut short when other devices have one
 
 ## Device Page
 
