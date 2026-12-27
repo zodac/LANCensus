@@ -201,7 +201,7 @@ func findChanges(ctx context.Context, tx pgx.Tx, target string, seen []Sighting,
 	return nil
 }
 
-// SetDNSName stores the name that DNS gives a MAC's address. The device's own name is only ever a person's.
+// SetDNSName stores the name that DNS or mDNS gives a MAC's address. The device's own name is only ever a person's.
 func (s *Store) SetDNSName(ctx context.Context, mac, name string) error {
 	if err := validHost(name); err != nil {
 		return err

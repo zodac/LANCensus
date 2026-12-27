@@ -110,7 +110,7 @@ test("editing a device moves nothing in its header", async ({ page, request }) =
 test("a focused field in the header covers nothing beside it", async ({ page, request }) => {
     const wifi = (await devices(request)).find(device => device.ip === process.env["WIFI_IP"])
     const path = `/api/devices/${String(wifi?.id)}`
-    await request.patch(path, { data: { vendorName: "Acme" } })
+    await request.patch(path, { data: { name: "Laptop", vendorName: "Acme" } })
     await page.route("**/api/devices", async route => {
         const found = await (await route.fetch()).json() as Array<{ macs: object[] }>
         await route.fulfill({ json: found.map(device => ({ ...device, macs: device.macs.map(mac => ({ ...mac, vendor: "Scanned vendor" })) })) })
@@ -131,7 +131,7 @@ test("a focused field in the header covers nothing beside it", async ({ page, re
     }
     expect((await edges("Vendor")).bottom).toBeLessThan((await page.locator(".scanned").boundingBox())?.y ?? 0)
     expect((await edges("Name")).right).toBeLessThan(((await page.locator(".device-header .pill.online").boundingBox())?.x ?? 0) - 2)
-    await request.patch(path, { data: { vendorName: "" } })
+    await request.patch(path, { data: { name: "", vendorName: "" } })
 })
 
 test("the network tools are side by side if there is room", async ({ page, request }) => {

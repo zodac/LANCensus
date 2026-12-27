@@ -79,7 +79,7 @@ Accepted risks (Decided), after a review in December 2026:
 
 There is one way in and one way out, both in `backend/internal/untrusted` (Decided).
 
-- **In:** what reads text from the network (DNS, the vendor of a MAC) returns an `untrusted.Text`, never a string. It can't be stored, logged or
+- **In:** what reads text from the network (DNS, mDNS, the vendor of a MAC) returns an `untrusted.Text`, never a string. It can't be stored, logged or
   shown, as only two functions make a string of it, and they clean it: `Host` for a name, which is nothing unless it is a host's, and `Line` for any
   other text. A new source must do the same. ARP itself brings no text: its addresses are parsed as numbers. The scanned names and vendors in a
   backup go through it again.

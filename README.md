@@ -49,6 +49,7 @@ You can name and categorise devices, and configure notifications for changes to 
 
 - Find devices on your network using `ARP`
 - One entry for each MAC address instead of each IP, and you can merge entries (such as a laptop's Wi-Fi and Ethernet) into one device
+- Name devices automatically, if your DNS server knows their name, or optionally by asking them using `mDNS`
 - Highlight new devices until you've confirmed their status
 - Add labels to your devices, for device types, owners, and rooms
 - Uptime stats for all devices
@@ -70,6 +71,11 @@ Clicking a label in the list also filters by it, and **Clear filters** removes t
 
 Each device has its own page, showing details like its MAC/IP addresses, device vendor, notes, uptime, a button to wake it up, and a scan for open
 ports. You can edit display details like name, vendor or DNS name, and add labels.
+
+A device without a name is shown by its DNS name, such as `laptop.lan`, if your DNS server has one. A name that you enter is always used instead.
+
+Many home routers don't know these names. Set `ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES` to `true` to also ask the devices themselves, using `mDNS`. Many
+Apple devices, TVs, printers and NAS devices answer with a name such as `iPad.local`. A Linux machine usually needs `avahi-daemon`.
 
 The 'uptime' option shows how frequently the device was online and available over a period of time.
 
@@ -226,13 +232,14 @@ additional information is sent, and the app is not updated by itself even with t
 
 ### Scanning
 
-| Variable                       | Default   | Description                                                      |
-|--------------------------------|-----------|------------------------------------------------------------------|
-| `ADDITIONAL_SUBNETS_TO_SCAN`   | None      | More subnets, separated by commas, such as `eth0:192.168.5.0/24` |
-| `DEVICE_UPTIME_RETENTION_DAYS` | `365`     | How long to keep uptime data                                     |
-| `NETWORK_INTERFACES_TO_SCAN`   | Automatic | Network interfaces, separated by spaces, such as `eth0 wlan0`    |
-| `OFFLINE_AFTER_MISSED_SCANS`   | `3`       | How many scans in a row a device may miss before it is offline   |
-| `SCAN_INTERVAL` ‡              | `5m`      | How often to scan: a length of time or a cron schedule           |
+| Variable                            | Default   | Description                                                      |
+|-------------------------------------|-----------|------------------------------------------------------------------|
+| `ADDITIONAL_SUBNETS_TO_SCAN`        | None      | More subnets, separated by commas, such as `eth0:192.168.5.0/24` |
+| `DEVICE_UPTIME_RETENTION_DAYS`      | `365`     | How long to keep uptime data                                     |
+| `ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES` | `false`   | Ask devices for their [names](#device-page) using `mDNS`         |
+| `NETWORK_INTERFACES_TO_SCAN`        | Automatic | Network interfaces, separated by spaces, such as `eth0 wlan0`    |
+| `OFFLINE_AFTER_MISSED_SCANS`        | `3`       | How many scans in a row a device may miss before it is offline   |
+| `SCAN_INTERVAL` ‡                   | `5m`      | How often to scan: a length of time or a cron schedule           |
 
 **Most people don't need to choose what to scan.** LANCensus scans the network that the machine uses to reach the internet, which is normally your
 home network. Set `NETWORK_INTERFACES_TO_SCAN` if the machine is on several networks, or the wrong one is scanned: `ip -brief address` lists the

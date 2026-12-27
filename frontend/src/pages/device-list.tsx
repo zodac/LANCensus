@@ -2,7 +2,7 @@ import { batch, createEffect, createMemo, createSignal, createUniqueId, For, Mat
 import { unwrap } from "solid-js/store"
 import { change, post, type Device, type Label } from "../api"
 import { tracks } from "../columns"
-import { countDevices, deviceTypeOf, displayName, dnsNameOf, mainMac, menuChoices, narrow, ownerOf, pageOf, pageSizes, roomOf, search, sortDevices, usableFilters, usualPageSize, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
+import { countDevices, deviceTypeOf, displayName, dnsNameOf, mainMac, menuChoices, narrow, ownerOf, pageOf, pageSizes, roomOf, search, sortDevices, UNNAMED, usableFilters, usualPageSize, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
 import { count, exact, macText } from "../format"
 import { Icon } from "../icons"
 import { Ago, Choice, DeviceTypeIcon, Field, FormDialog, LabelPill, NamedAddress, NewBadge, Pager, StatusPill } from "../parts"
@@ -162,7 +162,9 @@ function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?
                 <DeviceTypeIcon deviceType={deviceType()} />
                 <div>
                     <div class="name-line">
-                        <Link to={addressOf(props.device)} class={props.device.name.trim() === "" ? "name quiet" : "name"}>{displayName(props.device)}</Link>
+                        <Link to={addressOf(props.device)} class={displayName(props.device) === UNNAMED ? "name quiet" : "name"}>
+                            <span data-cut classList={{ found: props.device.name.trim() === "" }}>{displayName(props.device)}</span>
+                        </Link>
                         <Show when={!props.device.known}>
                             <NewBadge label={`New: mark ${displayName(props.device)} as no longer new`} onClick={markKnown} />
                         </Show>

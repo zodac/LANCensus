@@ -63,7 +63,7 @@ type Options struct {
 	Retention  time.Duration // of presence and coverage. 0: for ever
 
 	Vendor   func(mac net.HardwareAddr) untrusted.Text
-	Lookup   func(ctx context.Context, ip netip.Addr) untrusted.Text // a name from DNS, or nothing
+	Lookup   func(ctx context.Context, ip netip.Addr) untrusted.Text // a name from DNS or mDNS, or nothing. It limits its own time
 	Notifier Notifier
 }
 

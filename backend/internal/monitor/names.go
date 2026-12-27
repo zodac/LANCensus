@@ -14,18 +14,20 @@ import (
 	"time"
 
 	"github.com/zodac/LANCensus/internal/config"
+	"github.com/zodac/LANCensus/internal/mdns"
 	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/store"
 	"github.com/zodac/LANCensus/internal/untrusted"
 )
 
 const (
-	dnsTimeout = 3 * time.Second
-	dnsAtOnce  = 8
-	nameEvery  = 24 * time.Hour
+	dnsTimeout  = 3 * time.Second
+	mdnsTimeout = 2 * time.Second
+	namesAtOnce = 8
+	nameEvery   = 24 * time.Hour
 )
 
-// retryNames looks up the online MACs without a DNS name again, at the first scan and then once a day, as DNS may have learnt their names.
+// retryNames looks up the online MACs without a DNS name again, at the first scan and then once a day, as they may have a name by then.
 // It leaves out those that moved, which followUp looks up. The lookups run beside the scan loop.
 func (m *Monitor) retryNames(ctx context.Context, moved []store.Sighting) {
 	now := time.Now()
@@ -50,33 +52,31 @@ func (m *Monitor) retryNames(ctx context.Context, moved []store.Sighting) {
 	}
 }
 
-// lookUp asks DNS for the name of each sighting's address, stores those it finds, and returns them all in the same order.
+// lookUp asks for the name of each sighting's address, stores those it finds, and returns them all in the same order.
 func (m *Monitor) lookUp(ctx context.Context, sightings []store.Sighting) []string {
 	names := make([]string, len(sightings))
-	limit := make(chan struct{}, dnsAtOnce)
+	limit := make(chan struct{}, namesAtOnce)
 	var group sync.WaitGroup
 	for i, one := range sightings {
 		limit <- struct{}{}
 		group.Go(func() {
 			defer func() { <-limit }()
-			lookupCtx, cancel := context.WithTimeout(ctx, dnsTimeout)
-			defer cancel()
-			names[i] = m.options.Lookup(lookupCtx, one.IP).Host()
+			names[i] = m.options.Lookup(ctx, one.IP).Host()
 			if names[i] == "" {
 				return
 			}
 			if err := m.limited(ctx, func(ctx context.Context) error { return m.store.SetDNSName(ctx, one.MAC, names[i]) }); err != nil {
-				slog.Error("Couldn't store a name from DNS", "error", err)
+				slog.Error("Couldn't store a device's DNS name", "error", err)
 			}
 		})
 	}
 	group.Wait()
 	found := len(slices.DeleteFunc(slices.Clone(names), func(name string) bool { return name == "" }))
-	slog.Debug("Asked DNS for names", "addresses", len(sightings), "found", found)
+	slog.Debug("Asked for names", "addresses", len(sightings), "found", found)
 	return names
 }
 
-// followUp looks up names, then announces the new devices. It runs beside the scan loop, as DNS and Apprise can be slow.
+// followUp looks up names, then announces the new devices. It runs beside the scan loop, as names and Apprise can be slow.
 func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, from map[string]string) {
 	names := m.lookUp(ctx, recorded.Moved)
 	if len(recorded.New) == 0 || ctx.Err() != nil {
@@ -104,8 +104,24 @@ func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, from ma
 	m.options.Notifier.Notify(ctx, config.EventNew, message)
 }
 
-// LookupName asks DNS for the name of an address.
-func LookupName(ctx context.Context, ip netip.Addr) untrusted.Text {
+// DNSOrMDNSName asks DNS for the name of an address, and if that has none, the device itself by mDNS.
+func DNSOrMDNSName(ctx context.Context, ip netip.Addr) untrusted.Text {
+	if name := DNSName(ctx, ip); name.Host() != "" {
+		return name
+	}
+	ctx, cancel := context.WithTimeout(ctx, mdnsTimeout)
+	defer cancel()
+	name, err := mdns.Lookup(ctx, ip)
+	if err != nil {
+		slog.Debug("Couldn't ask a device for its name", "ip", ip, "error", err)
+	}
+	return name
+}
+
+// DNSName asks DNS for the name of an address.
+func DNSName(ctx context.Context, ip netip.Addr) untrusted.Text {
+	ctx, cancel := context.WithTimeout(ctx, dnsTimeout)
+	defer cancel()
 	names, err := net.DefaultResolver.LookupAddr(ctx, ip.String())
 	if failure, ok := errors.AsType[*net.DNSError](err); err != nil && (!ok || !failure.IsNotFound) { // most addresses just have no name
 		slog.Debug("DNS didn't answer", "ip", ip, "error", err)

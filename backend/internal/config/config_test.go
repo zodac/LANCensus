@@ -45,7 +45,7 @@ func TestDefaults(t *testing.T) {
 		t.Errorf("interval %v, missed scans %d, retention %d", c.ScanInterval, c.OfflineAfterMissedScans, c.PresenceRetentionDays)
 	}
 	if len(c.Interfaces) != 0 || len(c.Scans) != 0 || len(c.Owners) != 0 || len(c.Rooms) != 0 ||
-		len(c.DeviceTypes) == 0 || c.Title != "LANCensus" || c.UpdateCheck {
+		len(c.DeviceTypes) == 0 || c.Title != "LANCensus" || c.UpdateCheck || c.MDNSNames {
 		t.Errorf("unexpected defaults: %+v", c)
 	}
 	if want := []string{"openid", "email", "groups", "profile"}; !slices.Equal(c.OIDC.Scopes, want) {
@@ -58,7 +58,7 @@ func TestValues(t *testing.T) {
 		"HOST", "127.0.0.1", "PORT", "9000", "TZ", "Europe/Berlin", "LOG_LEVEL", "DEBUG", "SCAN_INTERVAL", " 30s ",
 		"NETWORK_INTERFACES_TO_SCAN", "eth0  wlan0", "ADDITIONAL_SUBNETS_TO_SCAN", "eth0:192.168.5.0/24, br-lan:10.0.0.0/16",
 		"DEVICE_TYPES", "Phone:phone, Smart home:home", "OWNERS", "Ann, Bob", "ROOMS", "Kitchen, Living room",
-		"APP_URL", "https://lan.example.com/", "APP_UPDATE_CHECK_ENABLED", "true",
+		"APP_URL", "https://lan.example.com/", "APP_UPDATE_CHECK_ENABLED", "true", "ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES", "true",
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +78,9 @@ func TestValues(t *testing.T) {
 	}
 	if want := []DeviceType{{"Phone", "phone"}, {"Smart home", "home"}}; !slices.Equal(c.DeviceTypes, want) {
 		t.Errorf("device types %v, want %v", c.DeviceTypes, want)
+	}
+	if !c.MDNSNames {
+		t.Error("mDNS is off")
 	}
 	if !c.UpdateCheck {
 		t.Error("the update check is off")

@@ -51,10 +51,15 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
    treated the same way, so a short one changes nothing. With a cron schedule the grace period counts back over the scheduled times, so a
    planned pause, such as a night, is never a gap. A new interval counts from when it is saved, without a restart. Until the round after that ends,
    the longer grace period of the old and the new one counts, so that a shorter interval doesn't take the wait so far for a gap.
-8. A new MAC creates a device with `known` false and an empty name, which only a person fills (Decided). Its reverse DNS name is kept with the MAC
-   and shown beside the IP, and notifications use it for a device without a name. Reverse DNS has a
-   short timeout and never delays the scan loop. A MAC is looked up when it is new or has another address. Online MACs without a DNS name are also
-   looked up again at the first scan that finds a device after a start, and then once a day.
+8. A new MAC creates a device with `known` false and an empty name, which only a person fills (Decided). Its DNS name is kept with the MAC and shown
+   beside the IP. Pages and notifications also call the device by it, in full, until a person names it (Decided). It comes from reverse DNS, and if
+   that has none, from the device itself by mDNS, only with `ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES` (Decided): the same question goes to its port 5353 and
+   to the group `224.0.0.251`, as some devices answer only one of them, and only an answer from its own address counts. Both have a short timeout and
+   never delay the scan loop. A found name is refused unless it is a host's, as for a typed one, of at most 200 characters, before it is stored,
+   logged or sent (see [Untrusted text](api-security.md#untrusted-text)). An mDNS answer is read up to 9,000 bytes, and at most 20 of one device.
+   NetBIOS, SMB, LLMNR, UPnP and listening for DHCP are left out: `scripts/lan_names.py` compares them, and on the owner's network they gave no host
+   name that mDNS didn't. A MAC is looked up when it is new or has another address. Online MACs without a DNS name are also looked up again at the
+   first scan that finds a device after a start, and then once a day.
 9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow, and each scan writes it again.
    A person can give a device another one to show, which no scan touches (Decided). Subnets larger than a
    `/16` are refused.

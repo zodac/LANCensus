@@ -47,8 +47,14 @@ export function labelOptions(labels: Label[]): Option[] {
 
 export const UNNAMED = "Unnamed device"
 
+// The name that somebody typed, or otherwise the DNS name, which a scan can find.
 export function displayName(device: Device): string {
-    return device.name.trim() === "" ? UNNAMED : device.name
+    return filled(device.name) ?? unnamedText(device)
+}
+
+// What to call a device as long as nobody names it.
+export function unnamedText(device: Device): string {
+    return dnsNameOf(device) || UNNAMED
 }
 
 // The MAC to show where there is room for one: the one that has the IP address shown.
@@ -251,7 +257,7 @@ function hoursOnline(device: Device): number | undefined {
 
 // The values to sort by. Undefined is an empty cell, which goes last in either direction.
 const sortValues: Record<Column, (device: Device, labels: Labels) => string | number | undefined> = {
-    device: device => filled(device.name),
+    device: device => filled(device.name) ?? filled(dnsNameOf(device)),
     deviceType: (device, labels) => deviceTypeOf(device, labels.deviceTypes)?.name,
     owner: (device, labels) => ownerOf(device, labels.owners)?.name,
     room: (device, labels) => roomOf(device, labels.rooms)?.name,

@@ -103,11 +103,8 @@ func run(ctx context.Context, started time.Time) error {
 	defer group.Wait()
 	defer stop()
 
-	options := monitor.Options{
-		Interfaces: settings.Interfaces, Scans: settings.Scans, Interval: interval, Missed: settings.OfflineAfterMissedScans,
-		Retention: time.Duration(settings.PresenceRetentionDays) * 24 * time.Hour,
-		Vendor:    makers.Name, Lookup: monitor.LookupName, Notifier: notifier,
-	}
+	options := scanOptions(settings)
+	options.Interval, options.Vendor, options.Notifier = interval, makers.Name, notifier
 	updates := update.New()
 	api := newAPI(settings, devices)
 	api.Newer, api.Icons, api.Ports, api.Vendor, api.Notifier = updates.Newer, icons, portscan.New(ctx), makers.Name, notifier
@@ -122,6 +119,19 @@ func run(ctx context.Context, started time.Time) error {
 	}
 	group.Go(func() { scans.Run(ctx) })
 	return web.Serve(ctx, settings.Listen, web.Handler(devices, api, ui), started)
+}
+
+// scanOptions returns what the settings say about scanning.
+func scanOptions(settings config.Config) monitor.Options {
+	options := monitor.Options{
+		Interfaces: settings.Interfaces, Scans: settings.Scans, Missed: settings.OfflineAfterMissedScans,
+		Retention: time.Duration(settings.PresenceRetentionDays) * 24 * time.Hour,
+		Lookup:    monitor.DNSName,
+	}
+	if settings.MDNSNames {
+		options.Lookup = monitor.DNSOrMDNSName
+	}
+	return options
 }
 
 // newAPI returns the part of the API that only needs the settings and the database.

@@ -59,6 +59,7 @@ services:
       # What to scan. With no subnets or interfaces, that is the network this machine uses to reach the internet: normally your home network
       ADDITIONAL_SUBNETS_TO_SCAN: ""  # separated by commas, such as eth0:192.168.5.0/24
       DEVICE_UPTIME_RETENTION_DAYS: "365"  # how long to keep uptime data
+      ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES: "false"  # ask devices for their names using mDNS, if your DNS server has none
       NETWORK_INTERFACES_TO_SCAN: ""  # separated by spaces, such as eth0 wlan0
       OFFLINE_AFTER_MISSED_SCANS: "3"  # how many scans in a row a device may miss before it is offline
       # Only for the first start of a new instance. After that, change it on the Settings page

@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack, type JSX } from "solid-js"
 import { change, changedFields, get, post, scanPorts, type Device, type Label, type Mac, type Uptime } from "../api"
-import { deviceTypeOf, displayName, dnsNameOf, hasSeveralAddresses, labelOptions, mainMac, ownerOf, roomOf, scannedDnsName, scannedVendors, UNNAMED, vendorsOf } from "../devices"
+import { deviceTypeOf, displayName, dnsNameOf, hasSeveralAddresses, labelOptions, mainMac, ownerOf, roomOf, scannedDnsName, scannedVendors, unnamedText, vendorsOf } from "../devices"
 import { count, exact, lasting, macText, messageOf } from "../format"
 import { Icon } from "../icons"
 import { AddressLink, Ago, DeviceTypeIcon, FormDialog, LabelPill, NamedAddress, NewBadge, Problem, StatusPill } from "../parts"
@@ -251,7 +251,7 @@ function Header(props: HeaderProps): JSX.Element {
                 <div class="grow">
                     <div class="name-line">
                         <h1 classList={{ hidden: props.draft !== undefined }}>{displayName(props.device)}</h1>
-                        <Show when={props.draft}>{draft => <InPlace label="Name" value={draft().name} placeholder={UNNAMED} onInput={name => { type({ name }) }} />}</Show>
+                        <Show when={props.draft}>{draft => <InPlace label="Name" value={draft().name} placeholder={unnamedText(props.device)} onInput={name => { type({ name }) }} />}</Show>
                         <StatusPill status={props.device.status} />
                         <Show
                             when={props.draft} fallback={(

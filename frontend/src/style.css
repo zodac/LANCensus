@@ -1374,6 +1374,20 @@ td.device .name-line {
     font-weight: 600;
 }
 
+/* A device can give itself a name of any length. It must not take the room of the other columns */
+.name .found {
+    display: block;
+    overflow: hidden;
+    max-width: 220px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Can be cut shorter in a small window */
+.hidden-row .name .found {
+    white-space: normal;
+}
+
 .name.quiet {
     color: var(--quiet);
     font-weight: 400;

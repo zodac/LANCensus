@@ -36,6 +36,7 @@ type Config struct {
 	ScanInterval            schedule.Schedule
 	OfflineAfterMissedScans int
 	PresenceRetentionDays   int
+	MDNSNames               bool // ask devices themselves for their names, if DNS has none
 
 	DeviceTypes []DeviceType
 	Owners      []string
@@ -154,6 +155,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		Password:                r.password(),
 		SessionLength:           r.length("SESSION_LENGTH", "7d"),
 		AppURL:                  strings.TrimRight(r.address("APP_URL", r.text("APP_URL", "")), "/"),
+		MDNSNames:               r.boolean("ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES"),
 		UpdateCheck:             r.boolean("APP_UPDATE_CHECK_ENABLED"),
 		Title:                   r.text("APP_TITLE", "LANCensus"),
 		Logo:                    r.image("APP_LOGO"),

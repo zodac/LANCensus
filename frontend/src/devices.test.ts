@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Device, Mac } from "./api"
-import { countDevices, dnsNameOf, hasSeveralAddresses, mainMac, menuChoices, narrow, pageOf, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
+import { countDevices, displayName, dnsNameOf, hasSeveralAddresses, mainMac, menuChoices, narrow, pageOf, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
 import { ago, lasting } from "./format"
 
 const labels = {
@@ -50,6 +50,15 @@ test("the search looks at the name, MACs, IPs with their DNS names, and vendor, 
     const typed = { ...scanned, dnsName: "typed.lan" }
     expect([scanned, typed].map(dnsNameOf)).toEqual(["tv.lan", "typed.lan"])
     expect(["tv.lan", "typed.lan"].map(query => search([scanned, typed], query, anything))).toEqual([[scanned], [typed]])
+})
+
+test("a device is called what somebody typed, or otherwise its DNS name", () => {
+    const found = device(4, { macs: [mac("00:00:00:00:00:04", "", "", { dnsName: "iPad.local" })] })
+    const called = [found, { ...found, dnsName: "tablet.lan" }, { ...found, name: " " }, { ...found, name: "Zoë's iPad" }, device(5)]
+    expect(called.map(displayName)).toEqual(["iPad.local", "tablet.lan", "iPad.local", "Zoë's iPad", "Unnamed device"])
+    const other = device(6, { name: "Laptop" })
+    const last = device(7)
+    expect(ids(sortDevices([last, other, found], { column: "device", descending: false }, labels))).toEqual([4, 6, 7])
 })
 
 test("filters combine", () => {

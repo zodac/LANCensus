@@ -38,12 +38,13 @@ The home page, from top to bottom:
    is in use, a yellow **Clear filters** after them empties them all (Decided), but leaves the tab. Then **Add device**. On a phone the search, the
    menus and **Clear filters** are hidden until a **Filter** button beside the tabs is pressed, which also shows how many of them are in use, and
    **Add device** is a plus sign on the same line. On a narrow phone **Filter** is only its icon.
-3. The table. The **Device Name** column holds the device type's icon, the name, a "New" badge and the MAC in small monospaced text ("+1" if there
-   are more). Then device type, owner and room as coloured pills (Decided), IP, with the DNS name above it if there is one, both as links (Decided),
-   vendor, status as a pill with a dot, last seen as relative time, with the exact time on hover, and uptime as a bar for each of the last 24 hours.
-   Every row is as high, with and without a name or badge. Clicking a row opens the device, and clicking an IP or DNS name opens it in the browser.
-   Clicking a device type, owner or room filters the list by it instead (Decided). That replaces what its menu had chosen, and leaves the other
-   menus, the search and the tabs. It does nothing if every device has that label, as there is no menu then.
+3. The table. The **Device Name** column holds the device type's icon, the name (or the DNS name, cut short if it is long, or "Unnamed device"), a
+   "New" badge and the MAC in small monospaced text ("+1" if there are more). Then device type, owner and room as coloured pills (Decided), IP, with
+   the DNS name above it if there is one, both as links (Decided), vendor, status as a pill with a dot, last seen as relative time, with the exact
+   time on hover, and uptime as a bar for each of the last 24 hours. Every row is as high, with and without a name or badge. Clicking a row opens the
+   device, and clicking an IP or DNS name opens it in the browser. Clicking a device type, owner or room filters the list by it instead (Decided).
+   That replaces what its menu had chosen, and leaves the other menus, the search and the tabs. It does nothing if every device has that label, as
+   there is no menu then.
 
 4. Below it, only if what the filters leave doesn't fit on one page (Decided): how many a page has (10, 25, 50 or 100, and 25 at first), which ones
    these are, and buttons for the pages before and after. Once a page of 50 or 100 has them all, only that size stays, to go back. The browser
@@ -81,15 +82,14 @@ It opens with a short animation, except where the browser asks for reduced motio
    otherwise not be split (Decided)), **Network Tools** (**Wake on LAN**, with only its button, and **Port Scan** beside it, or below it in a narrow
    window (Decided)), and **Notes** (only if there are any, or while editing).
 3. **Edit**, in the header, makes the details editable where they are, without a dialog, and the header looks the same and moves nothing (Decided):
-   the name and the vendor are typed in their place, on a faint ground with a dashed line below, which is solid in the field with the focus
-   (Decided). A click on a label opens its list. Those that are missing come after the others. A missing label is a grey, dashed "Device type",
-   "Owner" or "Room", as no real label is dashed. The status stays, and can't be changed. Beside it, the green "Known" turns to "New" and back, and
-   after the labels **Notifications** is green with a bell, or red with a crossed-out one if the device is muted. That one is left out without an
-   Apprise address. No field is selected at first (Decided). The empty vendor field shows the scanned one. So does the one of the DNS name, which is
-   above the IP, or beside the box's label if there is none yet. The boxes are all as high as the one with the most lines, and none is kept free
-   (Decided). **Edit** and **Delete** become **Save**, in
-   the main button's colour, and **Cancel**, in the same place. On a phone they are above the name, which can wrap. A MAC can't be split off
-   meanwhile.
+   the name and the vendor are typed in their place, on a faint ground with a dashed line below, which is solid in the field with the focus (Decided).
+   A click on a label opens its list. Those that are missing come after the others. A missing label is a grey, dashed "Device type", "Owner" or
+   "Room", as no real label is dashed. The status stays, and can't be changed. Beside it, the green "Known" turns to "New" and back, and after the
+   labels **Notifications** is green with a bell, or red with a crossed-out one if the device is muted. That one is left out without an Apprise
+   address. No field is selected at first (Decided). The empty name field shows what the device is called without one. The empty vendor field shows
+   the scanned one. So does the one of the DNS name, which is above the IP, or beside the box's label if there is none yet. The boxes are all as high
+   as the one with the most lines, and none is kept free (Decided). **Edit** and **Delete** become **Save**, in the main button's colour, and
+   **Cancel**, in the same place. On a phone they are above the name, which can wrap. A MAC can't be split off meanwhile.
 4. **Delete**, next to it, asks without a dialog (Decided): **Edit** and **Delete** become **Confirm**, in the colour of **Delete**, and **Cancel**.
    **Cancel** is exactly where **Delete** was, so that a double click deletes nothing. **Confirm** then returns to the list.
 

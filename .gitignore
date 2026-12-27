@@ -18,6 +18,9 @@
 # Holds OAuth tokens, so must never be committed (the directory also ignores itself).
 .claude-history/
 
+# What scripts/lan_names.py finds on your network
+/scripts/lan_names.json
+
 # Build output
 /readme-assets/
 node_modules/

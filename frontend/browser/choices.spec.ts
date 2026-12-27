@@ -193,9 +193,26 @@ test("the IP column has the DNS name above the IP, and both are links", async ({
     await expect(cell.getByRole("link")).toHaveText([ip])
 })
 
+test("a device can't break the list with the name it gives itself", async ({ page }) => {
+    const ip = process.env["WIFI_IP"] ?? "?"
+    await page.setViewportSize({ width: 1920, height: 1000 })
+    const row = page.locator("tbody:not(.hidden-row) tr").filter({ hasText: ip })
+    for (const name of ["a".repeat(200), "<img src=x onerror=document.title='owned'>"]) {
+        await nameByDNS(page, name)
+        await page.goto("/")
+        await expect(row.locator(".name")).toHaveText(name)
+        expect((await row.locator(".name").boundingBox())?.width).toBeLessThanOrEqual(220)
+        await expect(row.locator("img")).toHaveCount(0)
+        await expect(page).not.toHaveTitle("owned")
+        await page.unroute("**/api/devices")
+    }
+})
+
 test("a DNS name is typed on the device's page, moves nothing there, and clearing it brings the scanned one back", async ({ page, request }) => {
     const ip = process.env["WIFI_IP"] ?? "?"
     const id = (await devices(request)).find(device => device.ip === ip)?.id
+    // With a name of its own, as the DNS name would otherwise be the title too, and a long title wraps while editing
+    await request.patch(`/api/devices/${String(id)}`, { data: { name: "Laptop" } })
     const box = page.locator(".address-lines")
     const field = page.getByRole("textbox", { name: "DNS name" })
     const places = async (): Promise<unknown> => await Promise.all([box, box.getByRole("link").last(), page.locator(".facts"), page.getByRole("heading", { name: "Uptime" })].map(one => one.boundingBox()))
@@ -246,6 +263,13 @@ test("a DNS name is typed on the device's page, moves nothing there, and clearin
     await page.getByRole("button", { name: "Save" }).click()
     await expect(page.getByRole("alert")).toContainText("DNS name can only have letters")
     problems.length = 0 // the browser itself reports the refusal
+
+    // Without a name, the title is the DNS name, and so is what the empty field shows
+    await request.patch(`/api/devices/${String(id)}`, { data: { name: "" } })
+    await page.reload()
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("scanned.lan")
+    await page.getByRole("button", { name: "Edit" }).click()
+    await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveAttribute("placeholder", "scanned.lan")
 })
 
 test("a table's header stays while the page scrolls past it, and a button goes back to the top", async ({ page, request }) => {
