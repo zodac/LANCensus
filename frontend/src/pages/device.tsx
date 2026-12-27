@@ -44,7 +44,7 @@ async function saveDraft(id: number, before: Draft, draft: Draft): Promise<void>
     const changed = changedFields(bodyOf(before), bodyOf(draft))
     if (Object.keys(changed).length > 0) {
         await change("PATCH", `/api/devices/${String(id)}`, changed)
-        await refresh()
+        await refresh("devices")
     }
 }
 
@@ -198,7 +198,7 @@ function Header(props: HeaderProps): JSX.Element {
 
     const markKnown = (): void => {
         const path = `/api/devices/${String(props.device.id)}`
-        void act(() => change("PATCH", path, { known: true }))
+        void act(() => change("PATCH", path, { known: true }), "devices")
     }
     // Each button takes the place of another, so the focus has to be moved along
     const edit = (): void => {
@@ -242,7 +242,7 @@ function Header(props: HeaderProps): JSX.Element {
             setProblem(messageOf(error))
         }
         setBusy(false)
-        await refresh()
+        await refresh("devices")
     }
     return (
         <section class="panel">
@@ -423,7 +423,7 @@ function PortScan(props: { device: Device }): JSX.Element {
 function SplitDialog(props: { device: Device, mac: Mac, onClose(): void }): JSX.Element {
     const split = async (): Promise<void> => {
         const created = await post<Device>(`/api/devices/${String(props.device.id)}/split`, { mac: props.mac.mac })
-        await refresh()
+        await refresh("devices")
         navigate(`/devices/${String(created.id)}`)
     }
     return (

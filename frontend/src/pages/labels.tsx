@@ -38,7 +38,7 @@ async function save(kind: Kind, id: number | undefined, before: object, body: ob
         }
         await change("PATCH", `${paths[kind]}/${String(id)}`, changed)
     }
-    await refresh()
+    await refresh(kind)
 }
 
 // Offers a few icons, and the rest by searching. The heading shows the chosen one, as a search can hide it.
@@ -111,7 +111,7 @@ function LabelButtons(props: { kind: Kind, label: DeviceType | Label, onEdit(): 
     const remove = async (): Promise<void> => {
         const path = `${paths[props.kind]}/${String(props.label.id)}`
         setBusy(true)
-        await act(() => change("DELETE", path))
+        await act(() => change("DELETE", path), props.kind, "devices")
         setBusy(false)
     }
     return (

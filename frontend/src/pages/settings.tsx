@@ -34,7 +34,7 @@ function IntervalForm(props: { initial: string }): JSX.Element {
             } else {
                 setCron(interval)
             }
-            await refresh()
+            await refresh("status")
             return "Saved"
         })
     }

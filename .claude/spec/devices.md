@@ -3,7 +3,9 @@
 ## Devices
 
 - **List:** name, device type, owner, room, IP and DNS name (links to `http://<ip>` and `http://<name>`), MAC, vendor, last seen or online since,
-  uptime of the last day, new, online. Refreshes every minute without losing the search, filters, sort or an edit in progress.
+  uptime of the last day, new, online. Refreshes every minute without losing the search, filters, sort or an edit in progress. A change
+  fetches only what it can have changed, and coming back to the browser's tab fetches everything, unless that was less than 10 seconds ago (Decided).
+  While the tab is hidden, only its title shows, so each minute it asks for the status, and for the devices only if a scan has finished (Decided).
 - **Search** by name, MAC, IP with its DNS name, and vendor (Decided). Every word must match. **Filter** by device type, owner, room, target, new and
   online, in any combination, and by several values of the first four at once (Decided). **Sort** by any column, with IPs in numeric order. Empty
   cells sort last. The browser remembers filters, sort and columns.

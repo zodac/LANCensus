@@ -39,7 +39,7 @@ function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
             setSaved(now)
             setTag(now.tag)
             setAddress(now.url)
-            void refresh() // a device's page only offers to mute it if there is an address
+            void refresh("status") // a device's page only offers to mute it if there is an address
             return "Saved"
         })
     }

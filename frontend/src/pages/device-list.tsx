@@ -151,7 +151,7 @@ function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?
     const deviceType = (): ReturnType<typeof deviceTypeOf> => deviceTypeOf(props.device, props.labels.deviceTypes)
     const markKnown = (): void => {
         const path = `/api/devices/${String(props.device.id)}`
-        void act(() => change("PATCH", path, { known: true }))
+        void act(() => change("PATCH", path, { known: true }), "devices")
     }
     const seen = (): string | undefined => props.device.onlineSince === null
         ? undefined
@@ -286,7 +286,7 @@ function AddDialog(props: { onClose(): void }): JSX.Element {
     const [name, setName] = createSignal("")
     const add = async (): Promise<void> => {
         const device = await post<Device>("/api/devices", { mac: mac(), name: name() })
-        await refresh()
+        await refresh("devices")
         navigate(`/devices/${String(device.id)}`)
     }
     return (
@@ -310,7 +310,7 @@ function MergeDialog(props: { devices: Device[], onDone(): void, onClose(): void
         const others = props.devices.map(device => device.id).filter(other => other !== id)
         await change("POST", `/api/devices/${String(id)}/merge`, { ids: others })
         props.onDone()
-        await refresh()
+        await refresh("devices")
     }
     return (
         <FormDialog title={`Merge ${count(props.devices.length, "device")} into one`} submit="Merge" onSubmit={merge} onClose={props.onClose}>

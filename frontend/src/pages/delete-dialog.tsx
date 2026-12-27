@@ -17,7 +17,7 @@ export function DeleteDialog(props: { devices: Device[], onDone(): void, onClose
             }
             props.onDone()
         } finally {
-            await refresh() // some may be gone even if one failed
+            await refresh("devices") // some may be gone even if one failed
         }
     }
     return (

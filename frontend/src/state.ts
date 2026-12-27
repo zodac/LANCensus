@@ -1,7 +1,7 @@
 // What the whole app shares: the last answers of the server, and keeping them fresh.
 import { batch, createMemo, createRoot, createSignal } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
-import { get, post, setSignedOut, SignedOutError, type AppStatus, type Device, type DeviceType, type Label, type Me } from "./api"
+import { get, post, setSignedOut, signedOut, SignedOutError, type AppStatus, type Device, type DeviceType, type Label, type Me } from "./api"
 import { arrange, drawnColumns, usualColumns, type ColumnChoice } from "./columns"
 import { pageSizes, usualPageSize, type Column, type Filters, type Sort } from "./devices"
 import { messageOf } from "./format"
@@ -12,6 +12,7 @@ export const appTitle = document.title
 const REFRESH_EVERY = 60_000
 const RETRY_EVERY = 5000
 const SCAN_POLL_EVERY = 1000
+const STILL_FRESH = 10_000
 
 interface State {
     loaded: boolean
@@ -66,66 +67,100 @@ export async function signOut(): Promise<void> {
     }
 }
 
-let started = 0
-let applied = 0
+export type Part = "devices" | "deviceTypes" | "owners" | "rooms" | "status"
 
-// Fetches everything again. An answer that a newer one has overtaken is dropped, as it could undo an edit on the screen.
-export async function refresh(): Promise<void> {
-    const turn = ++started
-    try {
-        const [devices, deviceTypes, owners, rooms, status] = await Promise.all([
-            get<Device[]>("/api/devices"),
-            get<DeviceType[]>("/api/device-types"),
-            get<Label[]>("/api/owners"),
-            get<Label[]>("/api/rooms"),
-            get<AppStatus>("/api/status"),
-        ])
-        if (turn < applied) {
-            return
+const readers: Record<Part, () => Promise<() => void>> = {
+    devices: async () => {
+        const found = await get<Device[]>("/api/devices")
+        return () => {
+            setState("devices", reconcile(found))
+            setState("now", new Date())
         }
-        applied = turn
+    },
+    deviceTypes: async () => {
+        const found = await get<DeviceType[]>("/api/device-types")
+        return () => { setState("deviceTypes", reconcile(found)) }
+    },
+    owners: async () => {
+        const found = await get<Label[]>("/api/owners")
+        return () => { setState("owners", reconcile(found)) }
+    },
+    rooms: async () => {
+        const found = await get<Label[]>("/api/rooms")
+        return () => { setState("rooms", reconcile(found)) }
+    },
+    status: async () => {
+        const found = await get<AppStatus>("/api/status")
+        return () => { setState("status", reconcile(found)) }
+    },
+}
+const everything = Object.keys(readers) as Part[]
+
+let started = 0
+const applied: Record<Part, number> = { devices: 0, deviceTypes: 0, owners: 0, rooms: 0, status: 0 }
+let completeAt = 0 // when everything was last fetched, as Date.now() counts
+
+// Fetches again what can have changed: these parts, or everything, as also after a failure. An answer that a newer one has overtaken is dropped, as
+// it could undo an edit on the screen.
+export async function refresh(...parts: Part[]): Promise<void> {
+    const turn = ++started
+    const wanted = parts.length === 0 || !state.loaded || refreshProblem() !== "" || signedOut() ? everything : parts
+    try {
+        const answers = await Promise.all(wanted.map(async part => ({ part, apply: await readers[part]() })))
         batch(() => {
             // Reconciled, so that only what changed is drawn again
-            setState("devices", reconcile(devices))
-            setState("deviceTypes", reconcile(deviceTypes))
-            setState("owners", reconcile(owners))
-            setState("rooms", reconcile(rooms))
-            setState("status", reconcile(status))
-            setState({ loaded: true, now: new Date() })
-            setRefreshProblem("")
-            setSignedOut(false)
+            for (const { part, apply } of answers.filter(one => turn > applied[one.part])) {
+                applied[part] = turn
+                apply()
+            }
+            if (wanted === everything) {
+                completeAt = Date.now()
+                setState("loaded", true)
+                setRefreshProblem("")
+                setSignedOut(false)
+            }
         })
     } catch (error) {
-        if (!(error instanceof SignedOutError) && turn >= applied) {
+        if (!(error instanceof SignedOutError) && wanted.every(part => turn > applied[part])) {
             setRefreshProblem(messageOf(error))
         }
+    }
+}
+
+// All that shows of a hidden page is its title, with the number of new devices, and only a scan finds those.
+async function refreshHidden(): Promise<void> {
+    const before = state.status?.lastScan
+    await refresh("status")
+    if (state.status?.lastScan !== before) {
+        await refresh("devices")
     }
 }
 
 function keepFresh(): void {
     const refreshNow = (): void => {
         setNextTry(Date.now() + REFRESH_EVERY)
-        void refresh()
+        void (document.visibilityState === "hidden" && state.loaded ? refreshHidden() : refresh())
     }
     refreshNow()
     setInterval(refreshNow, REFRESH_EVERY)
-    // A phone stops the timer while the page is hidden
+    // A phone stops the timer while the page is hidden. Not after a short look at another tab, unless something is wrong
     document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") {
+        const outdated = Date.now() - completeAt >= STILL_FRESH || refreshProblem() !== "" || signedOut()
+        if (document.visibilityState === "visible" && outdated) {
             void refresh()
         }
     })
 }
 
-// For a button without a dialog: does something, shows a failure at the top of the page, and refreshes.
-export async function act(action: () => Promise<void>): Promise<void> {
+// For a button without a dialog: does something, shows a failure at the top of the page, and refreshes what it can have changed.
+export async function act(action: () => Promise<void>, ...parts: Part[]): Promise<void> {
     setActionProblem("")
     try {
         await action()
     } catch (error) {
         setActionProblem(messageOf(error))
     }
-    await refresh()
+    await refresh(...parts)
 }
 
 // Starts a scan, or joins the one that is running, and waits for its end.
@@ -138,7 +173,7 @@ export async function scanNow(): Promise<void> {
             await new Promise(resolve => setTimeout(resolve, SCAN_POLL_EVERY))
             status = await get<AppStatus>("/api/status")
         }
-    })
+    }, "devices", "status")
     setScanning(false)
 }
 

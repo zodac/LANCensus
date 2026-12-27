@@ -21,3 +21,72 @@ test("without the server a countdown shows when it is tried again, and goes away
     await expect(warning).toHaveCount(0)
     problems.length = 0 // the browser itself reports the failures
 })
+
+test("a change fetches only what it can have changed, and coming back at once fetches nothing", async ({ page, request }) => {
+    const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:09", name: "Kettle" } })).json() as { id: number }
+    const room = await (await request.post("/api/rooms", { data: { name: "Cellar" } })).json() as { id: number }
+    await page.clock.install()
+    let asked: string[] = []
+    page.on("request", one => {
+        if (one.method() === "GET" && one.url().includes("/api/")) {
+            asked.push(new URL(one.url()).pathname)
+        }
+    })
+    const own = `/api/devices/${String(added.id)}`
+    const all = ["/api/device-types", "/api/devices", "/api/owners", "/api/rooms", "/api/status"]
+    await page.goto(`/devices/${String(added.id)}`)
+    await expect.poll(() => asked.includes(own)).toBe(true)
+    asked = []
+    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByLabel("Name", { exact: true }).fill("Teapot")
+    await page.getByRole("button", { name: "Save" }).click()
+    await expect(page.locator("h1")).toHaveText("Teapot")
+    await expect.poll(() => asked).toEqual(["/api/devices", own])
+
+    await page.getByRole("link", { name: "Labels" }).click()
+    asked = []
+    await page.getByRole("button", { name: "Delete Cellar" }).click()
+    await page.getByRole("button", { name: "Confirm deleting Cellar" }).click()
+    await expect(page.getByRole("listitem").filter({ hasText: "Cellar" })).toHaveCount(0)
+    expect(asked.sort()).toEqual(["/api/devices", "/api/rooms"])
+
+    asked = []
+    const comeBack = async (): Promise<void> => { await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))) }
+    await comeBack()
+    await page.clock.runFor(1000)
+    expect(asked).toEqual([])
+    await page.clock.runFor(15_000)
+    await comeBack()
+    await expect.poll(() => asked.sort()).toEqual(all)
+    await request.delete(own)
+    await request.delete(`/api/rooms/${String(room.id)}`)
+})
+
+test("a hidden tab only asks for the status, and for the devices once a scan has finished", async ({ page }) => {
+    let lastScan = "2026-01-02T03:04:05Z"
+    let known = true
+    await page.route("**/api/status", async route => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...await response.json() as object, lastScan } })
+    })
+    await page.route("**/api/devices", async route => {
+        const response = await route.fetch()
+        const [first] = await response.json() as object[]
+        await route.fulfill({ response, json: [{ ...first, known }] })
+    })
+    await page.clock.install()
+    await page.goto("/")
+    await expect(page.locator("tbody tr:visible")).toHaveCount(1)
+    await expect(page).toHaveTitle("Tom & Jerry")
+    await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "hidden" }) })
+    const asked: string[] = []
+    page.on("request", one => asked.push(new URL(one.url()).pathname))
+    known = false
+    await page.clock.runFor(60_000)
+    await expect.poll(() => asked).toEqual(["/api/status"])
+    await expect(page).toHaveTitle("Tom & Jerry")
+    lastScan = "2026-01-02T03:09:05Z"
+    await page.clock.runFor(60_000)
+    await expect(page).toHaveTitle("Tom & Jerry (1 new device)")
+    expect(asked).toEqual(["/api/status", "/api/status", "/api/devices"])
+})
