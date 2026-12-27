@@ -26,6 +26,28 @@ test("only the uptime is wider than it needs, and every row is as high", async (
     }
 })
 
+test("a new device without a name is as high as the others, also where the columns have little room", async ({ page, request }) => {
+    const long = "A name that is much too long"
+    const created = async (path: string, data: object): Promise<number> => (await (await request.post(path, { data })).json() as { id: number }).id
+    const named = await created("/api/devices", { mac: "00:11:22:00:00:B4", name: "Named" })
+    const unnamed = await created("/api/devices", { mac: "00:11:22:00:00:B5" })
+    const owner = await created("/api/owners", { name: long })
+    const room = await created("/api/rooms", { name: long })
+    await request.patch(`/api/devices/${String(named)}`, { data: { ownerId: owner, roomId: room, vendorName: long } })
+    await request.patch(`/api/devices/${String(unnamed)}`, { data: { known: false } })
+    await page.goto("/")
+    await page.getByLabel("Search devices").fill("00:11:22:00:00:B")
+    const rows = page.locator("tbody:not(.hidden-row) tr")
+    await expect(rows).toHaveCount(2)
+    for (const width of [1024, 1280, 1920]) {
+        await page.setViewportSize({ width, height: 800 })
+        expect(new Set(await rows.evaluateAll(all => all.map(row => row.getBoundingClientRect().height))).size, String(width)).toBe(1)
+    }
+    for (const path of [`devices/${String(named)}`, `devices/${String(unnamed)}`, `owners/${String(owner)}`, `rooms/${String(room)}`]) {
+        await request.delete(`/api/${path}`)
+    }
+})
+
 test("the menus only offer what a device has", async ({ page, request }) => {
     const owner = await (await request.post("/api/owners", { data: { name: "Nobody's" } })).json() as { id: number }
     await page.goto("/")

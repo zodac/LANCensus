@@ -1377,6 +1377,16 @@ td.device .name-line {
     min-height: 22px;
 }
 
+/* The badge stays beside a name that can be cut short for it. The column has room for "Unnamed device" and the badge */
+tbody:not(.hidden-row) .name-line:has(.found),
+.hidden-row .name-line:has(.name.quiet) {
+    flex-wrap: nowrap;
+}
+
+td.device .name:has(.found) {
+    min-width: 0;
+}
+
 .name {
     color: var(--text);
     font-weight: 600;
@@ -1391,8 +1401,8 @@ td.device .name-line {
     white-space: nowrap;
 }
 
-/* Can be cut shorter in a small window */
-.hidden-row .name .found {
+/* Can be cut shorter in a small window, but "Unnamed device" can't */
+.hidden-row .name:not(.quiet) .found {
     white-space: normal;
 }
 
@@ -1472,6 +1482,15 @@ td.uptime {
         /* Room for one more column */
         table:has(td[class="openPorts"]) {
             --vendor: 72px;
+        }
+
+        /* "Unnamed device" is then cut short beside its badge */
+        table:has(td[class="openPorts"]) .hidden-row .name-line {
+            flex-wrap: wrap;
+        }
+
+        table:has(td[class="openPorts"]) .hidden-row .name .found {
+            white-space: normal;
         }
 
         table:has(td[class="openPorts"]) td .pill.label {

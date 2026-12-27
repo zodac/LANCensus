@@ -10,6 +10,7 @@
 - Added an **Open ports** column, with what the last port scans found (it appears once a device has an open port)
 - Three or more neighbouring open ports are shown as a range, such as `8000–8059` (also on the device page)
 - An IP address without a DNS name is no longer cut short when other devices have one
+- A new device without a name no longer has a taller row than the others in a narrow window
 
 ## Device Page
 
