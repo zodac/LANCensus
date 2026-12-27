@@ -996,6 +996,25 @@ main {
     display: none;
 }
 
+.clear-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border-color: currentcolor;
+    color: var(--new);
+}
+
+.clear-button:hover {
+    border-color: currentcolor;
+    background: color-mix(in srgb, currentcolor 10%, var(--panel));
+}
+
+.clear-button .icon {
+    width: 16px;
+    height: 16px;
+}
+
 .add-button .icon {
     display: none;
 }

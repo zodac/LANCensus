@@ -34,8 +34,9 @@ The home page, from top to bottom:
 2. A row of controls, which wraps in a narrow window: tabs for all, online, offline and new, of which one is chosen at a time, and whose background
    slides to the next; search, in the name, MACs, IPs, DNS names and vendor only (Decided); and menus for device type, owner, room and scan target.
    They only offer what some device has, and one with a single choice beside "All" isn't shown, and filters nothing (Decided): the only network, or
-   "No owner" if no device has one. Several values can be chosen in each, which shows devices with any of them (Decided). Then **Add device**. On a
-   phone the search and menus are hidden until a **Filter** button beside the tabs is pressed, which also shows how many of them are in use, and
+   "No owner" if no device has one. Several values can be chosen in each, which shows devices with any of them (Decided). While the search or a menu
+   is in use, a yellow **Clear filters** after them empties them all (Decided), but leaves the tab. Then **Add device**. On a phone the search, the
+   menus and **Clear filters** are hidden until a **Filter** button beside the tabs is pressed, which also shows how many of them are in use, and
    **Add device** is a plus sign on the same line. On a narrow phone **Filter** is only its icon.
 3. The table. The **Device Name** column holds the device type's icon, the name, a "New" badge and the MAC in small monospaced text ("+1" if there
    are more). Then device type, owner and room as coloured pills (Decided), IP, with the DNS name above it if there is one, both as links (Decided),

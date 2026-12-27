@@ -39,7 +39,7 @@ test("the list has pages, whose size the browser remembers", async ({ page, requ
         await expect(page.getByRole("group", { name: "Selected devices" })).toContainText("26 selected, 1 on other pages")
         await page.getByLabel("Select all on this page").uncheck()
         await expect(page.getByRole("group", { name: "Selected devices" })).toContainText("1 selected, 1 on other pages")
-        await page.getByRole("button", { name: "Clear" }).click()
+        await page.getByRole("button", { name: "Clear", exact: true }).click()
 
         // A device's page leads back to the same page
         await rows.first().getByRole("link").first().click()

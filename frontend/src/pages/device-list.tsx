@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, createUniqueId, For, Match, on, onMount, Show, Switch, type JSX } from "solid-js"
+import { batch, createEffect, createMemo, createSignal, createUniqueId, For, Match, on, onMount, Show, Switch, type JSX } from "solid-js"
 import { unwrap } from "solid-js/store"
 import { change, post, type Device, type Label } from "../api"
 import { tracks } from "../columns"
@@ -8,7 +8,7 @@ import { Icon } from "../icons"
 import { Ago, Choice, DeviceTypeIcon, Field, FormDialog, LabelPill, NamedAddress, NewBadge, Pager, StatusPill } from "../parts"
 import { pinHeader } from "../pinned-header"
 import { Link, navigate } from "../router"
-import { act, changeView, columns, filters, mayEdit, page, pageSize, query, refresh, setPage, setQuery, shownColumns, sort, state } from "../state"
+import { act, anyFilters, changeView, columns, filters, mayEdit, page, pageSize, query, refresh, setPage, setQuery, shownColumns, sort, state } from "../state"
 import { textWidth } from "../text-width"
 import { lessMotion } from "../theme"
 import { DeleteDialog, describe } from "./delete-dialog"
@@ -94,6 +94,15 @@ function FilterMenu(props: { menu: Menu, label: string, all: string, choices: Op
 function Controls(props: { active: number, choices: Record<Menu, Option[]>, onAdd(): void }): JSX.Element {
     const id = createUniqueId()
     const [open, setOpen] = createSignal(false)
+    let searchBox: HTMLInputElement | undefined
+    // The tab stays, as it isn't one of those that `active` counts
+    const clear = (): void => {
+        searchBox?.closest("main")?.focus({ preventScroll: true }) // the button goes away
+        batch(() => {
+            setQuery("")
+            changeView({ filters: { ...anyFilters, tab: filters().tab } })
+        })
+    }
     return (
         <div class="controls">
             <Tabs />
@@ -106,7 +115,7 @@ function Controls(props: { active: number, choices: Record<Menu, Option[]>, onAd
             <div id={id} class="filters" classList={{ open: open() }}>
                 <label class="search">
                     <Icon name="search" />
-                    <input type="search" data-cut placeholder="Search devices by name, MAC, IP, or Vendor…" aria-label="Search devices" value={query()} onInput={event => setQuery(event.currentTarget.value)} />
+                    <input ref={searchBox} type="search" data-cut placeholder="Search devices by name, MAC, IP, or Vendor…" aria-label="Search devices" value={query()} onInput={event => setQuery(event.currentTarget.value)} />
                 </label>
                 <For each={menus}>
                     {({ menu, label, all }) => (
@@ -115,6 +124,9 @@ function Controls(props: { active: number, choices: Record<Menu, Option[]>, onAd
                         </Show>
                     )}
                 </For>
+                <Show when={props.active > 0}>
+                    <button type="button" class="clear-button" onClick={clear}><Icon name="x" />Clear filters</button>
+                </Show>
             </div>
             <Show when={mayEdit()}>
                 <button type="button" class="main add-button" aria-label="Add device" data-tip="Add device" onClick={() => { props.onAdd() }}>

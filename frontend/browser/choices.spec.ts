@@ -56,7 +56,7 @@ test("a click on a device's label filters the list by it, and doesn't open the d
     const laptop = await create(request, "/api/device-types", { name: "My Laptop", icon: "cpu" })
     const [ann, bob] = [await create(request, "/api/owners", { name: "Ann" }), await create(request, "/api/owners", { name: "Bob" })]
     const room = await create(request, "/api/rooms", { name: "Attic" })
-    for (const [index, [name, deviceTypeId, ownerId]] of ([["A1", phone, ann], ["A2", phone, bob], ["A3", laptop, ann]] as const).entries()) {
+    for (const [index, [name, deviceTypeId, ownerId]] of ([["Radio 1", phone, ann], ["Radio 2", phone, bob], ["Radio 3", laptop, ann]] as const).entries()) {
         const id = await create(request, "/api/devices", { mac: `00:11:22:00:00:E${String(index)}`, name })
         await request.patch(`/api/devices/${String(id)}`, { data: { deviceTypeId, ownerId, roomId: room } })
     }
@@ -64,16 +64,31 @@ test("a click on a device's label filters the list by it, and doesn't open the d
     const names = page.locator("tbody:not(.hidden-row) .name")
     const label = (device: string, name: string): Locator => page.getByRole("row").filter({ hasText: device }).getByRole("button", { name: `Show only ${name}` })
     await pick(page, "Device type", "My Phone", "My Laptop")
-    await expect(names).toHaveText(["A1", "A2", "A3"])
-    await label("A1", "My Phone").click()
-    await expect(names).toHaveText(["A1", "A2"])
+    await expect(names).toHaveText(["Radio 1", "Radio 2", "Radio 3"])
+    await label("Radio 1", "My Phone").click()
+    await expect(names).toHaveText(["Radio 1", "Radio 2"])
     await expect(page.getByRole("button", { name: "Device type: My Phone" })).toBeVisible()
-    await label("A1", "Ann").focus()
+    await label("Radio 1", "Ann").focus()
     await page.keyboard.press("Enter")
-    await expect(names).toHaveText(["A1"])
-    await label("A1", "Attic").click()
+    await expect(names).toHaveText(["Radio 1"])
+    await label("Radio 1", "Attic").click()
     await expect(page.getByRole("button", { name: "Room: Attic" })).toBeVisible()
     await expect(page).toHaveURL(/\/$/)
+
+    // One button takes the search and every menu back, but not the tab
+    const clear = page.getByRole("button", { name: "Clear filters" })
+    const tab = page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Offline" })
+    await tab.click()
+    await page.getByLabel("Search devices").fill("Radio 1")
+    await clear.click()
+    await expect(clear).toHaveCount(0)
+    await expect(page.locator("main")).toBeFocused()
+    await expect(page.getByLabel("Search devices")).toHaveValue("")
+    await expect(page.getByRole("button", { name: "Device type: All device types" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Room: All rooms" })).toBeVisible()
+    await expect(tab).toHaveAttribute("aria-pressed", "true")
+    await page.getByLabel("Search devices").fill("Radio 1")
+    await expect(clear).toBeVisible()
 
     // Every device has it, so there is no menu, and nothing is kept for when there is one
     await page.route("**/api/devices", async route => {
@@ -84,7 +99,7 @@ test("a click on a device's label filters the list by it, and doesn't open the d
     await page.evaluate(() => { localStorage.clear() })
     await page.reload()
     await expect(page.getByRole("button", { name: /^Room: / })).toHaveCount(0)
-    await label("A1", "Attic").click()
+    await label("Radio 1", "Attic").click()
     await expect(page).toHaveURL(/\/$/)
     expect(await page.evaluate(() => localStorage.getItem("lancensus.view"))).toBeNull()
 })
