@@ -53,7 +53,8 @@ The home page, from top to bottom:
 The table's header stays at the top of the window while the page scrolls past the table (Decided).
 
 Dragging a column's header with a mouse moves the column. Dragging the header's right edge, which only shows under the mouse (Decided), or Shift and
-an arrow key on it, changes the width, which the browser remembers, and a double click on the edge resets it (Decided). A menu at the right end of
+an arrow key on it, changes the width, which the browser remembers, and a double click on the edge resets it (Decided). The headers
+have no tooltips for this (Decided). A menu at the right end of
 the header, which stays there while the table scrolls, shows, hides and moves columns, also from the keyboard, and resets them. The device type,
 owner or room column is hidden while no device at all has one, whatever the filters show, unless somebody ticks it there (Decided). The device column
 can't be hidden. A hidden IP or vendor is still searched.

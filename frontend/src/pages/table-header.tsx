@@ -19,7 +19,7 @@ function ResizeHandle(props: { column: Column }): JSX.Element {
     }
     return (
         <span
-            class="resize-handle" aria-hidden="true" data-tip="Drag to resize, or double-click to reset"
+            class="resize-handle" aria-hidden="true"
             onDblClick={() => { set() }}
             onPointerDown={event => {
                 event.stopPropagation() // or the column moves
@@ -118,10 +118,7 @@ export function ColumnHeaders(): JSX.Element {
                         }}
                         onPointerDown={event => { grab(event, column) }}
                     >
-                        <button
-                            type="button" data-tip="Click to sort, drag to move, or press Shift and an arrow key to resize"
-                            onClick={() => { click(column) }} onKeyDown={event => { resizeByKey(event, column) }}
-                        >
+                        <button type="button" onClick={() => { click(column) }} onKeyDown={event => { resizeByKey(event, column) }}>
                             {columnLabels[column]}<span class="arrow" aria-hidden="true">{active() ? (sort().descending ? "▼" : "▲") : ""}</span>
                         </button>
                         <ResizeHandle column={column} />
