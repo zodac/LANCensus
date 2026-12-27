@@ -93,8 +93,8 @@ It opens with a short animation, except where the browser asks for reduced motio
    DNS name, which is above the IP, or beside the box's label if there is none yet. The boxes are all as high as the one with the most lines, and
    none is kept free (Decided). A green "Saved" beside **Delete** fades after 10 seconds (Decided). A viewer sees none of the pencils or missing
    labels.
-4. **Delete** asks without a dialog (Decided): **Confirm**, in the colour of **Delete**, and **Cancel** take its place and that of "Saved".
-   **Cancel** is exactly where **Delete** was, so that a double click deletes nothing. **Confirm** then returns to the list. On a phone they are
+4. **Delete**, a red trash can (Decided), asks without a dialog (Decided): **Confirm**, in the same red, and **Cancel** take its place and that of
+   "Saved". **Cancel** covers all of **Delete**, so that a double click deletes nothing. **Confirm** then returns to the list. On a phone they are
    above the name, which can wrap.
 
 ## Labels page

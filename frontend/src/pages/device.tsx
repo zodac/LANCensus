@@ -198,12 +198,12 @@ function Header(props: HeaderProps): JSX.Element {
                 </div>
                 <Show when={mayEdit()}>
                     <div class="device-buttons">
-                        {/* Cancel is exactly where Delete was, so that a double click deletes nothing */}
+                        {/* Cancel covers all of Delete, so that a double click deletes nothing */}
                         <Show
                             when={deleting()} fallback={(
                                 <>
                                     <span class="saved"><props.saving.Success /></span>
-                                    <button ref={deleteButton} type="button" class="danger" onClick={() => { askToDelete(true) }}>Delete</button>
+                                    <button ref={deleteButton} type="button" class="danger delete" aria-label="Delete" data-tip="Delete" onClick={() => { askToDelete(true) }}><Icon name="trash-2" /></button>
                                 </>
                             )}
                         >

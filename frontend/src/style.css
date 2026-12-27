@@ -1528,8 +1528,10 @@ td.uptime {
     visibility: hidden;
 }
 
-/* The same width for all, as one takes the place of another: Cancel must cover all of Delete */
+/* Always with room for Confirm and Cancel, so that nothing moves. Cancel must cover all of Delete */
 .device-buttons {
+    justify-content: flex-end;
+    min-width: 168px;
     margin: 6px 0 6px auto;
 }
 
@@ -1540,9 +1542,16 @@ td.uptime {
 }
 
 .device-buttons button,
-.device-buttons .saved,
 .label-buttons button {
     min-width: 78px;
+}
+
+.device-buttons .delete {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    width: 36px;
+    padding: 0;
 }
 
 .device-buttons .saved {

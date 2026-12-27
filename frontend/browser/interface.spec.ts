@@ -1,5 +1,5 @@
 // The whole app in a real browser. It scans a network with two other containers, "laptop-wifi" and "laptop-cable".
-import { expect, test, type APIRequestContext } from "@playwright/test"
+import { expect, test, type APIRequestContext, type Locator } from "@playwright/test"
 import { devices, fillLabels, pick, pretendToBe, problems, sidewaysScroll, watchForProblems, type FoundDevice } from "./app"
 
 watchForProblems()
@@ -89,12 +89,18 @@ test("a device is deleted from its page, after a confirmation", async ({ page, r
     await page.locator(".device-page").evaluate(async opened => { await Promise.all(opened.getAnimations().map(one => one.finished)) })
     const remove = page.getByRole("button", { name: "Delete" })
     const cancel = page.getByRole("button", { name: "Cancel" })
+    const header = page.locator(".device-header .grow")
+    const edges = async (button: Locator): Promise<DOMRect> => await button.evaluate(one => one.getBoundingClientRect().toJSON() as DOMRect)
     for (const width of [1280, 390, 320]) {
         await page.setViewportSize({ width, height: 800 })
-        const place = await remove.boundingBox()
+        const [place, before] = [await edges(remove), await header.boundingBox()]
         await remove.click()
         await expect(cancel).toBeFocused()
-        expect(await cancel.boundingBox(), String(width)).toEqual(place)
+        // It covers all of Delete
+        const over = await edges(cancel)
+        expect(over, String(width)).toMatchObject({ top: place.top, right: place.right, bottom: place.bottom })
+        expect(over.left).toBeLessThanOrEqual(place.left)
+        expect(await header.boundingBox(), String(width)).toEqual(before)
         await cancel.click()
         await expect(remove).toBeFocused()
         await remove.dblclick()
