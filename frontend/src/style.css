@@ -354,6 +354,17 @@ button.pill:hover {
     color: var(--quiet);
 }
 
+/* In a list to choose from: every label, and a network, which has no colour */
+.pill.all {
+    border-color: var(--quiet);
+    background: color-mix(in srgb, var(--text) 14%, transparent);
+    color: var(--text);
+}
+
+.pill.plain {
+    color: var(--quiet);
+}
+
 .dot {
     width: 6px;
     height: 6px;

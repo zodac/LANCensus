@@ -55,6 +55,13 @@ export function Pick(props: PickProps): JSX.Element {
             maxHeight: `${String(Math.min(HIGHEST, isBelow ? below : above))}px`,
         })
     }
+    // Of a row that is no label: all of them, none, which looks as a missing label does on a device's page, or a network
+    const styleOf = (value: string): string => {
+        if (value === "" && props.several === true) {
+            return "all"
+        }
+        return value === "" || value === "none" ? "unset" : "plain"
+    }
     const pick = (value: string): void => {
         props.onPick(value)
         if (props.several !== true) {
@@ -118,7 +125,7 @@ export function Pick(props: PickProps): JSX.Element {
                         {option => (
                             <div role="option" tabindex="-1" aria-selected={isChosen(option().value)} onClick={() => { pick(option().value) }}>
                                 <span class="pick-mark"><Show when={isChosen(option().value)}><Icon name="check" /></Show></span>
-                                <Show when={option().look} fallback={<span class="quiet">{option().label}</span>}>{look => <LabelPill label={look()} icon={look().icon} />}</Show>
+                                <Show when={option().look} fallback={<span class={`pill label ${styleOf(option().value)}`} data-cut>{option().label}</span>}>{look => <LabelPill label={look()} icon={look().icon} />}</Show>
                             </div>
                         )}
                     </Index>

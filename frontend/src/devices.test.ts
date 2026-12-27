@@ -82,10 +82,10 @@ test("labels are found by name, or by a device type's icon", () => {
 
 test("a menu offers what the devices have, is left out if that is only one choice, and then filters nothing", () => {
     const values = (all: Labels): string[][] => Object.values(menuChoices(devices, all)).map(menu => menu.map(({ value }) => value))
-    expect(values(labels)).toEqual([["1", "none"], ["5", "none"], ["7", "none"], []])
+    expect(values(labels)).toEqual([["none", "1"], ["none", "5"], ["none", "7"], []])
     expect(values({ deviceTypes: [], owners: [], rooms: [] })).toEqual([[], [], [], []])
     // Labels that no device has
-    expect(values({ ...labels, rooms: [...labels.rooms, { id: 8, name: "Attic", colour: "sky" }] })[2]).toEqual(["7", "none"])
+    expect(values({ ...labels, rooms: [...labels.rooms, { id: 8, name: "Attic", colour: "sky" }] })[2]).toEqual(["none", "7"])
     expect(Object.values(menuChoices([device(1), device(2)], labels)).flat()).toEqual([])
     const elsewhere = device(4, { macs: devices[0]?.macs.map(mac => ({ ...mac, addresses: mac.addresses.map(one => ({ ...one, target: "eth1:10.1.0.0/16" })) })) ?? [] })
     expect(menuChoices([...devices, elsewhere], labels).target.map(({ value }) => value)).toEqual(["eth0:10.0.0.0/8", "eth1:10.1.0.0/16"])

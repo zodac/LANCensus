@@ -35,7 +35,8 @@ test("the menus only offer what a device has", async ({ page, request }) => {
     await request.patch(`/api/devices/${String(first?.id)}`, { data: { ownerId: owner.id } })
     await page.reload()
     await page.getByRole("button", { name: "Owner: All owners" }).click()
-    await expect(page.getByRole("option")).toHaveText(["All owners", "Nobody's", "No owner"])
+    await expect(page.getByRole("option")).toHaveText(["All owners", "No owner", "Nobody's"])
+    await expect(page.getByRole("option").locator(".pill")).toHaveClass([/all/, /unset/, /colour-/])
     await request.delete(`/api/owners/${String(owner.id)}`)
 })
 

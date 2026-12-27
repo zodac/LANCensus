@@ -21,8 +21,9 @@
 - **Scrollbars** are thin, in the app's colours, and only there if something scrolls (Decided). The page's own covers a part of its empty
   edge, so that nothing moves when it appears and no gap is left without it (Decided).
 - **Back to top:** a button at the bottom right, once a page is scrolled, scrolls quickly to its top (Decided).
-- **Lists to choose a label or filter from** are the app's own (Decided), with each label in its colour and a device type's icon. They scroll, and
-  work from the keyboard, also by typing the start of a name. The few other menus, such as the page size, are the browser's.
+- **Lists to choose a label or filter from** are the app's own (Decided), with each label in its colour and a device type's icon. "All", solid and
+  without a colour, and "No …", dashed as a missing label, come first (Decided). They scroll, and work from the keyboard, also by typing the start of
+  a name. The few other menus, such as the page size, are the browser's.
 - **Content:** panels with rounded corners and a thin border on a slightly darker page. No shadows or gradients.
 
 ## Device list

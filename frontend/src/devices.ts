@@ -102,7 +102,7 @@ export function menuChoices(devices: Device[], labels: Labels): Record<Menu, Opt
     const several = (options: Option[]): Option[] => options.length > 1 ? options : []
     const orNone = (list: Label[], none: string, idOf: (device: Device) => number | null): Option[] => {
         const used = new Set(devices.map(device => String(idOf(device) ?? "none")))
-        return several([...labelOptions(list), { value: "none", label: none }].filter(({ value }) => used.has(value)))
+        return several([{ value: "none", label: none }, ...labelOptions(list)].filter(({ value }) => used.has(value)))
     }
     return {
         deviceType: orNone(labels.deviceTypes, "No device type", device => device.deviceTypeId),
