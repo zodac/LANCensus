@@ -1,9 +1,9 @@
 // Port scans: of one device on its page, and of all of them on the Settings page.
 import { createMemo, createSignal, For, onCleanup, Show, type JSX, type ParentProps } from "solid-js"
 import { scanPorts, SignedOutError, type Device, type PortRange } from "../api"
-import { displayName, joinPorts, MANY_PORTS, openPortsText } from "../devices"
+import { displayName, joinPorts, MANY_PORTS, openPortsText, portChangesText } from "../devices"
 import { count, exact, messageOf } from "../format"
-import { AddressLink, Ago, Problem } from "../parts"
+import { AddressLink, Ago, createAction, Problem } from "../parts"
 import { refresh, state } from "../state"
 
 const MOST_LINKS = 1000 // as each one costs time to draw, and a device can have 65535
@@ -99,21 +99,26 @@ export function PortScan(props: { device: Device }): JSX.Element {
     const [problem, setProblem] = createSignal("")
     const [running, setRunning] = createSignal<AbortController>()
     const [done, setDone] = createSignal("")
+    const changes = createAction()
+    const showChanges = (text: string): void => { void changes.run(() => Promise.resolve(text)) }
     onCleanup(() => running()?.abort())
     const ports = createMemo(() => joinPorts(found() ?? props.device.portScan?.open ?? []))
 
     const scan = async (range: PortRange): Promise<void> => {
         const controller = new AbortController()
         const open: number[] = []
+        const last = props.device.portScan && { ...props.device.portScan, open: [...props.device.portScan.open] } // as a refresh changes it in place
+        const sorted = (): number[] => [...open].sort((a, b) => a - b)
         let redraw: number | undefined
         const draw = (): void => {
             clearTimeout(redraw)
             redraw = undefined
-            setFound([...open].sort((a, b) => a - b))
+            setFound(sorted())
         }
         setRunning(controller)
         draw()
         setProblem("")
+        showChanges("")
         setMessage(`Scanning ${rangeText(range)}…`)
         const checked = (ports: number): void => {
             setDone(`${grouped(ports)} of ${grouped(sizeOf(range))} (${percent(ports, range)})`)
@@ -131,6 +136,7 @@ export function PortScan(props: { device: Device }): JSX.Element {
             if (result === "saved") {
                 await refresh("devices")
                 setFound(undefined)
+                showChanges(portChangesText(last, { ...range, open: sorted() }))
             }
             const ended = `Finished: ${count(open.length, "open port")}.`
             setMessage({ "saved": ended, "not saved": `${ended} Not saved, as the device isn't online.`, "cut off": "" }[result])
@@ -147,6 +153,7 @@ export function PortScan(props: { device: Device }): JSX.Element {
             <h3>Port Scan</h3>
             <PortForm submit="Scan ports" running={running() !== undefined} disabled={props.device.ip === ""} onStart={range => void scan(range)} onStop={() => running()?.abort()}>
                 <span class="quiet" role="status">{props.device.ip === "" ? "Its address isn't known yet." : message()}</span>
+                <changes.Success />
                 <Show when={running()}><span class="quiet port-progress">{done()}</span></Show>
                 <Problem text={problem()} />
                 <Show when={ports().length > 0}>

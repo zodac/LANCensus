@@ -34,6 +34,37 @@ test("a port scan finds an open port", async ({ page, request }) => {
     expect(copied).toBe("22, 80, 443")
 })
 
+test("a port scan tells what changed since the last one, and that fades", async ({ page, request }) => {
+    const wifi = (await devices(request)).find(device => device.ip === process.env["WIFI_IP"])
+    let open = [22, 8080]
+    await page.route(/\/api\/devices(\/\d+)?$/, async route => {
+        const response = await route.fetch()
+        const found = await response.json() as { id: number } | Array<{ id: number }>
+        const portScan = { at: "2026-01-01T00:00:00Z", from: 1, to: 65535, open }
+        const change = (device: { id: number }): object => device.id === wifi?.id ? { ...device, portScan } : device
+        await route.fulfill({ response, json: Array.isArray(found) ? found.map(change) : change(found) })
+    })
+    await page.route("**/port-scan", route => {
+        open = [22, 23]
+        return route.fulfill({ body: '{"port":23}\n{"port":22}\n{"done":true,"saved":true}\n' })
+    })
+    await page.clock.install()
+    await page.goto(`/devices/${String(wifi?.id)}`)
+    const changes = page.getByText("Since the last scan:")
+    await page.getByRole("button", { name: "Scan ports" }).click()
+    await expect(changes).toHaveText("Since the last scan: 23 opened; 8080 closed")
+    await expect(changes).toHaveClass(/text-online/)
+    await page.clock.runFor(11_000)
+    await expect(changes).toHaveCount(0)
+    await expect(page.getByText("Finished: 2 open ports.")).toBeVisible()
+
+    // Nothing is said if nothing changed
+    await page.getByRole("button", { name: "Scan ports" }).click()
+    await expect(page.getByRole("button", { name: "Scan ports" })).toBeVisible()
+    await expect(page.getByText("Finished: 2 open ports.")).toBeVisible()
+    await expect(changes).toHaveCount(0)
+})
+
 test("every port is scanned by default, and a wrong range is refused", async ({ page, request }) => {
     const wifi = (await devices(request)).find(device => device.ip === process.env["WIFI_IP"])
     await page.goto(`/devices/${String(wifi?.id)}`)

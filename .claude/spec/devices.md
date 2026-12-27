@@ -44,6 +44,9 @@ the settings, gets the next preset.
   than the date shown, which is the last scan's. One that was stopped or cut off saves nothing. Nor does one of a device that isn't online: nothing
   answers there, or another device has the address by now. Merging keeps the result of the device that is kept, and a device that is split off
   starts without one.
+- **What changed** since the last scan is shown on the device's page when a scan was saved, such as "Since the last scan: 23 opened; 8080 closed", in
+  green, and fades like "Saved" (Decided). It compares only the ports that both scans covered, and says nothing after a first scan or if nothing
+  changed. Changes send no notification (Decided).
 - **The range** is every port, 1 to 65535, unless somebody types another (Decided). A field takes five digits at most, and a range that is wrong is
   refused when the scan starts (Decided).
 - **All devices** can be scanned at once (Decided), from the Settings page. The browser asks for one device after another, and only for those that are

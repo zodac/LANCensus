@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Device, Mac } from "./api"
-import { countDevices, displayName, dnsNameOf, hasSeveralAddresses, joinPorts, linkedDnsName, mainMac, menuChoices, narrow, openPortsText, pageOf, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
+import { countDevices, displayName, dnsNameOf, hasSeveralAddresses, joinPorts, linkedDnsName, mainMac, menuChoices, narrow, openPortsText, pageOf, portChangesText, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
 import { ago, lasting } from "./format"
 
 const labels = {
@@ -249,4 +249,18 @@ test("three or more neighbouring ports are joined to a range", () => {
     expect(joinPorts([22, 80, 81, 443])).toEqual([22, 80, 81, 443])
     expect(joinPorts([1, 2, 3, 80, 8000, 8001, 8002, 8003, 65534, 65535])).toEqual(["1–3", 80, "8000–8003", 65534, 65535])
     expect(joinPorts(Array.from({ length: 65535 }, (_, index) => index + 1))).toEqual(["1–65535"])
+})
+
+test("a port scan is only compared with the last one where both scanned", () => {
+    const last = { at: "", from: 1, to: 1024, open: [22, 80, 8080] }
+    const changes = (from: number, to: number, ...open: number[]): string => portChangesText(last, { from, to, open })
+    expect(portChangesText(null, { from: 1, to: 1024, open: [22] })).toBe("")
+    expect(changes(1, 1024, 22, 80)).toBe("")
+    expect(changes(1, 1024, 22, 23, 80)).toBe("Since the last scan: 23 opened")
+    expect(changes(1, 1024, 22)).toBe("Since the last scan: 80 closed")
+    expect(changes(1, 1024, 23, 25, 80)).toBe("Since the last scan: 23, 25 opened; 22 closed")
+    // Port 9000 wasn't scanned before, 8080 was only found by an earlier scan, and 22 isn't scanned now
+    expect(changes(1, 65535, 22, 80, 9000)).toBe("")
+    expect(changes(80, 443, 80, 443)).toBe("Since the last scan: 443 opened")
+    expect(changes(2000, 3000, 2500)).toBe("")
 })

@@ -22,6 +22,7 @@
 - A port scan now covers every port (`1` to `65535`) by default, instead of `1` to `1024`
 - A long list of open ports is now shown in a box that scrolls
 - A running port scan now shows how many ports have been checked
+- After a port scan, the ports that opened or closed since the last scan are now shown for a few seconds
 - Labels that aren't set are now always shown, so they can be set quickly
 
 ## Settings

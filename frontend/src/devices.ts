@@ -1,5 +1,5 @@
 // Searching, filtering, sorting and counting the list of devices. Nothing here touches the page.
-import type { Device, DeviceType, Label, Mac, Status } from "./api"
+import type { Device, DeviceType, Label, Mac, PortRange, Status } from "./api"
 import { macText } from "./format"
 
 export type Tab = "all" | "online" | "offline" | "new"
@@ -115,11 +115,32 @@ export function joinPorts(ports: number[]): Array<number | string> {
     return joined
 }
 
+// Sorted ports as text, with only the first ones if there are very many.
+function portsText(ports: number[]): string {
+    const joined = joinPorts(ports)
+    const more = joined.length > MANY_PORTS ? ` and ${(joined.length - MANY_PORTS).toLocaleString("en")} more` : ""
+    return joined.slice(0, MANY_PORTS).join(", ") + more
+}
+
 // "" if they were never scanned.
 export function openPortsText(device: Device): string {
-    const open = joinPorts(device.portScan?.open ?? [])
-    const more = open.length > MANY_PORTS ? ` and ${(open.length - MANY_PORTS).toLocaleString("en")} more` : ""
-    return device.portScan === null ? "" : open.slice(0, MANY_PORTS).join(", ") + more || "None"
+    return device.portScan === null ? "" : portsText(device.portScan.open) || "None"
+}
+
+// What a scan found that the last one didn't, or the other way round. Only of the ports that both scanned, as nothing is known about the others.
+// "" if nothing changed, or there was no scan before.
+export function portChangesText(last: Device["portScan"], scan: PortRange & { open: number[] }): string {
+    if (last === null) {
+        return ""
+    }
+    const [from, to] = [Math.max(last.from, scan.from), Math.min(last.to, scan.to)]
+    const missing = (ports: number[], others: number[]): string => {
+        const known = new Set(others)
+        return portsText(ports.filter(port => port >= from && port <= to && !known.has(port)))
+    }
+    const [opened, closed] = [missing(scan.open, last.open), missing(last.open, scan.open)]
+    const changes = [opened && `${opened} opened`, closed && `${closed} closed`].filter(change => change !== "")
+    return changes.length === 0 ? "" : `Since the last scan: ${changes.join("; ")}`
 }
 
 export function deviceTypeOf(device: Device, deviceTypes: DeviceType[]): DeviceType | undefined {

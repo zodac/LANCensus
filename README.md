@@ -99,7 +99,8 @@ device that responds stays 'online' until the next scan is due (for an hour at m
 ### Port Scans
 
 For each device, you may scan it for open TCP ports from its page (or scan all online devices in the **Settings** page). Port scans are not scheduled, and
-must be run manually. The results are saved, and shown for each device.
+must be run manually. The results are saved, and shown for each device. After a scan, the device's page briefly shows which ports opened or closed since
+the last one.
 
 ### Labels
 
