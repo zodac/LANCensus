@@ -76,6 +76,7 @@ A device without a name is shown by its DNS name, such as `laptop.lan`, if your 
 
 Many home routers don't know these names. Set `ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES` to `true` to also ask the devices themselves, using `mDNS`. Many
 Apple devices, TVs, printers and NAS devices answer with a name such as `iPad.local`. A Linux machine usually needs `avahi-daemon`.
+These names aren't links, as your DNS server doesn't know them.
 
 The 'uptime' option shows how frequently the device was online and available over a period of time.
 

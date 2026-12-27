@@ -40,7 +40,7 @@ test("a refresh loses neither an edit in progress nor the filters", async ({ pag
     const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:01", name: "Before" } })).json() as FoundDevice
     await page.clock.install()
     await page.goto(`/devices/${String(added.id)}`)
-    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
     await page.getByLabel("Name", { exact: true }).fill("AC/DC <b>speaker</b>")
     await pick(page, "Device type", "Phone")
     await request.patch(`/api/devices/${String(added.id)}`, { data: { name: "Changed elsewhere" } })
@@ -139,7 +139,7 @@ test("a device's page shows its uptime, and it can be muted", async ({ page, req
     await expect(page.locator(".facts")).toContainText(/Uptime, 30 days\s*100%/)
     await expect(page.getByRole("img", { name: "Online in the last 30 days: 100%" })).toBeVisible()
     await expect(page.getByRole("heading", { name: "Addresses" })).toHaveCount(0) // it has only one
-    await expect(page.locator("h1 + .pill")).toHaveText("Online")
+    await expect(page.locator(".device-header .title + .pill")).toHaveText("Online")
     await expect(page.locator(".facts")).toContainText(/Online for\s*(Less than a minute|\d+ minutes?)(?! ago)/)
     await page.getByRole("button", { name: "24 hours" }).click()
     await expect(page.getByText("Each bar is an hour")).toBeVisible()
@@ -150,16 +150,16 @@ test("a device's page shows its uptime, and it can be muted", async ({ page, req
 
     // Only if there is somewhere to send notifications to
     const notifications = page.getByRole("button", { name: "Notifications" })
-    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
     await expect(page.getByRole("button", { name: "Known" }).or(page.getByRole("button", { name: "New", exact: true }))).toBeVisible()
     await expect(notifications).toHaveCount(0)
     await request.patch("/api/notifications", { data: { url: "http://127.0.0.1:1/notify/secret" } })
     await page.reload()
-    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
     await expect(notifications).toHaveAttribute("aria-pressed", "true")
     await notifications.click()
     await page.getByRole("button", { name: "Save" }).click()
-    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
     await expect(notifications).toHaveAttribute("aria-pressed", "false")
     await request.patch("/api/notifications", { data: { url: "" } })
 
@@ -364,7 +364,7 @@ test("an expired session blocks everything until the next login", async ({ page,
     const [first] = await devices(request)
     await pretendToBe(page, { name: "Zoë", role: "admin" })
     await page.goto(`/devices/${String(first?.id)}`)
-    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
     await page.getByLabel("Notes").fill("Typed for a long time")
     const everything = /\/api\/(devices|status|device-types|owners|rooms)/
     await page.route(everything, route => route.fulfill({ status: 401, json: { error: "no" } }))

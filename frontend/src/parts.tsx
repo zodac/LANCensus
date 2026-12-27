@@ -19,15 +19,18 @@ interface LabelPillProps {
     title?: string
     icon?: string | undefined
     onFilter?: (() => void) | undefined // makes it a button, which shows only the devices with this label
+    onEdit?: (() => void) | undefined // makes it a button, which chooses another label
 }
 
 // A device type, owner or room in its colour. The style sheet keeps a custom one readable.
 export function LabelPill(props: LabelPillProps): JSX.Element {
     const custom = (): boolean => isCustom(props.label.colour)
+    const action = (): (() => void) | undefined => props.onFilter ?? props.onEdit
+    const actionName = (): string => props.onFilter ? `Show only ${props.label.name}` : `Edit ${(props.title ?? "label").toLowerCase()}: ${props.label.name}`
     return (
         <Dynamic
-            component={props.onFilter ? "button" : "span"} type={props.onFilter ? "button" : undefined} onClick={() => props.onFilter?.()}
-            aria-label={props.onFilter ? `Show only ${props.label.name}` : undefined}
+            component={action() ? "button" : "span"} type={action() ? "button" : undefined} onClick={() => action()?.()}
+            aria-label={action() ? actionName() : undefined}
             class={`pill label colour-${custom() ? "custom" : props.label.colour}`}
             data-tip={props.title === undefined ? undefined : `${props.title}: ${props.label.name}`} data-cut
             style={{ "--custom": custom() ? props.label.colour : undefined }}

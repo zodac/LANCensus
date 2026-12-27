@@ -110,7 +110,7 @@ test("a label is chosen from a list in its colours, also from the keyboard", asy
     }
     const id = await create(request, "/api/devices", { mac: "00:11:22:00:00:E4", name: "Lamp" })
     await page.goto(`/devices/${String(id)}`)
-    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
     const types = page.getByRole("button", { name: /^Device type: / })
     await types.click()
     await expect(page.getByRole("option", { name: "Phone", exact: true }).locator(".pill .icon")).toBeVisible()
@@ -185,6 +185,16 @@ test("the IP column has the DNS name above the IP, and both are links", async ({
     await page.goto(`/devices/${String(id)}`)
     await expect(page.locator(".facts").getByRole("link", { name: "laptop.example.lan" })).toBeVisible()
 
+    // Nor is a name that the device gave itself by mDNS there, but it is still the title
+    await page.unroute("**/api/devices")
+    await nameByDNS(page, "laptop.local")
+    await page.reload()
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("laptop.local")
+    await expect(page.locator(".address-lines").getByRole("link")).toHaveText([ip])
+    await page.goto("/")
+    await page.getByLabel("Search devices").fill("laptop.local")
+    await expect(cell.getByRole("link")).toHaveText([ip])
+
     // Not one that is no host
     await page.unroute("**/api/devices")
     await nameByDNS(page, "evil/<b>path")
@@ -220,7 +230,7 @@ test("a DNS name is typed on the device's page, moves nothing there, and clearin
         await opened(page)
         await expect(page.locator(".facts")).toContainText("%")
         const before = await places()
-        await page.getByRole("button", { name: "Edit" }).click()
+        await page.getByRole("button", { name: "Edit", exact: true }).click()
         expect(await places()).toEqual(before)
         await field.fill(name)
         await page.getByRole("button", { name: "Save" }).click()
@@ -257,7 +267,7 @@ test("a DNS name is typed on the device's page, moves nothing there, and clearin
     await edit("")
     await expect(box.getByRole("link")).toHaveText(["scanned.lan", ip])
 
-    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
     await expect(field).toHaveAttribute("placeholder", "scanned.lan")
     await field.fill("http://wrong/")
     await page.getByRole("button", { name: "Save" }).click()
@@ -268,7 +278,7 @@ test("a DNS name is typed on the device's page, moves nothing there, and clearin
     await request.patch(`/api/devices/${String(id)}`, { data: { name: "" } })
     await page.reload()
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("scanned.lan")
-    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
     await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveAttribute("placeholder", "scanned.lan")
 })
 

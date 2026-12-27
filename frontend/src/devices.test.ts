@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Device, Mac } from "./api"
-import { countDevices, displayName, dnsNameOf, hasSeveralAddresses, mainMac, menuChoices, narrow, pageOf, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
+import { countDevices, displayName, dnsNameOf, hasSeveralAddresses, linkedDnsName, mainMac, menuChoices, narrow, pageOf, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
 import { ago, lasting } from "./format"
 
 const labels = {
@@ -59,6 +59,13 @@ test("a device is called what somebody typed, or otherwise its DNS name", () => 
     const other = device(6, { name: "Laptop" })
     const last = device(7)
     expect(ids(sortDevices([last, other, found], { column: "device", descending: false }, labels))).toEqual([4, 6, 7])
+})
+
+test("a scanned .local name is no link, but a typed one is", () => {
+    const named = (dnsName: string): Device => device(4, { macs: [mac("00:00:00:00:00:04", "", "", { dnsName })] })
+    const all = [named("tv.lan"), named("iPad.local"), named("iPad.LOCAL"), named("local.lan"), { ...named("iPad.local"), dnsName: "nas.local" }]
+    expect(all.map(linkedDnsName)).toEqual(["tv.lan", "", "", "local.lan", "nas.local"])
+    expect(search(all, "ipad.local", anything)).toHaveLength(2)
 })
 
 test("filters combine", () => {

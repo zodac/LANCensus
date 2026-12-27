@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack, type JSX } from "solid-js"
 import { change, changedFields, get, post, scanPorts, type Device, type Label, type Mac, type Uptime } from "../api"
-import { deviceTypeOf, displayName, dnsNameOf, hasSeveralAddresses, labelOptions, mainMac, ownerOf, roomOf, scannedDnsName, scannedVendors, unnamedText, vendorsOf } from "../devices"
+import { deviceTypeOf, displayName, hasSeveralAddresses, labelOptions, linkedDnsName, mainMac, ownerOf, roomOf, scannedDnsName, scannedVendors, unnamedText, vendorsOf } from "../devices"
 import { count, exact, lasting, macText, messageOf } from "../format"
 import { Icon } from "../icons"
 import { AddressLink, Ago, DeviceTypeIcon, FormDialog, LabelPill, NamedAddress, NewBadge, Problem, StatusPill } from "../parts"
@@ -39,7 +39,6 @@ function bodyOf(draft: Draft): object {
     }
 }
 
-// before: as it was when the editing began
 async function saveDraft(id: number, before: Draft, draft: Draft): Promise<void> {
     const changed = changedFields(bodyOf(before), bodyOf(draft))
     if (Object.keys(changed).length > 0) {
@@ -51,18 +50,43 @@ async function saveDraft(id: number, before: Draft, draft: Draft): Promise<void>
 // The header's form also has the notes, which are in a panel of their own.
 const FORM = "device-form"
 
+// Without a field, none gets the focus, which would open a phone's keyboard. A label's list opens.
+function startIn(field: keyof Draft | undefined): void {
+    const form = document.getElementById(FORM)
+    const control = form instanceof HTMLFormElement && field !== undefined ? form.elements.namedItem(field) : null
+    if (control instanceof HTMLElement) {
+        control.focus()
+        if (control instanceof HTMLButtonElement) {
+            control.click()
+        }
+    } else {
+        form?.focus({ preventScroll: true })
+    }
+}
+
+// Starts editing in the field that it is next to.
+function Pencil(props: { label: string, hidden?: boolean, onClick(): void }): JSX.Element {
+    return (
+        <Show when={mayEdit()}>
+            <button type="button" class="plain pencil" classList={{ unseen: props.hidden === true }} aria-label={props.label} data-tip={props.label} onClick={() => { props.onClick() }}>
+                <Icon name="pencil" />
+            </button>
+        </Show>
+    )
+}
+
 interface FieldsProps {
     draft: Draft
     onChange(changed: Partial<Draft>): void
 }
 
 // Text that is typed where it is shown. The same text, invisible, takes the place that it has without editing, so that nothing around it moves.
-function InPlace(props: { label: string, value: string, placeholder: string, small?: boolean, onInput(value: string): void }): JSX.Element {
+function InPlace(props: { label: string, name: keyof Draft, value: string, placeholder: string, small?: boolean, onInput(value: string): void }): JSX.Element {
     return (
         <span class="in-place" classList={{ small: props.small === true }}>
             <span aria-hidden="true">{props.value === "" ? props.placeholder : props.value}</span>
             <input
-                data-cut form={FORM} aria-label={props.label} placeholder={props.placeholder} maxlength="200" autocomplete="off"
+                data-cut form={FORM} name={props.name} aria-label={props.label} placeholder={props.placeholder} maxlength="200" autocomplete="off"
                 value={props.value} onInput={event => { props.onInput(event.currentTarget.value) }}
             />
         </span>
@@ -95,12 +119,12 @@ function NotificationsSwitch(props: FieldsProps): JSX.Element {
 }
 
 // A label that opens a list of the others when it is clicked, or a dashed one in its place if there is none.
-function LabelChoice(props: { title: string, value: string, labels: Label[], onChange(value: string): void }): JSX.Element {
+function LabelChoice(props: { title: string, name: keyof Draft, value: string, labels: Label[], onChange(value: string): void }): JSX.Element {
     const chosen = createMemo(() => props.labels.find(label => String(label.id) === props.value))
     const none = (): string => `No ${props.title.toLowerCase()}`
     return (
         <Pick
-            class="label-choice" label={props.title} text={chosen()?.name ?? none()} tip={chosen() ? `${props.title}: ${chosen()?.name ?? ""}` : props.title}
+            class="label-choice" label={props.title} name={props.name} text={chosen()?.name ?? none()} tip={chosen() ? `${props.title}: ${chosen()?.name ?? ""}` : props.title}
             options={[{ value: "", label: none() }, ...labelOptions(props.labels)]} chosen={props.value === "" ? [] : [props.value]} onPick={props.onChange}
         >
             <Show when={chosen()} fallback={<span class="pill label unset">{props.title}</span>}>{found => <LabelPill label={found()} />}</Show>
@@ -119,30 +143,41 @@ function LabelChoices(props: FieldsProps): JSX.Element {
     const ordered = [...all.filter(({ key }) => before[key] !== ""), ...all.filter(({ key }) => before[key] === "")]
     return (
         <For each={ordered}>
-            {({ key, title, labels }) => <LabelChoice title={title} value={props.draft[key]} labels={labels()} onChange={value => { props.onChange({ [key]: value }) }} />}
+            {({ key, title, labels }) => <LabelChoice title={title} name={key} value={props.draft[key]} labels={labels()} onChange={value => { props.onChange({ [key]: value }) }} />}
         </For>
     )
 }
 
+interface FactProps {
+    device: Device
+    draft: Draft | undefined
+    onChange(changed: Partial<Draft>): void
+    onEdit(field: keyof Draft): void
+}
+
 // The DNS name and the IP. While editing, the DNS name is typed where it was, or beside the label if there was none, so that the box gets no higher.
-function AddressFact(props: { device: Device, draft: Draft | undefined, onChange(changed: Partial<Draft>): void }): JSX.Element {
+function AddressFact(props: FactProps): JSX.Element {
     const ip = (small: boolean): JSX.Element => (
         <Show when={props.device.ip !== ""} fallback={<span>None yet</span>}><AddressLink ip={props.device.ip} class={small ? "small" : ""} /></Show>
     )
     const field = (draft: Draft, small: boolean): JSX.Element => (
         <InPlace
-            label="DNS name" value={draft.dnsName} placeholder={scannedDnsName(props.device) || "Add a DNS name"} small={small}
+            label="DNS name" name="dnsName" value={draft.dnsName} placeholder={scannedDnsName(props.device) || "Add a DNS name"} small={small}
             onInput={dnsName => { props.onChange({ dnsName }) }}
         />
     )
     // Only as it was at first, so that the field stays where it is while somebody types
     const editing = createMemo(() => props.draft !== undefined)
-    const named = createMemo(on(editing, () => dnsNameOf(props.device) !== ""))
+    const named = createMemo(on(editing, () => linkedDnsName(props.device) !== ""))
     return (
         <div>
-            <dt class="address-label"><span>IP address</span><Show when={!named() && props.draft}>{draft => field(draft(), true)}</Show></dt>
+            <dt class="address-label">
+                <span>IP address</span>
+                <Show when={!editing()}><Pencil label="Edit DNS name" onClick={() => { props.onEdit("dnsName") }} /></Show>
+                <Show when={!named() && props.draft}>{draft => field(draft(), true)}</Show>
+            </dt>
             <dd class="address-lines">
-                <Show when={named() && props.draft} fallback={<Show when={!editing() && dnsNameOf(props.device) !== ""} fallback={ip(false)}><NamedAddress ip={props.device.ip} name={dnsNameOf(props.device)} /></Show>}>
+                <Show when={named() && props.draft} fallback={<Show when={!editing() && linkedDnsName(props.device) !== ""} fallback={ip(false)}><NamedAddress ip={props.device.ip} name={linkedDnsName(props.device)} /></Show>}>
                     {draft => <>{field(draft(), false)}<Show when={props.device.ip !== ""}>{ip(true)}</Show></>}
                 </Show>
             </dd>
@@ -151,17 +186,17 @@ function AddressFact(props: { device: Device, draft: Draft | undefined, onChange
 }
 
 // The vendor that somebody typed, with the scanned one small below it. What is below only changes once it is saved, so that typing moves nothing.
-function VendorFact(props: { device: Device, draft: Draft | undefined, onChange(changed: Partial<Draft>): void }): JSX.Element {
+function VendorFact(props: FactProps): JSX.Element {
     const typed = (): string => props.device.vendorName.trim()
     const scanned = createMemo(() => scannedVendors(props.device))
     const below = (): string => typed() === "" ? "" : scanned().filter(vendor => vendor !== typed()).join(", ")
     return (
         <div>
-            <dt>Vendor</dt>
+            <dt class="with-pencil">Vendor<Show when={!props.draft}><Pencil label="Edit vendor" onClick={() => { props.onEdit("vendorName") }} /></Show></dt>
             <Show when={props.draft} fallback={<For each={vendorsOf(props.device)} fallback={<dd>Unknown</dd>}>{vendor => <dd>{vendor}</dd>}</For>}>
                 {draft => (
                     <>
-                        <dd><InPlace label="Vendor" value={draft().vendorName} placeholder={scanned()[0] ?? "Unknown"} onInput={vendorName => { props.onChange({ vendorName }) }} /></dd>
+                        <dd><InPlace label="Vendor" name="vendorName" value={draft().vendorName} placeholder={scanned()[0] ?? "Unknown"} onInput={vendorName => { props.onChange({ vendorName }) }} /></dd>
                         <Show when={typed() === ""}><For each={scanned().slice(1)}>{vendor => <dd class="quiet">{vendor}</dd>}</For></Show>
                     </>
                 )}
@@ -174,8 +209,10 @@ function VendorFact(props: { device: Device, draft: Draft | undefined, onChange(
 interface HeaderProps {
     device: Device
     uptime: Uptime | undefined
+    before: Draft | undefined // as it was when the editing began
     draft: Draft | undefined
     onDraft(draft: Draft | undefined): void
+    onEdit(field?: keyof Draft): void
 }
 
 function Header(props: HeaderProps): JSX.Element {
@@ -190,8 +227,6 @@ function Header(props: HeaderProps): JSX.Element {
             props.onDraft({ ...props.draft, ...changed })
         }
     }
-    let before: Draft | undefined
-    let form: HTMLFormElement | undefined
     let editButton: HTMLButtonElement | undefined
     let deleteButton: HTMLButtonElement | undefined
     let cancelDelete: HTMLButtonElement | undefined
@@ -200,14 +235,14 @@ function Header(props: HeaderProps): JSX.Element {
         const path = `/api/devices/${String(props.device.id)}`
         void act(() => change("PATCH", path, { known: true }), "devices")
     }
-    // Each button takes the place of another, so the focus has to be moved along
-    const edit = (): void => {
-        before = draftOf(props.device)
-        props.onDraft(before)
-        form?.focus({ preventScroll: true }) // not a field, which would open a phone's keyboard
-    }
-    const stopEditing = (): void => {
+    // A pencil or a label can start it while Delete waits for its confirmation
+    const editing = createMemo(() => props.draft !== undefined)
+    createEffect(on(editing, () => {
+        setDeleting(false)
         setProblem("")
+    }))
+    // Each button takes the place of another, so the focus has to be moved along
+    const stopEditing = (): void => {
         props.onDraft(undefined)
         editButton?.focus()
     }
@@ -219,13 +254,13 @@ function Header(props: HeaderProps): JSX.Element {
     }
     const save = async (event: SubmitEvent): Promise<void> => {
         event.preventDefault()
-        if (!before || !props.draft || busy()) {
+        if (!props.before || !props.draft || busy()) {
             return
         }
         setBusy(true)
         setProblem("")
         try {
-            await saveDraft(props.device.id, before, props.draft)
+            await saveDraft(props.device.id, props.before, props.draft)
             stopEditing()
         } catch (error) {
             setProblem(messageOf(error))
@@ -246,12 +281,16 @@ function Header(props: HeaderProps): JSX.Element {
     }
     return (
         <section class="panel">
-            <form ref={form} id={FORM} tabindex="-1" class="device-header" onSubmit={event => void save(event)}>
+            <form id={FORM} tabindex="-1" class="device-header" onSubmit={event => void save(event)}>
                 <DeviceTypeIcon deviceType={deviceType()} />
                 <div class="grow">
                     <div class="name-line">
-                        <h1 classList={{ hidden: props.draft !== undefined }}>{displayName(props.device)}</h1>
-                        <Show when={props.draft}>{draft => <InPlace label="Name" value={draft().name} placeholder={unnamedText(props.device)} onInput={name => { type({ name }) }} />}</Show>
+                        <div class="title">
+                            <h1 classList={{ hidden: editing() }}>{displayName(props.device)}</h1>
+                            <Show when={props.draft}>{draft => <InPlace label="Name" name="name" value={draft().name} placeholder={unnamedText(props.device)} onInput={name => { type({ name }) }} />}</Show>
+                            {/* It keeps its place while editing, so that nothing after it moves */}
+                            <Pencil label="Edit name" hidden={editing()} onClick={() => { props.onEdit("name") }} />
+                        </div>
                         <StatusPill status={props.device.status} />
                         <Show
                             when={props.draft} fallback={(
@@ -259,9 +298,9 @@ function Header(props: HeaderProps): JSX.Element {
                                     <Show when={!props.device.known} fallback={<span class="pill known">Known</span>}>
                                         <NewBadge label="New: mark as no longer new" onClick={markKnown} />
                                     </Show>
-                                    <Show when={deviceType()}>{found => <LabelPill label={found()} title="Device type" />}</Show>
-                                    <Show when={ownerOf(props.device, state.owners)}>{found => <LabelPill label={found()} title="Owner" />}</Show>
-                                    <Show when={roomOf(props.device, state.rooms)}>{found => <LabelPill label={found()} title="Room" />}</Show>
+                                    <Show when={deviceType()}>{found => <LabelPill label={found()} title="Device type" onEdit={mayEdit() ? (): void => { props.onEdit("deviceType") } : undefined} />}</Show>
+                                    <Show when={ownerOf(props.device, state.owners)}>{found => <LabelPill label={found()} title="Owner" onEdit={mayEdit() ? (): void => { props.onEdit("owner") } : undefined} />}</Show>
+                                    <Show when={roomOf(props.device, state.rooms)}>{found => <LabelPill label={found()} title="Room" onEdit={mayEdit() ? (): void => { props.onEdit("room") } : undefined} />}</Show>
                                 </>
                             )}
                         >
@@ -278,7 +317,7 @@ function Header(props: HeaderProps): JSX.Element {
                 <Show when={mayEdit()}>
                     <div class="device-buttons">
                         <Show when={props.draft === undefined && !deleting()}>
-                            <button ref={editButton} type="button" onClick={edit}>Edit</button>
+                            <button ref={editButton} type="button" onClick={() => { props.onEdit() }}>Edit</button>
                             <button ref={deleteButton} type="button" class="danger" onClick={() => { askToDelete(true) }}>Delete</button>
                         </Show>
                         <Show when={props.draft}>
@@ -295,12 +334,12 @@ function Header(props: HeaderProps): JSX.Element {
             </form>
             <Problem text={problem()} />
             <dl class="facts">
-                <AddressFact device={props.device} draft={props.draft} onChange={type} />
+                <AddressFact device={props.device} draft={props.draft} onChange={type} onEdit={props.onEdit} />
                 <div>
                     <dt>MAC address</dt>
                     <dd class="mono">{macText(mainMac(props.device)?.mac)}<Show when={props.device.macs.length > 1}> +{props.device.macs.length - 1}</Show></dd>
                 </div>
-                <VendorFact device={props.device} draft={props.draft} onChange={type} />
+                <VendorFact device={props.device} draft={props.draft} onChange={type} onEdit={props.onEdit} />
                 <Show when={props.device.onlineSince} fallback={<div><dt>Last seen</dt><dd><Ago time={props.device.lastSeen} /></dd></div>}>
                     {since => <div><dt>Online for</dt><dd class="text-online"><time datetime={since()} data-tip={`Since ${exact(since())}`}>{lasting(since(), state.now)}</time></dd></div>}
                 </Show>
@@ -435,6 +474,7 @@ function SplitDialog(props: { device: Device, mac: Mac, onClose(): void }): JSX.
 
 export function DevicePage(props: { id: number }): JSX.Element {
     const device = createMemo(() => state.devices.find(one => one.id === props.id))
+    const [before, setBefore] = createSignal<Draft>()
     const [draft, setDraft] = createSignal<Draft>()
     const [splitting, setSplitting] = createSignal<Mac>()
     const [uptime, setUptime] = createSignal<{ id: number, value: Uptime }>()
@@ -446,11 +486,16 @@ export function DevicePage(props: { id: number }): JSX.Element {
             get<{ uptime: Uptime }>(`/api/devices/${String(id)}`).then(found => setUptime({ id, value: found.uptime }), () => undefined)
         }
     }))
+    const edit = (found: Device, field?: keyof Draft): void => {
+        setBefore(draftOf(found))
+        setDraft(before())
+        startIn(field)
+    }
     return (
         <Show when={device()} fallback={<p>This device doesn't exist any more. <Link to="/">Go to the devices</Link></p>}>
             {found => (
                 <div class="device-page">
-                    <Header device={found()} uptime={uptimeOf(found().id)} draft={draft()} onDraft={setDraft} />
+                    <Header device={found()} uptime={uptimeOf(found().id)} before={before()} draft={draft()} onDraft={setDraft} onEdit={field => { edit(found(), field) }} />
                     <UptimePanel uptime={uptimeOf(found().id)} />
                     <Show when={hasSeveralAddresses(found())}>
                         <Addresses device={found()} editing={draft() !== undefined} onSplit={setSplitting} />
@@ -466,11 +511,14 @@ export function DevicePage(props: { id: number }): JSX.Element {
                     </Show>
                     <Show when={draft() !== undefined || found().notes.trim() !== ""}>
                         <section class="panel">
-                            <h2>Notes</h2>
+                            <div class="with-pencil">
+                                <h2>Notes</h2>
+                                <Show when={!draft()}><Pencil label="Edit notes" onClick={() => { edit(found(), "notes") }} /></Show>
+                            </div>
                             <Show when={draft()} fallback={<p class="notes">{found().notes}</p>}>
                                 {typed => (
                                     <textarea
-                                        form={FORM} class="notes" aria-label="Notes" rows="6" maxlength="10000"
+                                        form={FORM} name="notes" class="notes" aria-label="Notes" rows="6" maxlength="10000"
                                         value={typed().notes} onInput={event => setDraft({ ...typed(), notes: event.currentTarget.value })}
                                     />
                                 )}

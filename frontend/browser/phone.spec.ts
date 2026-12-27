@@ -19,7 +19,7 @@ test("a phone never scrolls sideways, and has a menu", async ({ page, request })
         await page.setViewportSize({ width, height: 640 })
         expect((await page.locator(".device-header .grow").boundingBox())?.width, String(width)).toBeGreaterThan(140)
     }
-    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
     for (const width of [320, 390, 480]) {
         await page.setViewportSize({ width, height: 640 })
         expect(await sidewaysScroll(page), String(width)).toBe(0)

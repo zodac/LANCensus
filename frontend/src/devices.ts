@@ -72,6 +72,13 @@ export function scannedDnsName(device: Device): string {
     return mainMac(device)?.dnsName ?? ""
 }
 
+// The DNS name to link to, or "". A scanned one that ends in .local comes from the device itself by mDNS. The network's DNS doesn't know it, so
+// it would only open on some computers.
+export function linkedDnsName(device: Device): string {
+    const scanned = scannedDnsName(device)
+    return filled(device.dnsName) ?? (/\.local\.?$/i.test(scanned) ? "" : scanned)
+}
+
 // Whether its addresses need a list. Several MACs always do, even with one IP, as only the list can split them again.
 export function hasSeveralAddresses(device: Device): boolean {
     return device.macs.length > 1 || new Set(device.macs.flatMap(mac => mac.addresses.map(address => address.ip))).size > 1
@@ -209,7 +216,7 @@ const columnTexts: Partial<Record<Column, (device: Device, labels: Labels) => st
     deviceType: (device, labels) => [nameOf(deviceTypeOf(device, labels.deviceTypes))],
     owner: (device, labels) => [nameOf(ownerOf(device, labels.owners))],
     room: (device, labels) => [nameOf(roomOf(device, labels.rooms))],
-    ip: device => [device.ip, dnsNameOf(device)],
+    ip: device => [device.ip, linkedDnsName(device)],
     vendor: device => [vendorsOf(device)[0] ?? ""],
 }
 

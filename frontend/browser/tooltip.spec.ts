@@ -88,7 +88,7 @@ test("a device's page has tooltips for its labels, and for its fields until some
     expect(await cutShort(page)).toEqual([])
     await page.locator(".device-header .pill.label").nth(1).hover()
     await expect(tooltip(page)).toHaveText(/^Owner: Owner A name/)
-    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
     const vendor = page.getByRole("textbox", { name: "Vendor" })
     await vendor.hover()
     await expect(tooltip(page)).toHaveText(`Vendor ${long}`)

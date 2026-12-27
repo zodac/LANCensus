@@ -12,6 +12,7 @@ const TYPING = 700 // milliseconds between two letters of a name. A space is one
 
 type PickProps = ParentProps<{
     label: string
+    name?: string // to find its button in a form
     text: string // what is chosen, for a screen reader
     options: Option[]
     chosen: string[]
@@ -98,7 +99,7 @@ export function Pick(props: PickProps): JSX.Element {
     return (
         <>
             <button
-                ref={button} type="button" class={props.class ?? "pick"} classList={{ active: props.several === true && props.chosen.length > 0 }}
+                ref={button} type="button" name={props.name} class={props.class ?? "pick"} classList={{ active: props.several === true && props.chosen.length > 0 }}
                 aria-label={`${props.label}: ${props.text}`} aria-haspopup="listbox" aria-expanded={open()} data-tip={props.tip} popovertarget={id}
             >
                 {props.children}

@@ -37,7 +37,7 @@ test("a change fetches only what it can have changed, and coming back at once fe
     await page.goto(`/devices/${String(added.id)}`)
     await expect.poll(() => asked.includes(own)).toBe(true)
     asked = []
-    await page.getByRole("button", { name: "Edit" }).click()
+    await page.getByRole("button", { name: "Edit", exact: true }).click()
     await page.getByLabel("Name", { exact: true }).fill("Teapot")
     await page.getByRole("button", { name: "Save" }).click()
     await expect(page.locator("h1")).toHaveText("Teapot")

@@ -1489,6 +1489,46 @@ td.uptime {
     min-height: 48px;
 }
 
+.title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.with-pencil {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* No higher than the smallest text beside it, so that nothing moves when it goes */
+.pencil {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    min-height: 24px;
+    height: 24px;
+    margin-block: -3px;
+    padding: 0;
+    border-radius: 6px;
+    color: var(--quiet);
+}
+
+.pencil:hover {
+    color: var(--text);
+}
+
+.pencil .icon {
+    width: 14px;
+    height: 14px;
+}
+
+.pencil.unseen {
+    visibility: hidden;
+}
+
 /* The same width for all, as one takes the place of another: Cancel must cover all of Delete */
 .device-buttons {
     margin: 6px 0 6px auto;
@@ -1620,6 +1660,10 @@ textarea.notes {
 
 .address-label > span:first-child {
     flex: none;
+}
+
+.address-label .pencil {
+    margin-left: -10px; /* as near as in the other boxes */
 }
 
 .address-label .in-place {
