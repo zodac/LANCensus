@@ -1,6 +1,6 @@
 // Editing a device in its page, in a real browser.
 import { expect, test } from "@playwright/test"
-import { devices, opened, pick, problems, watchForProblems, type FoundDevice } from "./app"
+import { changesOf, devices, opened, pick, problems, watchForProblems, type FoundDevice } from "./app"
 
 watchForProblems()
 
@@ -40,6 +40,32 @@ test("a device is edited in its page, and Cancel changes nothing", async ({ page
     await page.getByRole("button", { name: "New: mark as no longer new" }).click()
     await expect(page.getByRole("button", { name: /^New/ })).toHaveCount(0)
     await expect(page.getByRole("alert")).toHaveCount(0)
+    await request.delete(`/api/devices/${String(added.id)}`)
+})
+
+test("saving sends only what was changed, and nothing at all without a change", async ({ page, request }) => {
+    const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:08", name: "Kettle" } })).json() as FoundDevice
+    await page.goto(`/devices/${String(added.id)}`)
+    const sent = changesOf(page)
+    const edit = page.getByRole("button", { name: "Edit" })
+    const save = page.getByRole("button", { name: "Save" })
+    const name = page.getByLabel("Name", { exact: true })
+    for (let time = 0; time < 3; time++) {
+        await edit.click()
+        await name.fill("Teapot")
+        await name.fill("Kettle") // and back again
+        await save.click()
+        await expect(edit).toBeFocused()
+    }
+    expect(sent).toEqual([])
+    // What was changed elsewhere meanwhile stays
+    await edit.click()
+    await request.patch(`/api/devices/${String(added.id)}`, { data: { notes: "From elsewhere" } })
+    await name.fill("Teapot")
+    await save.click()
+    await expect(page.locator("h1")).toHaveText("Teapot")
+    await expect(page.locator(".notes")).toHaveText("From elsewhere")
+    expect(sent).toEqual([["PATCH", { name: "Teapot" }]])
     await request.delete(`/api/devices/${String(added.id)}`)
 })
 

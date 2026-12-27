@@ -1,6 +1,6 @@
 // Device types, owners and rooms, in a real browser.
 import { expect, test } from "@playwright/test"
-import { opened, problems, pick, watchForProblems, type FoundDevice } from "./app"
+import { changesOf, opened, problems, pick, watchForProblems, type FoundDevice } from "./app"
 
 watchForProblems()
 
@@ -151,6 +151,23 @@ test("an owner gets a custom colour, from the wheel or as numbers, that is reada
         expect(contrast, scheme).toBeGreaterThan(4.5)
     }
     await request.delete(`/api/owners/${String(owner.id)}`)
+})
+
+test("saving a label sends only what was changed, and nothing at all without a change", async ({ page, request }) => {
+    const room = await (await request.post("/api/rooms", { data: { name: "Cellar", colour: "sky" } })).json() as { id: number }
+    await page.goto("/labels")
+    const sent = changesOf(page)
+    const dialog = page.getByRole("dialog")
+    await page.getByRole("button", { name: "Edit Cellar" }).click()
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(sent).toEqual([])
+    await page.getByRole("button", { name: "Edit Cellar" }).click()
+    await dialog.getByRole("radio", { name: "red" }).check()
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(sent).toEqual([["PATCH", { colour: "red" }]])
+    await request.delete(`/api/rooms/${String(room.id)}`)
 })
 
 test("a device is put in a room, and found by it", async ({ page, request }) => {

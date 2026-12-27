@@ -15,6 +15,17 @@ export async function devices(request: APIRequestContext): Promise<FoundDevice[]
     return await (await request.get("/api/devices")).json() as FoundDevice[]
 }
 
+// The requests of the page, from now on, that ask the server to change something, with what they send.
+export function changesOf(page: Page): Array<[string, unknown]> {
+    const sent: Array<[string, unknown]> = []
+    page.on("request", request => {
+        if (request.method() !== "GET") {
+            sent.push([request.method(), request.postDataJSON()])
+        }
+    })
+    return sent
+}
+
 // How far the page itself scrolls sideways.
 export async function sidewaysScroll(page: Page): Promise<number> {
     return await page.evaluate(() => {

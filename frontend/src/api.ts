@@ -164,6 +164,11 @@ export async function post<T>(path: string, body: object): Promise<T> {
     return await (await send("POST", path, body)).json() as T
 }
 
+// The fields that somebody changed, to send only those: an edit without any needs no request, and never undoes what was changed elsewhere meanwhile.
+export function changedFields<T extends object>(before: T, now: T): Partial<T> {
+    return Object.fromEntries(Object.entries(now).filter(([field, value]) => before[field as keyof T] !== value)) as Partial<T>
+}
+
 export async function patch<T>(path: string, body: object): Promise<T> {
     return await (await send("PATCH", path, body)).json() as T
 }

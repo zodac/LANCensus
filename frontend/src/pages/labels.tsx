@@ -1,5 +1,5 @@
-import { createMemo, createResource, createSignal, For, Show, type JSX } from "solid-js"
-import { change, type Device, type DeviceType, type Label } from "../api"
+import { createMemo, createResource, createSignal, For, Show, untrack, type JSX } from "solid-js"
+import { change, changedFields, type Device, type DeviceType, type Label } from "../api"
 import { pageOf, searchLabels } from "../devices"
 import { count } from "../format"
 import { findIcons, Icon, type IconTags } from "../icons"
@@ -27,8 +27,17 @@ interface Editing {
     label?: DeviceType | Label // none: a new one
 }
 
-async function save(kind: Kind, id: number | undefined, body: object): Promise<void> {
-    await (id === undefined ? change("POST", paths[kind], body) : change("PATCH", `${paths[kind]}/${String(id)}`, body))
+// before: as it was when the dialog opened
+async function save(kind: Kind, id: number | undefined, before: object, body: object): Promise<void> {
+    if (id === undefined) {
+        await change("POST", paths[kind], body)
+    } else {
+        const changed = changedFields(before, body)
+        if (Object.keys(changed).length === 0) {
+            return
+        }
+        await change("PATCH", `${paths[kind]}/${String(id)}`, changed)
+    }
     await refresh()
 }
 
@@ -72,7 +81,9 @@ function LabelDialog(props: { kind: Kind, initial?: DeviceType | Label, initialC
     const [name, setName] = createSignal(props.initial?.name ?? "")
     const [icon, setIcon] = createSignal(props.initial && "icon" in props.initial ? props.initial.icon : "cpu")
     const [colour, setColour] = createSignal(props.initialColour)
-    const submit = (): Promise<void> => save(props.kind, props.initial?.id, { name: name(), colour: colour(), ...props.kind === "deviceTypes" ? { icon: icon() } : {} })
+    const typed = (): object => ({ name: name().trim(), colour: colour(), ...props.kind === "deviceTypes" ? { icon: icon() } : {} })
+    const before = untrack(typed)
+    const submit = (): Promise<void> => save(props.kind, props.initial?.id, before, typed())
     return (
         <FormDialog title={props.initial ? titles[props.kind].edit : titles[props.kind].add} submit="Save" onClose={props.onClose} onSubmit={submit}>
             <Field label="Name">

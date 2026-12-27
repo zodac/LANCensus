@@ -11,7 +11,8 @@
 - **Edit** name, device type, owner, room, vendor, DNS name, notes, new and muted. The interface calls a device new until a person turns that off
   (Decided). The database and the API store the opposite, `known`. A typed vendor is shown, searched and sorted by instead of the scanned ones, until
   it is cleared (Decided). So is a typed DNS name (Decided), which must be a host's, as it becomes a link. It creates no record in DNS. Names may
-  hold any character, `/` included.
+  hold any character, `/` included. Saving a device or label sends only what was changed since the editing began, and nothing at all without a change
+  (Decided).
 - **Add** a device by hand from its MAC, with an optional name. It doesn't start as new. A MAC that already exists returns the existing device and
   changes nothing.
 - **Delete** one or several, after a confirmation. A deleted device that is seen again returns as new.

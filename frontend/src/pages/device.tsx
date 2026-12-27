@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack, type JSX } from "solid-js"
-import { change, get, post, scanPorts, type Device, type Label, type Mac, type Uptime } from "../api"
+import { change, changedFields, get, post, scanPorts, type Device, type Label, type Mac, type Uptime } from "../api"
 import { deviceTypeOf, displayName, dnsNameOf, hasSeveralAddresses, labelOptions, mainMac, ownerOf, roomOf, scannedDnsName, scannedVendors, UNNAMED, vendorsOf } from "../devices"
 import { count, exact, lasting, macText, messageOf } from "../format"
 import { Icon } from "../icons"
@@ -31,13 +31,21 @@ function draftOf(device: Device): Draft {
     }
 }
 
-async function saveDraft(id: number, draft: Draft): Promise<void> {
+function bodyOf(draft: Draft): object {
     const labelId = (value: string): number | null => value === "" ? null : Number(value)
     const { name, vendorName, dnsName, notes, known, muted } = draft
-    await change("PATCH", `/api/devices/${String(id)}`, {
+    return {
         name, vendorName, dnsName: dnsName.trim(), notes, known, muted, deviceTypeId: labelId(draft.deviceType), ownerId: labelId(draft.owner), roomId: labelId(draft.room),
-    })
-    await refresh()
+    }
+}
+
+// before: as it was when the editing began
+async function saveDraft(id: number, before: Draft, draft: Draft): Promise<void> {
+    const changed = changedFields(bodyOf(before), bodyOf(draft))
+    if (Object.keys(changed).length > 0) {
+        await change("PATCH", `/api/devices/${String(id)}`, changed)
+        await refresh()
+    }
 }
 
 // The header's form also has the notes, which are in a panel of their own.
@@ -182,6 +190,7 @@ function Header(props: HeaderProps): JSX.Element {
             props.onDraft({ ...props.draft, ...changed })
         }
     }
+    let before: Draft | undefined
     let form: HTMLFormElement | undefined
     let editButton: HTMLButtonElement | undefined
     let deleteButton: HTMLButtonElement | undefined
@@ -193,7 +202,8 @@ function Header(props: HeaderProps): JSX.Element {
     }
     // Each button takes the place of another, so the focus has to be moved along
     const edit = (): void => {
-        props.onDraft(draftOf(props.device))
+        before = draftOf(props.device)
+        props.onDraft(before)
         form?.focus({ preventScroll: true }) // not a field, which would open a phone's keyboard
     }
     const stopEditing = (): void => {
@@ -209,13 +219,13 @@ function Header(props: HeaderProps): JSX.Element {
     }
     const save = async (event: SubmitEvent): Promise<void> => {
         event.preventDefault()
-        if (!props.draft || busy()) {
+        if (!before || !props.draft || busy()) {
             return
         }
         setBusy(true)
         setProblem("")
         try {
-            await saveDraft(props.device.id, props.draft)
+            await saveDraft(props.device.id, before, props.draft)
             stopEditing()
         } catch (error) {
             setProblem(messageOf(error))
