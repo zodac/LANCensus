@@ -8,7 +8,7 @@
 #
 #                 workflows  actionlint
 #                 shell      ShellCheck
-#                 markdown   markdownlint
+#                 markdown   markdownlint, and the README has what the Docker Hub overview takes from it
 #                 compose    doc/docker-compose-example.yml is valid, with doc/.env.template
 #                 go         gofmt, go vet, go test -race with a real PostgreSQL, golangci-lint
 #                            with the rules of code-quality-config
@@ -150,7 +150,7 @@ step_shell() {
 }
 
 step_markdown() {
-    "${SCRIPTS_DIR}/lint_markdown.sh"
+    "${SCRIPTS_DIR}/generate_docker_hub_overview.sh" >/dev/null && "${SCRIPTS_DIR}/lint_markdown.sh"
 }
 
 step_workflows() {

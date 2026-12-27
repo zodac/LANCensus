@@ -207,13 +207,16 @@ jobs:
           ref: ${{ needs.plan.outputs.version }}
           persist-credentials: false
 
+      - name: Take the overview from the README
+        run: .github/scripts/generate_docker_hub_overview.sh > "${RUNNER_TEMP}/overview.md"
+
       - name: Update the Docker Hub overview
         uses: peter-evans/dockerhub-description@v5.0.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: zodac/lancensus
-          enable-url-completion: true # Docker Hub doesn't know the README's links into the repository
+          readme-filepath: ${{ runner.temp }}/overview.md
           short-description: 'A small self-hosted device inventory for a home network'
 
   # Called from here, as the release event of a release made with GITHUB_TOKEN starts no workflow

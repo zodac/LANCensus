@@ -1,5 +1,5 @@
-<!-- The banner is made by .github/scripts/generate_banner.sh. Its address is a full one, for Docker Hub -->
-<!-- Docker Hub shows only the first 25,000 bytes, with every link written out in full -->
+<!-- The banner is made by .github/scripts/generate_banner.sh -->
+<!-- The introduction and the list of features are also the Docker Hub overview (.github/scripts/generate_docker_hub_overview.sh) -->
 <!-- markdownlint-disable-file MD013 MD033 MD041 -->
 <h1 align="center">
   <img src="https://raw.githubusercontent.com/zodac/LANCensus/main/assets/banner.svg" alt="LANCensus" width="400">

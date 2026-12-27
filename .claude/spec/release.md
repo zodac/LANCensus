@@ -31,8 +31,10 @@
 - **The README's screenshots aren't in git** (Decided). As in the owner's other projects they are files of a release, `readme-assets`, that isn't a
   software release. After each release a workflow takes them again, of the real app with invented devices, and replaces them in place. GitHub's
   "Immutable releases" setting must stay off for that.
-- **The README** follows diurnal's structure, and building and testing are in `CONTRIBUTING.md`. Keep it under 25,000 bytes with its links written
-  out in full (about 1.5 KB more than the file), as Docker Hub cuts off the rest.
+- **The README** follows diurnal's structure, and building and testing are in `CONTRIBUTING.md`.
+- **The Docker Hub overview** is only the README's introduction, its first screenshot and the list of features (Decided). Each release takes them
+  from the README with `.github/scripts/generate_docker_hub_overview.sh`, so links in that part must be full addresses. The gate's `markdown` step
+  checks that.
 - Commit messages are `[Category] message`. Work on `main`, without feature branches.
 
 ## Licence
