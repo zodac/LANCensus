@@ -53,6 +53,7 @@ devices, and stores uptime stats for each. You can name and categorise devices, 
 - One entry for each MAC address instead of each IP, and you can merge entries (such as a laptop's Wi-Fi and Ethernet) into one device
 - Name devices automatically, if your DNS server knows their name, or optionally by asking them using `mDNS`
 - Highlight new devices until you've confirmed their status
+- Point out devices that use a randomised MAC address, which may be a device that you already have
 - Add labels to your devices, for device types, owners, and rooms
 - Uptime stats for all devices
 - Notifications sent through [Apprise](https://github.com/caronc/apprise-api) for new devices, devices going offline, and other options
@@ -95,6 +96,17 @@ only mark a device as 'offline' after it misses 3 scans in a row (`OFFLINE_AFTER
 
 For a device, its uptime is a visualisation of how frequently the device was online. Since a scan is only one moment in time, we assume that a
 device that responds stays 'online' until the next scan is due (for an hour at most). Time when LANCensus wasn't running, or failed to scan, isn't counted.
+
+#### Randomised MAC Addresses
+
+Many smartphones and laptops use a randomised MAC address for privacy, which a scan can recognise. The vendor of such a device isn't known, and if its
+address changes, the next scan lists it again as a new device.
+
+New devices with a randomised MAC address have a violet bar and icon in the device list, and an explanation on their own page. Notifications for new
+devices mention it too. If it's a device that you already have, click **Merge with…** on its page and choose the other one. Otherwise, mark it as known
+to remove the highlight.
+
+If the same device keeps coming back as new, turn off the randomised (or "private") address for your home network in that device's Wi-Fi settings.
 
 ### Port Scans
 

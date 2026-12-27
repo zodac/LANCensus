@@ -13,6 +13,7 @@ export interface Address {
 
 export interface Mac {
     mac: string
+    randomised: boolean // the device made it up
     vendor: string
     dnsName: string
     status: Status

@@ -20,6 +20,7 @@
   just split off or restored.
 - What one scan finds goes in one message for each event, and so do devices that are deleted within a few seconds. A message names at most 10 devices,
   with their IP, MAC and other details. New devices, changed addresses and what is sent as offline or returned are also logged.
+- A new device with a randomised MAC has the detail "MAC type: Randomised". The log has `randomisedMac` for each new device.
 - **Format:** Markdown, with Apprise's type `info`, `success`, `warning` or `failure`. With `?format=markdown` on Apprise's Discord address this gives
   an embed (Decided): the type is its colour, and each device a field. Apprise shows a field as code, so nothing in one is escaped, and the links are
   above them: to the app, and from each MAC to its device's page (Decided), unless the device was deleted. Names, DNS names and

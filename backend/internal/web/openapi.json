@@ -1721,6 +1721,7 @@
         "type": "object",
         "required": [
           "mac",
+          "randomised",
           "vendor",
           "dnsName",
           "status",
@@ -1732,6 +1733,10 @@
         "properties": {
           "mac": {
             "type": "string"
+          },
+          "randomised": {
+            "type": "boolean",
+            "description": "The device made it up, as many phones and laptops do for privacy, so it has no vendor and can change"
           },
           "vendor": {
             "type": "string"

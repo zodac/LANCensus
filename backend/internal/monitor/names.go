@@ -84,7 +84,8 @@ func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, nameles
 	names := m.lookUp(ctx, slices.Concat(recorded.Moved, nameless), func(mac, name string) {
 		if i := slices.IndexFunc(recorded.New, func(s store.Sighting) bool { return s.MAC == mac }); i >= 0 {
 			one := recorded.New[i]
-			slog.Info("Found a new device", "ip", one.IP, "mac", strings.ToUpper(mac), "vendor", one.Vendor, "name", name, "interface", from[mac])
+			slog.Info("Found a new device", "ip", one.IP, "mac", strings.ToUpper(mac), "vendor", one.Vendor,
+				"randomisedMac", store.IsRandomised(mac), "name", name, "interface", from[mac])
 		}
 	})
 	finished()
@@ -94,12 +95,16 @@ func (m *Monitor) followUp(ctx context.Context, recorded store.Recorded, nameles
 
 	items := []notify.Item{}
 	for _, one := range recorded.New {
-		items = append(items, notify.Item{Name: called(names[one.MAC], one.MAC), Details: []notify.Detail{
+		details := []notify.Detail{
 			{Label: "IP", Value: one.IP.String()},
 			macDetail(one.MAC, one.Device),
 			{Label: "Vendor", Value: cmp.Or(one.Vendor, "unknown")},
 			{Label: "Interface", Value: from[one.MAC]},
-		}})
+		}
+		if store.IsRandomised(one.MAC) {
+			details = append(details, notify.Detail{Label: "MAC type", Value: "Randomised"})
+		}
+		items = append(items, notify.Item{Name: called(names[one.MAC], one.MAC), Details: details})
 	}
 	message := notify.Message{Kind: notify.Info, Title: "New device: " + items[0].Name, Items: items, Path: devicePath(recorded.New[0].Device)}
 	if len(items) > 1 {

@@ -90,6 +90,15 @@ export function vendorsOf(device: Device): string[] {
     return typed === undefined ? scannedVendors(device) : [typed]
 }
 
+// About the MAC shown, if the device made it up, or "". review: also what to do about it, for who can do that and hasn't yet.
+export function randomisedText(device: Device, review: boolean): string {
+    if (mainMac(device)?.randomised !== true) {
+        return ""
+    }
+    const what = "This device is using a randomised MAC address, which is a common privacy feature for some devices, like smartphones and laptops."
+    return review ? `${what} This may be a device that is already listed, so review the list and merge the devices if needed.` : what
+}
+
 export function scannedVendors(device: Device): string[] {
     const found = [mainMac(device), ...device.macs].map(mac => filled(mac?.vendor)).filter(vendor => vendor !== undefined)
     return [...new Set(found)]
@@ -259,7 +268,8 @@ const WIDEST = 3 // texts by each measure, as a badge or another font can make t
 const columnTexts: Partial<Record<Column, (device: Device, labels: Labels) => string[]>> = {
     device: device => {
         const more = device.macs.length > 1 ? ` +${String(device.macs.length - 1)}` : ""
-        return [displayName(device) + (device.known ? "" : " New"), `${macText(mainMac(device)?.mac)}${more}`]
+        const icon = mainMac(device)?.randomised === true ? "   " : "" // as wide
+        return [displayName(device) + (device.known ? "" : " New"), `${macText(mainMac(device)?.mac)}${more}${icon}`]
     },
     deviceType: (device, labels) => [nameOf(deviceTypeOf(device, labels.deviceTypes))],
     owner: (device, labels) => [nameOf(ownerOf(device, labels.owners))],

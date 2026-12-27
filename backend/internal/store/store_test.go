@@ -569,3 +569,14 @@ func TestFailedQueriesAreErrors(t *testing.T) {
 		t.Errorf("got %+v without an error", devices)
 	}
 }
+
+func TestRandomisedMACs(t *testing.T) {
+	for mac, want := range map[string]bool{
+		"da:4f:13:3d:e2:77": true, "02:00:00:00:00:01": true, "A6:00:00:00:00:01": true, "0e:00:00:00:00:01": true,
+		"a4:83:e7:91:5c:08": false, "00:11:32:44:a1:7e": false, "2c:f0:5d:7e:44:10": false, "": false,
+	} {
+		if got := IsRandomised(mac); got != want {
+			t.Errorf("%q: got %t", mac, got)
+		}
+	}
+}

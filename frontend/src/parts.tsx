@@ -168,6 +168,7 @@ export function Choice(props: { label: string, value: string, options: Option[],
 type FormDialogProps = ParentProps<{
     title: string
     submit: string
+    incomplete?: boolean // it can't be submitted yet
     danger?: boolean
     onSubmit(): Promise<void>
     onClose(): void
@@ -207,7 +208,7 @@ export function FormDialog(props: FormDialogProps): JSX.Element {
                 <Problem text={problem()} />
                 <div class="buttons">
                     <button type="button" onClick={close}>Cancel</button>
-                    <button type="submit" class={props.danger === true ? "danger" : "main"} disabled={busy()}>{props.submit}</button>
+                    <button type="submit" class={props.danger === true ? "danger" : "main"} disabled={busy() || props.incomplete === true}>{props.submit}</button>
                 </div>
             </form>
         </dialog>

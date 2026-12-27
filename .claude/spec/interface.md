@@ -17,7 +17,7 @@
 - **Tooltips** are the app's own everywhere, in 15 pixels, as the browser's are small, and missing on a phone and from the keyboard (Decided). They
   show under the mouse and on the keyboard's focus. Text that is cut short in the list or on a device's page, also in a field or menu, always has
   one with all of it (Decided), which a tap shows too, unless it is on a button, link, menu or field. A field's shows while it has the focus, until
-  somebody types.
+  somebody types. A tap also shows that of a randomised MAC's icon.
 - **Scrollbars** are thin, in the app's colours, and only there if something scrolls (Decided). The page's own covers a part of its empty
   edge, so that nothing moves when it appears and no gap is left without it (Decided).
 - **Back to top:** a button at the bottom right, once a page is scrolled, scrolls quickly to its top (Decided).
@@ -39,7 +39,8 @@ The home page, from top to bottom:
    menus and **Clear filters** are hidden until a **Filter** button beside the tabs is pressed, which also shows how many of them are in use, and
    **Add device** is a plus sign on the same line. On a narrow phone **Filter** is only its icon.
 3. The table. The **Device Name** column holds the device type's icon, the name (or the DNS name, cut short if it is long, or "Unnamed device"), a
-   "New" badge and the MAC in small monospaced text ("+1" if there are more). Then device type, owner and room as coloured pills (Decided), IP, with
+   "New" badge and the MAC in small monospaced text ("+1" if there are more, and an icon if it is [randomised](#randomised-macs)). Then device type,
+   owner and room as coloured pills (Decided), IP, with
    the DNS name above it if there is one, both as links (Decided), vendor, status as a pill with a dot, last seen as relative time, with the exact
    time on hover, and uptime as a bar for each of the last 24 hours. Every row is as high, with and without a name or badge. Clicking a row opens the
    device, and clicking an IP or DNS name opens it in the browser. Clicking a device type, owner or room filters the list by it instead (Decided).
@@ -89,7 +90,7 @@ It opens with a short animation, except where the browser asks for reduced motio
    on each target, DNS name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could
    otherwise not be split (Decided)), **Network Tools** (**Wake on LAN**, with only its button, and **Port Scan** beside it, or below it in a narrow
    window (Decided). It shows the saved open ports, with the range and time of the last scan), and **Notes** (with "Add notes" if there are none,
-   which a viewer doesn't see).
+   which a viewer doesn't see). Below the boxes in the header is the hint about a [randomised MAC](#randomised-macs), if it has one.
 3. There is no edit mode (Decided): each field is edited where it is and saved by itself, without a dialog, and nothing moves meanwhile (Decided). A
    click on the name, vendor or notes, or on the pencil beside them or the IP address (for the DNS name), makes that text a field, on a faint ground
    with a line below. **Enter** (but in the notes, where it is another line) or leaving the field saves it, and **Escape** doesn't. Another window
@@ -104,6 +105,18 @@ It opens with a short animation, except where the browser asks for reduced motio
 4. **Delete**, a red trash can (Decided), asks without a dialog (Decided): **Confirm**, in the same red, and **Cancel** take its place and that of
    "Saved". **Cancel** covers all of **Delete**, so that a double click deletes nothing. **Confirm** then returns to the list. On a phone they are
    above the name, which can wrap.
+
+## Randomised MACs
+
+- They are explained, and nothing else about the device changes: the vendor stays empty or "Unknown", as "private" there would sound like a maker
+  (Decided). It is about the MAC shown, where there are several.
+- **While the device is new**, its row in the list has a violet bar at the left edge and a violet icon beside the MAC, whose tooltip has the text,
+  also with a tap. In a narrow window with every column, the icon is on the corner of the device type's. The device's page
+  has the same text beside a violet bar (Decided).
+- **Once it is known**, the bar in the list is gone, and the icon and the text are grey (Decided), as somebody has looked at it. The text is then only
+  its first sentence, without the advice to merge (Decided). So it is for a viewer, who can't.
+- **Merge with…** beside the text opens a dialog to search and choose the other device, and then which one stays: a known one, unless somebody chooses
+  otherwise. It opens the page of the one that stayed. The app suggests no device (Decided), as it can't tell reliably which one it is.
 
 ## Labels page
 
@@ -152,6 +165,7 @@ The page fades to the other theme (Decided), except where the browser asks for r
 | Main button | `#38bdf8` with `#0f172a` text | `#0369a1` with white text |
 | Online, and what a form did | `#4ade80` | `#166534` |
 | New | `#fbbf24` | `#92400e` |
+| New with a randomised MAC | `#c4b5fd` | `#5b21b6` |
 | Partly online, in the bars of the last day | `#fbbf24` | `#c08400` |
 | Failed scan, in the bars | `#f87171` | `#dc2626` |
 | Errors, delete | `#fca5a5` | `#b91c1c` |

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Device, Mac } from "./api"
-import { countDevices, displayName, dnsNameOf, hasSeveralAddresses, joinPorts, linkedDnsName, mainMac, menuChoices, narrow, openPortsText, pageOf, portChangesText, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
+import { countDevices, displayName, dnsNameOf, hasSeveralAddresses, joinPorts, linkedDnsName, mainMac, menuChoices, narrow, openPortsText, pageOf, portChangesText, randomisedText, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
 import { ago, lasting } from "./format"
 
 const labels = {
@@ -12,7 +12,7 @@ const anything: Filters = { tab: "all", deviceType: [], owner: [], room: [], tar
 
 function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Partial<Mac> = {}): Mac {
     return {
-        mac: address, vendor: "", dnsName: "", status: "online", firstSeen: null, lastSeen: null, onlineSince: null,
+        mac: address, randomised: false, vendor: "", dnsName: "", status: "online", firstSeen: null, lastSeen: null, onlineSince: null,
         addresses: ip === "" ? [] : [{ target, ip, lastSeen: "2026-01-01T00:00:00Z" }], ...more,
     }
 }
@@ -174,6 +174,15 @@ test("the MAC shown is the one with the IP shown", () => {
     expect(mainMac(laptop)).toBe(cable)
     expect(mainMac({ ...laptop, ip: "" })).toBe(wifi)
     expect(targetsOf([laptop])).toEqual(["eth0:10.0.0.0/8", "eth1:10.0.0.0/8"])
+})
+
+test("only a randomised MAC that is shown is explained, and only a new device should be reviewed", () => {
+    const real = mac("00:00:00:00:00:0a", "10.0.0.5")
+    const madeUp = mac("02:00:00:00:00:0b", "10.0.0.6", undefined, { randomised: true })
+    const phone = device(4, { ip: "10.0.0.6", macs: [real, madeUp] })
+    expect(randomisedText(phone, false)).toMatch(/^This device is using a randomised MAC address, .+ laptops\.$/)
+    expect(randomisedText(phone, true)).toBe(`${randomisedText(phone, false)} This may be a device that is already listed, so review the list and merge the devices if needed.`)
+    expect(randomisedText({ ...phone, ip: "10.0.0.5" }, true)).toBe("")
 })
 
 test("only several IPs or MACs need a list of addresses", () => {

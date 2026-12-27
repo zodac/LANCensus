@@ -77,6 +77,12 @@ func ParseMAC(text string) (string, error) {
 	return mac.String(), nil
 }
 
+// IsRandomised tells whether a device made its MAC address up, as phones do for privacy: a maker never sets this bit.
+func IsRandomised(mac string) bool {
+	parsed, err := net.ParseMAC(mac)
+	return err == nil && parsed[0]&2 != 0
+}
+
 // validText refuses what PostgreSQL can't store, and anything unreasonably long.
 func validText(what, text string, longest int) error {
 	if !utf8.ValidString(text) || strings.ContainsRune(text, 0) {

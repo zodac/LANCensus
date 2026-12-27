@@ -197,7 +197,7 @@ test("it works from the keyboard", async ({ page }) => {
     const add = page.getByRole("button", { name: "Add device" })
     await add.focus()
     await page.keyboard.press("Enter")
-    await expect(page.getByLabel("MAC address")).toBeFocused()
+    await expect(page.getByLabel("MAC address", { exact: true })).toBeFocused()
     await page.keyboard.press("Escape")
     await expect(page.getByRole("dialog")).toHaveCount(0)
     await expect(add).toBeFocused()

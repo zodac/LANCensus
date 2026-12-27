@@ -2,8 +2,8 @@ import { batch, createEffect, createMemo, createSignal, createUniqueId, For, Mat
 import { unwrap } from "solid-js/store"
 import { change, post, type Device, type Label } from "../api"
 import { tracks } from "../columns"
-import { countDevices, deviceTypeOf, displayName, linkedDnsName, mainMac, menuChoices, narrow, ownerOf, pageOf, pageSizes, roomOf, search, sortDevices, UNNAMED, usableFilters, usualPageSize, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
-import { count, exact, macText } from "../format"
+import { countDevices, deviceTypeOf, displayName, linkedDnsName, mainMac, menuChoices, narrow, ownerOf, pageOf, pageSizes, randomisedText, roomOf, search, sortDevices, UNNAMED, usableFilters, usualPageSize, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
+import { exact, macText } from "../format"
 import { Icon } from "../icons"
 import { Ago, Choice, DeviceTypeIcon, Field, FormDialog, LabelPill, NamedAddress, NewBadge, Pager, StatusPill } from "../parts"
 import { pinHeader } from "../pinned-header"
@@ -11,7 +11,8 @@ import { Link, navigate } from "../router"
 import { act, anyFilters, changeView, columns, filters, mayEdit, page, pageSize, query, refresh, setPage, setQuery, shownColumns, sort, state } from "../state"
 import { textWidth } from "../text-width"
 import { lessMotion } from "../theme"
-import { DeleteDialog, describe } from "./delete-dialog"
+import { DeleteDialog } from "./delete-dialog"
+import { MergeDialog } from "./merge-dialog"
 import { Pick } from "./pick"
 import { OpenPorts } from "./port-scan"
 import { Hours } from "./uptime"
@@ -154,6 +155,7 @@ function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?
         const path = `/api/devices/${String(props.device.id)}`
         void act(() => change("PATCH", path, { known: true }), "devices")
     }
+    const randomised = (): string => randomisedText(props.device, mayEdit() && !props.device.known)
     const seen = (): string | undefined => props.device.onlineSince === null
         ? undefined
         : `${exact(props.device.lastSeen)}, online since ${exact(props.device.onlineSince)}`
@@ -172,6 +174,14 @@ function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?
                     </div>
                     <span class="mono small quiet">
                         {macText(mainMac(props.device)?.mac)}<Show when={props.device.macs.length > 1}> +{props.device.macs.length - 1}</Show>
+                        <Show when={randomised() !== ""}>
+                            <span
+                                class="randomised-icon" classList={{ "text-randomised": !props.device.known }} role="img" tabindex="0"
+                                aria-label={randomised()} data-tip={randomised()} data-tap
+                            >
+                                <Icon name="shuffle" />
+                            </span>
+                        </Show>
                     </span>
                 </div>
             </>
@@ -201,7 +211,7 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
         }
     }
     return (
-        <tr onClick={open} classList={{ ticked: props.ticked }}>
+        <tr onClick={open} classList={{ ticked: props.ticked, randomised: !props.device.known && mainMac(props.device)?.randomised === true }}>
             <td class="tick">
                 <Show when={mayEdit()}>
                     <label><input type="checkbox" checked={props.ticked} aria-label={`Select ${displayName(props.device)}`} onChange={event => { props.onTick(event.currentTarget.checked) }} /></label>
@@ -306,33 +316,6 @@ function AddDialog(props: { onClose(): void }): JSX.Element {
                 {id => <input id={id} maxlength="200" autocomplete="off" value={name()} onInput={event => setName(event.currentTarget.value)} />}
             </Field>
             <p class="quiet">If a device already has this MAC address, that one opens, unchanged.</p>
-        </FormDialog>
-    )
-}
-
-function MergeDialog(props: { devices: Device[], onDone(): void, onClose(): void }): JSX.Element {
-    const [keep, setKeep] = createSignal<number>()
-    const kept = (): number | undefined => keep() ?? props.devices.find(device => device.known)?.id ?? props.devices[0]?.id
-    const merge = async (): Promise<void> => {
-        const id = kept()
-        const others = props.devices.map(device => device.id).filter(other => other !== id)
-        await change("POST", `/api/devices/${String(id)}/merge`, { ids: others })
-        props.onDone()
-        await refresh("devices")
-    }
-    return (
-        <FormDialog title={`Merge ${count(props.devices.length, "device")} into one`} submit="Merge" onSubmit={merge} onClose={props.onClose}>
-            <fieldset>
-                <legend>Which one's name, device type, owner, room and notes should stay?</legend>
-                <For each={props.devices}>
-                    {device => (
-                        <label class="option">
-                            <input type="radio" name="keep" checked={device.id === kept()} onChange={() => setKeep(device.id)} />{describe(device)}
-                        </label>
-                    )}
-                </For>
-            </fieldset>
-            <p class="quiet">It takes the others' MAC addresses, and the others are deleted.</p>
         </FormDialog>
     )
 }

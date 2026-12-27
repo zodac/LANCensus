@@ -3,6 +3,7 @@
 - Devices can now be asked for their own name using `mDNS`, if your DNS server doesn't know it (off by default, enable with `ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES`)
 - `MDNS_SCAN_DEVICES_AT_ONCE` sets how many device names are looked up at once, using DNS or `mDNS` (default is `8`)
 - Uptime now counts each answer as online until the next scan is due, so a device that answered only one scan no longer shows 0%
+- Devices that use a randomised MAC address (common on smartphones and laptops) are now recognised, and mentioned in the notification for a new device
 
 ## Device List
 
@@ -10,10 +11,12 @@
 - Added an **Open ports** column, with what the last port scans found (it appears once a device has an open port)
 - Three or more neighbouring open ports are shown as a range, such as `8000–8059` (also on the device page)
 - An IP address without a DNS name is no longer cut short when other devices have one
+- New devices with a randomised MAC address are now highlighted, until they are marked as known
 - A new device without a name no longer has a taller row than the others in a narrow window
 
 ## Device Page
 
+- A device with a randomised MAC address now has a hint that it may already be listed, and a **Merge with…** button to merge it with that device
 - Removed the **Edit** button: each field is now edited by clicking on it or the pencil beside it, and saved when you press `Enter` or click elsewhere (`Escape` cancels)
 - Labels (type, owner, room), **Known**/**New** and **Notifications** are changed and saved with a click
 - **Known** is now blue instead of green, so that it isn't confused with **Online**

@@ -257,6 +257,10 @@ input[type="number"].port {
     color: var(--online);
 }
 
+.text-randomised {
+    color: var(--violet);
+}
+
 .fading {
     opacity: 0;
     transition: opacity 0.5s;
@@ -1239,6 +1243,23 @@ tbody tr.ticked {
     background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 
+/* A new device with a randomised MAC */
+tbody tr.randomised {
+    box-shadow: inset 4px 0 0 var(--violet);
+}
+
+.randomised-icon {
+    display: inline-block;
+    margin-left: 6px;
+    vertical-align: -2px;
+}
+
+.randomised-icon .icon {
+    display: block;
+    width: 14px;
+    height: 14px;
+}
+
 .tick {
     padding: 0;
 }
@@ -1484,6 +1505,21 @@ td.uptime {
             --vendor: 72px;
         }
 
+        /* On the corner of the device type's icon, as there is no room beside the MAC */
+        table:has(td[class="openPorts"]) td.device {
+            position: relative;
+        }
+
+        table:has(td[class="openPorts"]) .randomised-icon {
+            position: absolute;
+            top: calc(50% + 6px);
+            left: 28px;
+            margin: 0;
+            padding: 1px;
+            border-radius: 4px;
+            background: var(--panel);
+        }
+
         /* "Unnamed device" is then cut short beside its badge */
         table:has(td[class="openPorts"]) .hidden-row .name-line {
             flex-wrap: wrap;
@@ -1713,6 +1749,29 @@ td.uptime {
 .facts dd {
     font-size: 14px;
     font-weight: 600;
+}
+
+.randomised-hint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 16px;
+    padding: 8px 12px;
+    border-left: 4px solid var(--border);
+}
+
+.randomised-hint:not(.text-randomised) p {
+    color: var(--quiet);
+}
+
+.randomised-hint.text-randomised {
+    border-color: var(--violet);
+}
+
+.randomised-hint p {
+    flex: 1 1 200px;
+    margin: 0;
 }
 
 .address-lines {
@@ -2094,6 +2153,19 @@ dialog.expired h2 {
     align-items: center;
     gap: 10px;
     padding: 6px 0;
+}
+
+.merge-list {
+    overflow-y: auto;
+    max-height: 240px;
+    padding: 4px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.merge-list .option > span {
+    display: grid;
+    min-width: 0;
 }
 
 .picker {

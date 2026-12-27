@@ -512,12 +512,21 @@ func TestOneMessageForOneScan(t *testing.T) {
 		{Label: "MAC", Value: "02:00:00:00:00:01", Path: "/devices/1"},
 		{Label: "Vendor", Value: "Maker"},
 		{Label: "Interface", Value: "eth0"},
+		{Label: "MAC type", Value: "Randomised"},
 	}
 	if got := sent[0].message; !slices.Equal(got.Items[0].Details, want) || got.Path != "" {
 		t.Errorf("sent %+v", got)
 	}
 	network.set(func() { network.replies = append(network.replies, answers(3, "192.168.1.4")...) })
 	if sent = round(t, m, notifier, "new: New device: 02:00:00:00:00:03 [02:00:00:00:00:03]"); sent[0].message.Path != "/devices/3" {
+		t.Errorf("sent %+v", sent[0])
+	}
+	// One that its maker gave it
+	made := answers(4, "192.168.1.5")
+	made[0].MAC = net.HardwareAddr{0, 0, 0, 0, 0, 4}
+	network.set(func() { network.replies = append(network.replies, made...) })
+	sent = round(t, m, notifier, "new: New device: 00:00:00:00:00:04 [00:00:00:00:00:04]")
+	if slices.ContainsFunc(sent[0].message.Items[0].Details, func(d notify.Detail) bool { return d.Label == "MAC type" }) {
 		t.Errorf("sent %+v", sent[0])
 	}
 	devices, err := s.Devices(t.Context(), time.Now(), m.Rules())

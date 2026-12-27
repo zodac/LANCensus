@@ -1,12 +1,13 @@
 import { createEffect, createMemo, createSignal, For, on, Show, type JSX } from "solid-js"
 import { change, get, post, type Device, type Label, type Mac, type Uptime } from "../api"
-import { deviceTypeOf, displayName, hasSeveralAddresses, labelOptions, linkedDnsName, mainMac, ownerOf, roomOf, scannedDnsName, scannedVendors, unnamedText, vendorsOf } from "../devices"
+import { deviceTypeOf, displayName, hasSeveralAddresses, labelOptions, linkedDnsName, mainMac, ownerOf, randomisedText, roomOf, scannedDnsName, scannedVendors, unnamedText, vendorsOf } from "../devices"
 import { exact, lasting, macText, messageOf } from "../format"
 import { Icon } from "../icons"
 import { AddressLink, Ago, createAction, DeviceTypeIcon, FormDialog, LabelPill, NamedAddress, Problem, StatusPill, type Action } from "../parts"
 import { Link, navigate } from "../router"
 import { mayEdit, refresh, state } from "../state"
 import { percentText } from "../uptime"
+import { MergeWithDialog } from "./merge-dialog"
 import { Pick } from "./pick"
 import { PortScan } from "./port-scan"
 import { createTextField, InPlace, Pencil, type PartProps, type Save } from "./text-field"
@@ -147,6 +148,22 @@ function Notes(props: PartProps): JSX.Element {
     )
 }
 
+// Only for a randomised MAC. It stands out until somebody marks the device as known.
+function RandomisedHint(props: { device: Device }): JSX.Element {
+    const [merging, setMerging] = createSignal(false)
+    const text = (): string => randomisedText(props.device, mayEdit() && !props.device.known)
+    return (
+        <Show when={text() !== ""}>
+            <div class="randomised-hint" classList={{ "text-randomised": !props.device.known }}>
+                <Icon name="shuffle" />
+                <p>{text()}</p>
+                <Show when={mayEdit()}><button type="button" onClick={() => setMerging(true)}>Merge with…</button></Show>
+            </div>
+            <Show when={merging()}><MergeWithDialog device={props.device} onClose={() => setMerging(false)} /></Show>
+        </Show>
+    )
+}
+
 interface HeaderProps extends PartProps {
     uptime: Uptime | undefined
     saving: Action
@@ -231,6 +248,7 @@ function Header(props: HeaderProps): JSX.Element {
                     <dd>{props.uptime ? percentText(props.uptime.percentages.find(one => one.days === 30)?.percent) : "…"}</dd>
                 </div>
             </dl>
+            <RandomisedHint device={props.device} />
         </section>
     )
 }

@@ -143,10 +143,10 @@ function onFocus(event: FocusEvent): void {
     }
 }
 
-// A finger can't hover, so it taps a text that is cut short. That does nothing else, such as opening the row's device, unless it is on a control.
+// A finger can't hover, so it taps a text that is cut short, or an icon with `data-tap`. That does nothing else, such as opening the row's device, unless it is on a control.
 function onClick(event: MouseEvent): void {
     const element = tippedAt(event.target)
-    if (touched && element?.closest("a, button, input, select, label, summary, .label-choice") === null && isCut(element)) {
+    if (touched && element?.closest("a, button, input, select, label, summary, .label-choice") === null && (element.hasAttribute("data-tap") || isCut(element))) {
         event.stopPropagation()
         showFor(element)
     }

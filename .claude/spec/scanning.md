@@ -63,6 +63,9 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 9. The vendor comes from an embedded copy of the IEEE list, refreshed by the monthly update workflow, and each scan writes it again.
    A person can give a device another one to show, which no scan touches (Decided). Subnets larger than a
    `/16` are refused.
+   A **randomised MAC** is one that a device made up, as phones do for privacy. One bit of it says so (the second digit is 2, 6, A or E), so nothing
+   is stored, and the API works it out. Virtual machines and containers have them too. It is scanned like any other, and one that changes is a new
+   device, which a person can merge.
 10. An interface that is down or has its cable out is a failed target, as a scan on it would hear nothing and make every device look offline.
 11. The machine that runs LANCensus never answers its own requests, so each successful scan adds its MAC and address on that interface and subnet.
 12. **False answers** fail the target, and nothing of that scan is stored: more than 4 MACs that claim one address, or more MACs than the subnet has

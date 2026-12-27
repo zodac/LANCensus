@@ -57,6 +57,7 @@ type Device struct {
 // MAC is one of a device's network cards.
 type MAC struct {
 	MAC         string     `json:"mac"`
+	Randomised  bool       `json:"randomised"` // the device made it up
 	Vendor      string     `json:"vendor"`
 	DNSName     string     `json:"dnsName"`
 	Status      Status     `json:"status"`
@@ -176,6 +177,7 @@ func readMACs(ctx context.Context, tx pgx.Tx, id *int64, limit time.Time) (map[i
 	)
 	_, err = pgx.ForEachRow(rows, []any{&deviceID, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen, &m.OnlineSince}, func() error {
 		one := m
+		one.Randomised = IsRandomised(m.MAC)
 		one.Addresses = addresses[m.MAC]
 		if one.Addresses == nil {
 			one.Addresses = []Address{}

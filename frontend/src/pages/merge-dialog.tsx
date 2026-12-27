@@ -1,0 +1,105 @@
+import { createMemo, createSignal, For, Show, type JSX } from "solid-js"
+import { change, type Device } from "../api"
+import { displayName, search, sortDevices } from "../devices"
+import { count, macText } from "../format"
+import { FormDialog } from "../parts"
+import { navigate } from "../router"
+import { anyFilters, refresh, state } from "../state"
+import { describe } from "./delete-dialog"
+
+// Which device stays, unless somebody chooses: one that a person knows already.
+function usualOf(devices: Device[]): number | undefined {
+    return (devices.find(device => device.known) ?? devices[0])?.id
+}
+
+async function merge(devices: Device[], kept: number | undefined): Promise<void> {
+    await change("POST", `/api/devices/${String(kept)}/merge`, { ids: devices.map(device => device.id).filter(id => id !== kept) })
+}
+
+function KeepChoice(props: { devices: Device[], kept: number | undefined, onKeep(id: number): void }): JSX.Element {
+    return (
+        <>
+            <fieldset>
+                <legend>Which one's name, device type, owner, room and notes should stay?</legend>
+                <For each={props.devices}>
+                    {device => (
+                        <label class="option">
+                            <input type="radio" name="keep" checked={device.id === props.kept} onChange={() => { props.onKeep(device.id) }} />{describe(device)}
+                        </label>
+                    )}
+                </For>
+            </fieldset>
+            <p class="quiet">It takes the others' MAC addresses, and the others are deleted.</p>
+        </>
+    )
+}
+
+export function MergeDialog(props: { devices: Device[], onDone(): void, onClose(): void }): JSX.Element {
+    const [keep, setKeep] = createSignal<number>()
+    const kept = (): number | undefined => keep() ?? usualOf(props.devices)
+    const submit = async (): Promise<void> => {
+        await merge(props.devices, kept())
+        props.onDone()
+        await refresh("devices")
+    }
+    return (
+        <FormDialog title={`Merge ${count(props.devices.length, "device")} into one`} submit="Merge" onSubmit={submit} onClose={props.onClose}>
+            <KeepChoice devices={props.devices} kept={kept()} onKeep={setKeep} />
+        </FormDialog>
+    )
+}
+
+// From a device's page, so the other one is chosen here too.
+export function MergeWithDialog(props: { device: Device, onClose(): void }): JSX.Element {
+    const [query, setQuery] = createSignal("")
+    const [otherId, setOtherId] = createSignal<number>()
+    const [keep, setKeep] = createSignal<number>()
+    const other = (): Device | undefined => state.devices.find(device => device.id === otherId())
+    const both = (): Device[] => [props.device, other()].filter(device => device !== undefined)
+    const kept = (): number | undefined => keep() ?? usualOf(both())
+    const found = createMemo(() => sortDevices(
+        search(state.devices, query(), anyFilters).filter(device => device.id !== props.device.id),
+        { column: "device", descending: false },
+        { deviceTypes: state.deviceTypes, owners: state.owners, rooms: state.rooms },
+    ))
+    const choose = (id: number): void => {
+        setKeep(undefined)
+        setOtherId(id)
+    }
+    const submit = async (): Promise<void> => {
+        const id = kept()
+        await merge(both(), id)
+        if (id !== props.device.id) {
+            navigate(`/devices/${String(id)}`)
+        }
+        await refresh("devices")
+    }
+    // Enter would merge, and not search
+    const onKeyDown = (event: KeyboardEvent): void => {
+        if (event.key === "Enter") {
+            event.preventDefault()
+        }
+    }
+    return (
+        <FormDialog title={`Merge ${displayName(props.device)} with…`} submit="Merge" incomplete={other() === undefined} onSubmit={submit} onClose={props.onClose}>
+            <input
+                type="search" aria-label="Search devices to merge with" placeholder="Search devices by name, MAC, IP,…" value={query()}
+                onInput={event => { setQuery(event.currentTarget.value) }} onKeyDown={onKeyDown}
+            />
+            <div class="merge-list" role="radiogroup" aria-label="Merge with">
+                <For each={found()} fallback={<p class="quiet">No matches</p>}>
+                    {device => (
+                        <label class="option">
+                            <input type="radio" name="other" checked={device.id === otherId()} onChange={() => { choose(device.id) }} />
+                            <span>
+                                <b>{displayName(device)}</b>
+                                <span class="small quiet">{[device.ip, ...device.macs.map(mac => macText(mac.mac))].filter(text => text !== "").join(" · ")}</span>
+                            </span>
+                        </label>
+                    )}
+                </For>
+            </div>
+            <Show when={other()}><KeepChoice devices={both()} kept={kept()} onKeep={setKeep} /></Show>
+        </FormDialog>
+    )
+}
