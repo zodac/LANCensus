@@ -1,5 +1,6 @@
 // The small pieces that several pages use.
 import { createSignal, createUniqueId, For, onCleanup, onMount, Show, type JSX, type ParentProps } from "solid-js"
+import { Dynamic } from "solid-js/web"
 import type { DeviceType, Status } from "./api"
 import { isCustom } from "./colour"
 import type { Option, Page } from "./devices"
@@ -13,17 +14,26 @@ export function StatusPill(props: { status: Status }): JSX.Element {
     return <span class={`pill ${props.status}`}><span class="dot" />{statusNames[props.status]}</span>
 }
 
+interface LabelPillProps {
+    label: { name: string, colour: string }
+    title?: string
+    icon?: string | undefined
+    onFilter?: (() => void) | undefined // makes it a button, which shows only the devices with this label
+}
+
 // A device type, owner or room in its colour. The style sheet keeps a custom one readable.
-export function LabelPill(props: { label: { name: string, colour: string }, title?: string, icon?: string | undefined }): JSX.Element {
+export function LabelPill(props: LabelPillProps): JSX.Element {
     const custom = (): boolean => isCustom(props.label.colour)
     return (
-        <span
+        <Dynamic
+            component={props.onFilter ? "button" : "span"} type={props.onFilter ? "button" : undefined} onClick={() => props.onFilter?.()}
+            aria-label={props.onFilter ? `Show only ${props.label.name}` : undefined}
             class={`pill label colour-${custom() ? "custom" : props.label.colour}`}
             data-tip={props.title === undefined ? undefined : `${props.title}: ${props.label.name}`} data-cut
             style={{ "--custom": custom() ? props.label.colour : undefined }}
         >
             <Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>{props.label.name}
-        </span>
+        </Dynamic>
     )
 }
 

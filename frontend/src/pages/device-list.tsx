@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Match, on, onMount, Show, Switch, type JSX } from "solid-js"
 import { unwrap } from "solid-js/store"
-import { change, post, type Device } from "../api"
+import { change, post, type Device, type Label } from "../api"
 import { tracks } from "../columns"
 import { countDevices, deviceTypeOf, displayName, dnsNameOf, mainMac, menuChoices, narrow, ownerOf, pageOf, pageSizes, roomOf, search, sortDevices, usableFilters, usualPageSize, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
 import { count, exact, macText } from "../format"
@@ -127,7 +127,15 @@ function Controls(props: { active: number, choices: Record<Menu, Option[]>, onAd
 
 const addressOf = (device: Device): string => `/devices/${String(device.id)}`
 
-function Cell(props: { device: Device, column: Column, labels: Labels }): JSX.Element {
+type OnFilter = (menu: Menu, id: number) => void
+
+function LabelCell(props: { label: Label | undefined, menu: Menu, onFilter: OnFilter | undefined }): JSX.Element {
+    const filterBy = (id: number): void => props.onFilter?.(props.menu, id)
+    return <Show when={props.label}>{found => <LabelPill label={found()} onFilter={props.onFilter ? (): void => { filterBy(found().id) } : undefined} />}</Show>
+}
+
+// onFilter: for a click on a label. The row that decides the columns' widths has none
+function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?: OnFilter }): JSX.Element {
     const deviceType = (): ReturnType<typeof deviceTypeOf> => deviceTypeOf(props.device, props.labels.deviceTypes)
     const markKnown = (): void => {
         const path = `/api/devices/${String(props.device.id)}`
@@ -153,9 +161,9 @@ function Cell(props: { device: Device, column: Column, labels: Labels }): JSX.El
                 </div>
             </>
         ),
-        deviceType: () => <Show when={deviceType()}>{found => <LabelPill label={found()} />}</Show>,
-        owner: () => <Show when={ownerOf(props.device, props.labels.owners)}>{found => <LabelPill label={found()} />}</Show>,
-        room: () => <Show when={roomOf(props.device, props.labels.rooms)}>{found => <LabelPill label={found()} />}</Show>,
+        deviceType: () => <LabelCell menu="deviceType" label={deviceType()} onFilter={props.onFilter} />,
+        owner: () => <LabelCell menu="owner" label={ownerOf(props.device, props.labels.owners)} onFilter={props.onFilter} />,
+        room: () => <LabelCell menu="room" label={roomOf(props.device, props.labels.rooms)} onFilter={props.onFilter} />,
         ip: () => <NamedAddress ip={props.device.ip} name={dnsNameOf(props.device)} />,
         vendor: () => <span data-cut>{vendorsOf(props.device)[0]}</span>,
         status: () => <StatusPill status={props.device.status} />,
@@ -165,7 +173,7 @@ function Cell(props: { device: Device, column: Column, labels: Labels }): JSX.El
     return <>{cells[props.column]()}</>
 }
 
-function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): void }): JSX.Element {
+function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): void, onFilter: OnFilter }): JSX.Element {
     const open = (event: MouseEvent): void => {
         const onControl = (event.target as Element).closest("a, button, input, label") !== null
         if (!onControl && getSelection()?.isCollapsed !== false) {
@@ -179,7 +187,7 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
                     <label><input type="checkbox" checked={props.ticked} aria-label={`Select ${displayName(props.device)}`} onChange={event => { props.onTick(event.currentTarget.checked) }} /></label>
                 </Show>
             </td>
-            <For each={shownColumns()}>{column => <td class={column}><Cell device={props.device} column={column} labels={state} /></td>}</For>
+            <For each={shownColumns()}>{column => <td class={column}><Cell device={props.device} column={column} labels={state} onFilter={props.onFilter} /></td>}</For>
             <td />
         </tr>
     )
@@ -331,6 +339,12 @@ export function DeviceList(): JSX.Element {
         }
         setTicked(next)
     }
+    // Not by the only choice, which has no menu to take it back, and that every device has anyway
+    const filterBy = (menu: Menu, id: number): void => {
+        if (choices()[menu].length > 0) {
+            changeView({ filters: { [menu]: [String(id)] } })
+        }
+    }
     let tableBox: HTMLDivElement | undefined
     pinHeader(() => tableBox)
     let tickAll: HTMLInputElement | undefined
@@ -385,7 +399,7 @@ export function DeviceList(): JSX.Element {
                     </thead>
                     <tbody>
                         <For each={current().items}>
-                            {device => <Row device={device} ticked={ticked().has(device.id)} onTick={on => { tick(device.id, on) }} />}
+                            {device => <Row device={device} ticked={ticked().has(device.id)} onTick={on => { tick(device.id, on) }} onFilter={filterBy} />}
                         </For>
                     </tbody>
                     <SizingRow />

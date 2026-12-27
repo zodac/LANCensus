@@ -339,13 +339,15 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
     await pretendToBe(page, { name: "Zoë", role: "viewer" })
     const [first] = await devices(request)
     // Every button that is left. The user menu is a <summary>
-    const allowed = /^(All.*|Online|Offline|New|Device.*|Owner|Room|IP address.*|Vendor|Status|Uptime.*|Last seen|Columns|\d+ new|Menu|Collapse the sidebar|Dark mode|(24 hours|\d+ days)\s+.+)$/
+    const allowed = /^(All.*|Online|Offline|New|Device.*|Owner|Room|IP address.*|Vendor|Status|Uptime.*|Last seen|Columns|\d+ new|Menu|Collapse the sidebar|Dark mode|Show only .+|(24 hours|\d+ days)\s+.+)$/
     for (const path of ["/", `/devices/${String(first?.id)}`]) {
         await page.goto(path)
         await expect(page.locator("main .panel").first()).toBeVisible()
         await expect(page.getByRole("navigation").locator(".links a")).toHaveText(["Devices"])
         for (const button of await page.getByRole("button").all()) {
-            expect(await button.getAttribute("aria-label") === "Dark mode" ? "Dark mode" : await button.innerText(), path).toMatch(allowed)
+            const label = await button.getAttribute("aria-label") ?? ""
+            // A label in the list only filters it
+            expect(label === "Dark mode" || label.startsWith("Show only ") ? label : await button.innerText(), path).toMatch(allowed)
         }
         await expect(page.getByRole("checkbox")).toHaveCount(0)
     }

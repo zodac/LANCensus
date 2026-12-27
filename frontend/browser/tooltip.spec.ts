@@ -120,12 +120,12 @@ test("the keyboard shows a button's tooltip, and an open dialog doesn't cover on
 test.describe("with a finger", () => {
     test.use({ hasTouch: true, viewport: { width: 390, height: 800 } })
 
-    test("a tap shows a label that is cut short, and elsewhere in the row opens the device", async ({ page }) => {
+    test("a tap on a label filters by it without a tooltip, and elsewhere in the row opens the device", async ({ page }) => {
         await page.goto("/")
         await opened(page)
         await row(page).locator("td.owner .pill").tap()
-        await expect(tooltip(page)).toHaveText(/^Owner A name/)
-        await expect(tooltip(page)).toBeInViewport({ ratio: 1 })
+        await expect(page.getByRole("button", { name: "Filter, 1 in use" })).toBeVisible()
+        await expect(tooltip(page)).toBeHidden()
         await expect(page).toHaveURL(/\/$/)
         await row(page).locator("td.vendor").tap()
         await expect(tooltip(page)).toBeHidden()

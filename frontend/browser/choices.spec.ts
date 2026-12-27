@@ -1,5 +1,5 @@
 // The app's own lists to choose from, the columns' widths, DNS names, and what stays in place, in a real browser.
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test"
 import { devices, opened, pick, problems, watchForProblems, type FoundDevice } from "./app"
 
 watchForProblems()
@@ -49,6 +49,44 @@ test("a filter takes several values, and the browser remembers them", async ({ p
     await page.evaluate(() => { localStorage.setItem("lancensus.view", JSON.stringify({ filters: { tab: "all", deviceType: "none", owner: "" } })) })
     await page.reload()
     await expect(page.getByRole("button", { name: "Device type: No device type" })).toBeVisible()
+})
+
+test("a click on a device's label filters the list by it, and doesn't open the device", async ({ page, request }) => {
+    const phone = await create(request, "/api/device-types", { name: "My Phone", icon: "cpu" })
+    const laptop = await create(request, "/api/device-types", { name: "My Laptop", icon: "cpu" })
+    const [ann, bob] = [await create(request, "/api/owners", { name: "Ann" }), await create(request, "/api/owners", { name: "Bob" })]
+    const room = await create(request, "/api/rooms", { name: "Attic" })
+    for (const [index, [name, deviceTypeId, ownerId]] of ([["A1", phone, ann], ["A2", phone, bob], ["A3", laptop, ann]] as const).entries()) {
+        const id = await create(request, "/api/devices", { mac: `00:11:22:00:00:E${String(index)}`, name })
+        await request.patch(`/api/devices/${String(id)}`, { data: { deviceTypeId, ownerId, roomId: room } })
+    }
+    await page.goto("/")
+    const names = page.locator("tbody:not(.hidden-row) .name")
+    const label = (device: string, name: string): Locator => page.getByRole("row").filter({ hasText: device }).getByRole("button", { name: `Show only ${name}` })
+    await pick(page, "Device type", "My Phone", "My Laptop")
+    await expect(names).toHaveText(["A1", "A2", "A3"])
+    await label("A1", "My Phone").click()
+    await expect(names).toHaveText(["A1", "A2"])
+    await expect(page.getByRole("button", { name: "Device type: My Phone" })).toBeVisible()
+    await label("A1", "Ann").focus()
+    await page.keyboard.press("Enter")
+    await expect(names).toHaveText(["A1"])
+    await label("A1", "Attic").click()
+    await expect(page.getByRole("button", { name: "Room: Attic" })).toBeVisible()
+    await expect(page).toHaveURL(/\/$/)
+
+    // Every device has it, so there is no menu, and nothing is kept for when there is one
+    await page.route("**/api/devices", async route => {
+        const response = await route.fetch()
+        const found = await response.json() as object[]
+        await route.fulfill({ response, json: found.map(device => ({ ...device, roomId: room })) })
+    })
+    await page.evaluate(() => { localStorage.clear() })
+    await page.reload()
+    await expect(page.getByRole("button", { name: /^Room: / })).toHaveCount(0)
+    await label("A1", "Attic").click()
+    await expect(page).toHaveURL(/\/$/)
+    expect(await page.evaluate(() => localStorage.getItem("lancensus.view"))).toBeNull()
 })
 
 test("a label is chosen from a list in its colours, also from the keyboard", async ({ page, request }) => {

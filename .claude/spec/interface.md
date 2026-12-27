@@ -41,6 +41,8 @@ The home page, from top to bottom:
    are more). Then device type, owner and room as coloured pills (Decided), IP, with the DNS name above it if there is one, both as links (Decided),
    vendor, status as a pill with a dot, last seen as relative time, with the exact time on hover, and uptime as a bar for each of the last 24 hours.
    Every row is as high, with and without a name or badge. Clicking a row opens the device, and clicking an IP or DNS name opens it in the browser.
+   Clicking a device type, owner or room filters the list by it instead (Decided). That replaces what its menu had chosen, and leaves the other
+   menus, the search and the tabs. It does nothing if every device has that label, as there is no menu then.
 
 4. Below it, only if what the filters leave doesn't fit on one page (Decided): how many a page has (10, 25, 50 or 100, and 25 at first), which ones
    these are, and buttons for the pages before and after. Once a page of 50 or 100 has them all, only that size stays, to go back. The browser

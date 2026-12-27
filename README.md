@@ -59,6 +59,7 @@ You can name and categorise devices, and configure notifications for changes to 
 ### Device List
 
 Search for devices by name, MAC address, IP address, DNS name or vendor, and filter by status, device type, owner, room or network.
+Clicking a label in the list also filters by it.
 
 <p align="center">
   <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/devices-phone.png" alt="The list of devices on a phone" width="260">
