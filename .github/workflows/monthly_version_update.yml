@@ -34,6 +34,8 @@ jobs:
         with:
           ref: main
           submodules: true
+          # The submodules' whole history, as only their newest commit can be fetched by itself: this repository's IDs are SHA-256, and theirs SHA-1
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Update all dependency versions
