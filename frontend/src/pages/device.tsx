@@ -334,7 +334,8 @@ function PortScan(props: { device: Device }): JSX.Element {
                 <span class="quiet" role="status">{props.device.ip === "" ? "Its address isn't known yet." : message()}</span>
                 <Problem text={problem()} />
                 <Show when={ports().length > 0}>
-                    <ul class="ports"><For each={ports()}>{port => <li><AddressLink ip={props.device.ip} port={port} /></li>}</For></ul>
+                    {/* As one line of text, so that it can be copied as such */}
+                    <div class="ports"><For each={ports()}>{(port, index) => <>{index() > 0 ? ", " : ""}<AddressLink ip={props.device.ip} port={port} /></>}</For></div>
                 </Show>
             </form>
         </div>

@@ -12,6 +12,7 @@
 - Removed the **Edit** button: each field is now edited by clicking on it or the pencil beside it, and saved when you press `Enter` or click elsewhere (`Escape` cancels)
 - Labels (type, owner, room), **Known**/**New** and **Notifications** are changed and saved with a click
 - The **Delete** button is now a trash can icon, and still asks for confirmation
+- The open ports found by a port scan can now be copied as text, such as `22, 80, 443`
 - Labels that aren't set are now always shown, so they can be set quickly
 
 ## Miscellaneous

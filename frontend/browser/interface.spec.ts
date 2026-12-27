@@ -178,6 +178,16 @@ test("a port scan finds an open port", async ({ page, request }) => {
     await page.getByRole("button", { name: "Scan ports" }).click()
     await expect(page.getByText("Finished: 1 open port.")).toBeVisible()
     await expect(page.getByRole("link", { name: "5432" })).toBeVisible()
+
+    // Several are copied as one line, with something between them
+    await page.route("**/port-scan*", route => route.fulfill({ body: '{"port":443}\n{"port":22}\n{"port":80}\n{"done":true}\n' }))
+    await page.getByRole("button", { name: "Scan ports" }).click()
+    await expect(page.getByText("Finished: 3 open ports.")).toBeVisible()
+    const copied = await page.locator(".ports").evaluate(ports => {
+        getSelection()?.selectAllChildren(ports)
+        return getSelection()?.toString()
+    })
+    expect(copied).toBe("22, 80, 443")
 })
 
 test("it scans on request, and shows on every page when a scan fails", async ({ page }) => {

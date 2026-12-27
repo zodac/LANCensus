@@ -35,8 +35,9 @@ the settings, gets the next preset.
 ## Network tools
 
 - **Port scan:** TCP connect, from the server, for a range of ports on one device, with a limit on simultaneous connections and a way to stop. Open
-  ports are links. It takes a device ID, never an address, and the device's address must be in a subnet that is being scanned, as a restored backup
-  can hold any address. So the app can't be used to probe other machines. Stopping the app stops it.
+  ports are links, in one line of text with commas, so that they can be copied. It takes a device ID, never an address, and the device's address
+  must be in a subnet that is being scanned, as a restored backup can hold any address. So the app can't be used to probe other machines. Stopping
+  the app stops it.
 - **Wake-on-LAN:** a magic packet for a device's MAC, broadcast on the interface that last saw it. It also takes a device ID.
 
 ## Backup and restore
