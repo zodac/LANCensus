@@ -555,7 +555,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ================================================================================
-github.com/jackc/pgx/v5 v5.14.0 (LICENSE)
+github.com/jackc/pgx/v5 v5.14.1 (LICENSE)
 ================================================================================
 
 Copyright (c) 2013-2021 Jack Christensen
