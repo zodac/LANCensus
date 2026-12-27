@@ -392,7 +392,7 @@
           "Network Tools"
         ],
         "summary": "Scan a device's TCP ports",
-        "description": "Closing the request stops it. The device's address must be in a network that is being scanned.",
+        "description": "Once it finishes, the open ports replace those in the device's `portScan` that are in the same range. Nothing is saved if the device isn't online. Closing the request stops the scan, and then nothing is saved either. The device's address must be in a network that is being scanned.",
         "requestBody": {
           "required": true,
           "content": {
@@ -418,14 +418,14 @@
               },
               "example": {
                 "from": 1,
-                "to": 1024
+                "to": 65535
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "A line of JSON for each open port as it is found, and then `{\"done\": true}`",
+            "description": "A line of JSON for each open port as it is found, and then `{\"done\": true, \"saved\": true}`",
             "content": {
               "application/x-ndjson": {
                 "schema": {
@@ -436,10 +436,14 @@
                     },
                     "done": {
                       "type": "boolean"
+                    },
+                    "saved": {
+                      "type": "boolean",
+                      "description": "With `done`. False: the device wasn't online"
                     }
                   }
                 },
-                "example": "{\"port\":80}\n{\"done\":true}\n"
+                "example": "{\"port\":80}\n{\"done\":true,\"saved\":true}\n"
               }
             }
           },
@@ -1558,6 +1562,7 @@
           "lastSeen",
           "onlineSince",
           "macs",
+          "portScan",
           "hours",
           "hoursUntil"
         ],
@@ -1647,6 +1652,41 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MAC"
+            }
+          },
+          "portScan": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What its port scans found. Null: there was none",
+            "required": [
+              "at",
+              "from",
+              "to",
+              "open"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "description": "When the last one ended",
+                "format": "date-time"
+              },
+              "from": {
+                "type": "integer",
+                "description": "The first port of the last one"
+              },
+              "to": {
+                "type": "integer",
+                "description": "The last port of the last one"
+              },
+              "open": {
+                "type": "array",
+                "description": "The open ports, the lowest first. Those outside the range of the last scan are from earlier ones",
+                "items": {
+                  "type": "integer"
+                }
+              }
             }
           },
           "hours": {

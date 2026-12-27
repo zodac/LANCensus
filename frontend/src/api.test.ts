@@ -21,15 +21,15 @@ function inPieces(...pieces: string[]): ReadableStream<Uint8Array> {
 }
 
 test("a port scan's lines are read however the network cuts them", async () => {
-    answer(inPieces("{\"port\":2", "2}\n{\"port\":80}\n{\"do", "ne\":true}\n"))
+    answer(inPieces("{\"port\":2", "2}\n{\"port\":80}\n{\"do", "ne\":true,\"saved\":true}\n"))
     const ports: number[] = []
-    expect(await scanPorts(1, { from: 1, to: 100 }, new AbortController().signal, port => ports.push(port))).toBe(true)
+    expect(await scanPorts(1, { from: 1, to: 100 }, new AbortController().signal, port => ports.push(port))).toBe("saved")
     expect(ports).toEqual([22, 80])
 })
 
 test("a port scan that is cut off isn't taken as finished", async () => {
     answer(inPieces("{\"port\":22}\n"))
-    expect(await scanPorts(1, { from: 1, to: 100 }, new AbortController().signal, () => undefined)).toBe(false)
+    expect(await scanPorts(1, { from: 1, to: 100 }, new AbortController().signal, () => undefined)).toBe("cut off")
 })
 
 test("errors have a readable text, even from a proxy", async () => {
@@ -39,4 +39,9 @@ test("errors have a readable text, even from a proxy", async () => {
     await expect(get("/api/devices")).rejects.toThrow("The server answered 502 Bad Gateway")
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")))
     await expect(get("/api/devices")).rejects.toThrow("LANCensus can't be reached")
+})
+
+test("a port scan of a device that isn't online finishes without being saved", async () => {
+    answer(inPieces("{\"done\":true,\"saved\":false}\n"))
+    expect(await scanPorts(1, { from: 1, to: 100 }, new AbortController().signal, () => undefined)).toBe("not saved")
 })

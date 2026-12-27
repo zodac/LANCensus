@@ -3,7 +3,7 @@ import type { Device, DeviceType, Label, Mac, Status } from "./api"
 import { macText } from "./format"
 
 export type Tab = "all" | "online" | "offline" | "new"
-export type Column = "device" | "deviceType" | "owner" | "room" | "ip" | "vendor" | "status" | "uptime" | "lastSeen"
+export type Column = "device" | "deviceType" | "owner" | "room" | "ip" | "vendor" | "openPorts" | "status" | "uptime" | "lastSeen"
 
 // A device needs one of the values in each menu, of which an empty one filters nothing. The device type, owner and room are IDs as text, and "none"
 // is for those without one.
@@ -93,6 +93,11 @@ export function vendorsOf(device: Device): string[] {
 export function scannedVendors(device: Device): string[] {
     const found = [mainMac(device), ...device.macs].map(mac => filled(mac?.vendor)).filter(vendor => vendor !== undefined)
     return [...new Set(found)]
+}
+
+// "" if they were never scanned.
+export function openPortsText(device: Device): string {
+    return device.portScan === null ? "" : device.portScan.open.join(", ") || "None"
 }
 
 export function deviceTypeOf(device: Device, deviceTypes: DeviceType[]): DeviceType | undefined {
@@ -218,6 +223,7 @@ const columnTexts: Partial<Record<Column, (device: Device, labels: Labels) => st
     room: (device, labels) => [nameOf(roomOf(device, labels.rooms))],
     ip: device => [device.ip, linkedDnsName(device)],
     vendor: device => [vendorsOf(device)[0] ?? ""],
+    openPorts: device => [openPortsText(device)],
 }
 
 function nameOf(label: Label | undefined): string {
@@ -272,6 +278,7 @@ const sortValues: Record<Column, (device: Device, labels: Labels) => string | nu
     vendor: device => vendorsOf(device)[0],
     status: device => statusOrder[device.status],
     // Negative, so that the first click puts the most and the latest at the top
+    openPorts: device => device.portScan === null ? undefined : -device.portScan.open.length,
     uptime: device => {
         const share = hoursOnline(device)
         return share === undefined ? undefined : -share

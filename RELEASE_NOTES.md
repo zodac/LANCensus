@@ -6,6 +6,7 @@
 ## Device List
 
 - A device without a name is now shown by its DNS name, if it has one, instead of **Unnamed device** (also on the device page)
+- Added an **Open ports** column, with what the last port scans found (it appears once a device has an open port)
 
 ## Device Page
 
@@ -13,7 +14,13 @@
 - Labels (type, owner, room), **Known**/**New** and **Notifications** are changed and saved with a click
 - The **Delete** button is now a trash can icon, and still asks for confirmation
 - The open ports found by a port scan can now be copied as text, such as `22, 80, 443`
+- The result of a port scan is now saved, and shown with the time of the scan
+- A port scan now covers every port (`1` to `65535`) by default, instead of `1` to `1024`
 - Labels that aren't set are now always shown, so they can be set quickly
+
+## Settings
+
+- The ports of all online devices can now be scanned at once
 
 ## Miscellaneous
 

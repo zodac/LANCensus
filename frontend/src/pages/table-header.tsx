@@ -6,7 +6,7 @@ import { Icon } from "../icons"
 import { changeView, columns, shownColumns, sort } from "../state"
 
 export const columnLabels: Record<Column, string> = {
-    device: "Device Name", deviceType: "Device type", owner: "Owner", room: "Room", ip: "IP address", vendor: "Vendor", status: "Status", uptime: "Uptime (24h)", lastSeen: "Last seen",
+    device: "Device Name", deviceType: "Device type", owner: "Owner", room: "Room", ip: "IP address", vendor: "Vendor", openPorts: "Open ports", status: "Status", uptime: "Uptime (24h)", lastSeen: "Last seen",
 }
 
 const DRAG_FROM = 5 // pixels. Less is a click

@@ -22,6 +22,11 @@ export interface Mac {
     addresses: Address[]
 }
 
+export interface PortRange {
+    from: number
+    to: number
+}
+
 export interface Device {
     id: number
     name: string
@@ -39,6 +44,7 @@ export interface Device {
     firstSeen: string | null
     lastSeen: string | null
     onlineSince: string | null
+    portScan: PortRange & { at: string, open: number[] } | null // the last one, with what earlier ones found outside its range. null: there was none
     hours: Hour[] // the last 24 whole ones, the oldest first
     hoursUntil: string // when the last of them ended
     macs: Mac[]
@@ -178,18 +184,20 @@ export async function change(method: Method, path: string, body?: object): Promi
     await send(method, path, body)
 }
 
-// Calls onPort for each open port as it is found. Returns whether the scan got to its end.
-export async function scanPorts(id: number, range: { from: number, to: number }, signal: AbortSignal, onPort: (port: number) => void): Promise<boolean> {
+// Calls onPort for each open port as it is found. The result of a scan that got to its end is saved if the device is online.
+export async function scanPorts(id: number, range: PortRange, signal: AbortSignal, onPort: (port: number) => void): Promise<"saved" | "not saved" | "cut off"> {
     const response = await send("POST", `/api/devices/${String(id)}/port-scan`, range, signal)
-    let finished = false
+    let result: "saved" | "not saved" | "cut off" = "cut off"
     for await (const line of lines(response)) {
-        const { port, done } = JSON.parse(line) as { port?: number, done?: boolean }
+        const { port, done, saved } = JSON.parse(line) as { port?: number, done?: boolean, saved?: boolean }
         if (port !== undefined) {
             onPort(port)
         }
-        finished = done ?? finished
+        if (done === true) {
+            result = saved === true ? "saved" : "not saved"
+        }
     }
-    return finished
+    return result
 }
 
 async function* lines(response: Response): AsyncGenerator<string> {

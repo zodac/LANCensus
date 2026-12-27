@@ -170,26 +170,6 @@ test("a device's page shows its uptime, and it can be muted", async ({ page, req
     await expect(page.locator(".facts")).toContainText(/Uptime, 30 days\s*No data/)
 })
 
-test("a port scan finds an open port", async ({ page, request }) => {
-    const wifi = (await devices(request)).find(device => device.ip === process.env["WIFI_IP"])
-    await page.goto(`/devices/${String(wifi?.id)}`)
-    await page.getByLabel("First port").fill("5400")
-    await page.getByLabel("Last port").fill("5500")
-    await page.getByRole("button", { name: "Scan ports" }).click()
-    await expect(page.getByText("Finished: 1 open port.")).toBeVisible()
-    await expect(page.getByRole("link", { name: "5432" })).toBeVisible()
-
-    // Several are copied as one line, with something between them
-    await page.route("**/port-scan*", route => route.fulfill({ body: '{"port":443}\n{"port":22}\n{"port":80}\n{"done":true}\n' }))
-    await page.getByRole("button", { name: "Scan ports" }).click()
-    await expect(page.getByText("Finished: 3 open ports.")).toBeVisible()
-    const copied = await page.locator(".ports").evaluate(ports => {
-        getSelection()?.selectAllChildren(ports)
-        return getSelection()?.toString()
-    })
-    expect(copied).toBe("22, 80, 443")
-})
-
 test("it scans on request, and shows on every page when a scan fails", async ({ page }) => {
     await page.goto("/settings")
     await expect(page.getByText("Working")).toBeVisible()
@@ -281,7 +261,13 @@ test("every column fits in a window of 1280 pixels, and the vendor is cut short 
     const owner = await created("/api/owners", { name: long })
     const room = await created("/api/rooms", { name: long })
     await request.patch(`/api/devices/${String(device)}`, { data: { ownerId: owner, roomId: room, vendorName: `${long}, and then some more` } })
+    const portScan = { at: "2026-01-01T00:00:00Z", from: 1, to: 65535, open: Array.from({ length: 60 }, (_, index) => 8000 + index) }
+    await page.route("**/api/devices", async route => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: (await response.json() as object[]).map(one => ({ ...one, portScan })) })
+    })
     await page.goto("/")
+    await expect(page.locator("th.column")).toHaveCount(10)
     const vendor = page.locator("tbody tr:visible").filter({ hasText: "and then some more" }).locator("td.vendor")
     await expect(vendor).toBeVisible()
     for (const width of [1280, 1366, 1440, 1600, 1920]) {
@@ -289,6 +275,9 @@ test("every column fits in a window of 1280 pixels, and the vendor is cut short 
         expect(await page.locator(".table").evaluate(table => table.scrollWidth - table.clientWidth), String(width)).toBe(0)
     }
     await page.setViewportSize({ width: 1280, height: 800 })
+    for (const header of await page.locator("th.column button").all()) {
+        expect(await header.evaluate(button => button.scrollWidth - (button.closest("th")?.clientWidth ?? 0)), await header.innerText()).toBeLessThanOrEqual(0)
+    }
     expect(await vendor.locator("span").evaluate(cell => cell.scrollWidth > cell.clientWidth)).toBe(true)
     await request.delete(`/api/devices/${String(device)}`)
     await request.delete(`/api/owners/${String(owner)}`)

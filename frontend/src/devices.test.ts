@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Device, Mac } from "./api"
-import { countDevices, displayName, dnsNameOf, hasSeveralAddresses, linkedDnsName, mainMac, menuChoices, narrow, pageOf, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
+import { countDevices, displayName, dnsNameOf, hasSeveralAddresses, linkedDnsName, mainMac, menuChoices, narrow, openPortsText, pageOf, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
 import { ago, lasting } from "./format"
 
 const labels = {
@@ -20,7 +20,7 @@ function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Part
 function device(id: number, more: Partial<Device> = {}): Device {
     return {
         id, name: "", deviceTypeId: null, ownerId: null, roomId: null, vendorName: "", dnsName: "", notes: "", known: true, muted: false, createdAt: "", status: "online", ip: "",
-        firstSeen: null, lastSeen: null, onlineSince: null, hours: [], hoursUntil: "", macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
+        firstSeen: null, lastSeen: null, onlineSince: null, portScan: null, hours: [], hoursUntil: "", macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
     }
 }
 
@@ -224,4 +224,13 @@ test("uptime sorts by the share of the scanned hours, and a device without any g
     const ids = (descending: boolean): number[] => sortDevices([unknown, never, always, half, mostly], { column: "uptime", descending }, none).map(one => one.id)
     expect(ids(false)).toEqual([1, 5, 2, 3, 4])
     expect(ids(true)).toEqual([3, 2, 5, 1, 4])
+})
+
+test("open ports are sorted by how many there are, and devices never scanned come last", () => {
+    const scanned = (id: number, open: number[]): Device => device(id, { portScan: { at: "2026-01-01T00:00:00Z", from: 1, to: 1024, open } })
+    const all = [device(1), scanned(2, []), scanned(3, [80]), scanned(4, [22, 443])]
+    expect(all.map(openPortsText)).toEqual(["", "None", "80", "22, 443"])
+    const sorted = (descending: boolean): number[] => ids(sortDevices(all, { column: "openPorts", descending }, labels))
+    expect(sorted(false)).toEqual([4, 3, 2, 1])
+    expect(sorted(true)).toEqual([2, 3, 4, 1])
 })

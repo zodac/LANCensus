@@ -8,6 +8,7 @@ import { me, refresh, state } from "../state"
 import { ApiKey } from "./api-key"
 import { Backup } from "./backup"
 import { Notifications } from "./notifications"
+import { PortScanOfAll } from "./port-scan"
 
 const CRON = "cron"
 const units: Option[] = [{ value: "s", label: "seconds" }, { value: "m", label: "minutes" }, { value: "h", label: "hours" }, { value: CRON, label: "cron schedule" }]
@@ -84,6 +85,7 @@ export function Settings(): JSX.Element {
             <h1>Settings</h1>
             <Notifications />
             <Scanning />
+            <PortScanOfAll />
             <Backup />
             {/* Without a sign-in the API needs no key */}
             <Show when={me()?.signIn}><ApiKey /></Show>

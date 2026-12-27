@@ -407,8 +407,32 @@ func TestPortScan(t *testing.T) {
 	s.ask("POST", path, `{"from":1,"to":2}`, 409) // no address yet
 	s.seen("02:00:00:00:00:0a")
 	port := netip.MustParseAddrPort(s.server.Listener.Addr().String()).Port()
-	got := s.ask("POST", path, fmt.Sprintf(`{"from":%d,"to":%d}`, port, port), 200)
-	if want := fmt.Sprintf("{\"port\":%d}\n{\"done\":true}\n", port); got != want {
+	body := fmt.Sprintf(`{"from":%d,"to":%d}`, port, port)
+	scanned := func() *store.PortScan {
+		return decode[store.Device](t, s.ask("GET", fmt.Sprintf("/api/devices/%d", d.ID), "", 200)).PortScan
+	}
+	if got := scanned(); got != nil {
+		t.Errorf("got %+v before any scan", got)
+	}
+	got := s.ask("POST", path, body, 200)
+	if want := fmt.Sprintf("{\"port\":%d}\n{\"done\":true,\"saved\":true}\n", port); got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+	first := scanned()
+	if first == nil || first.From != port || first.To != port || !slices.Equal(first.Open, []uint16{port}) {
+		t.Fatalf("got %+v", first)
+	}
+
+	// Its address can be another device's by now
+	for range testRules.Missed {
+		if _, err := s.api.Store.Record(t.Context(), "eth0:127.0.0.0/24", time.Now(), nil, testRules); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got = s.ask("POST", path, body, 200); !strings.HasSuffix(got, "{\"done\":true,\"saved\":false}\n") {
+		t.Errorf("got %q for a device that is offline", got)
+	}
+	if again := scanned(); again == nil || !again.At.Equal(first.At) {
+		t.Errorf("got %+v, want %+v", again, first)
 	}
 }

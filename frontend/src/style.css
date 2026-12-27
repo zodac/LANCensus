@@ -220,6 +220,11 @@ input[type="number"] {
     width: 92px;
 }
 
+/* Five digits beside the arrows */
+input[type="number"].port {
+    width: 112px;
+}
+
 .icon {
     display: inline-block;
     width: 20px;
@@ -1406,6 +1411,19 @@ td .mono {
     white-space: nowrap;
 }
 
+/* On one line, however many there are */
+td[class="openPorts"] span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* A device with many must not take the room of the other columns. Dragging the header still makes it wider */
+.hidden-row td[class="openPorts"] span {
+    max-width: 220px;
+}
+
 td.uptime {
     min-width: 110px;
 }
@@ -1440,6 +1458,15 @@ td.uptime {
 
         td .pill.label {
             max-width: clamp(92px, 27.4cqi - 184px, 220px);
+        }
+
+        /* Room for one more column */
+        table:has(td[class="openPorts"]) {
+            --vendor: 72px;
+        }
+
+        table:has(td[class="openPorts"]) td .pill.label {
+            max-width: clamp(75px, 27.4cqi - 201px, 220px);
         }
 
         /* Over the space between the columns */
@@ -1781,6 +1808,10 @@ dt {
     width: 100%;
     line-height: 1.8;
     word-spacing: 4px;
+}
+
+.last-port-scan {
+    width: 100%;
 }
 
 .uptimes {

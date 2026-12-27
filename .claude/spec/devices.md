@@ -38,6 +38,14 @@ the settings, gets the next preset.
   ports are links, in one line of text with commas, so that they can be copied. It takes a device ID, never an address, and the device's address
   must be in a subnet that is being scanned, as a restored backup can hold any address. So the app can't be used to probe other machines. Stopping
   the app stops it.
+- **Its result is saved** (Decided). A finished scan replaces the open ports in its own range and leaves the others (Decided), so these can be older
+  than the date shown, which is the last scan's. One that was stopped or cut off saves nothing. Nor does one of a device that isn't online: nothing
+  answers there, or another device has the address by now. Merging keeps the result of the device that is kept, and a device that is split off
+  starts without one.
+- **The range** is every port, 1 to 65535, unless somebody types another (Decided). A field takes five digits at most, and a range that is wrong is
+  refused when the scan starts (Decided).
+- **All devices** can be scanned at once (Decided), from the Settings page. The browser asks for one device after another, and only for those that are
+  online, so closing the app's tab ends it. What was scanned until then is saved. There are no automatic port scans (Decided).
 - **Wake-on-LAN:** a magic packet for a device's MAC, broadcast on the interface that last saw it. It also takes a device ID.
 
 ## Backup and restore
@@ -46,7 +54,7 @@ the settings, gets the next preset.
   device type, owner, room, vendor, DNS name, notes, known, muted) and each MAC with its vendor, DNS name, first and last seen, and last IP on each
   target. A detail that becomes editable later goes in it too.
 - The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
-- It leaves out presence, coverage, the scan interval and the notification settings. PostgreSQL's own `pg_dump` keeps everything.
+- It leaves out presence, coverage, port scans, the scan interval and the notification settings. PostgreSQL's own `pg_dump` keeps everything.
 - **Restore** works on a system that has scanned already. Devices are matched by MAC, and the backup wins: its details, and which MACs are one
   device. Devices that it doesn't hold stay, and so does whatever a scan saw more recently.
 - A backup is checked completely first, and then stored completely or not at all. Restoring it twice changes nothing.

@@ -61,6 +61,11 @@ the header, which stays there while the table scrolls, shows, hides and moves co
 owner or room column is hidden while no device at all has one, whatever the filters show, unless somebody ticks it there (Decided). The device column
 can't be hidden. A hidden IP or vendor is still searched.
 
+The **Open ports** column is hidden in the same way until a [port scan](devices.md#network-tools) finds one on any device (Decided). It has them as
+links on one line, which is cut short, "None" if none was open, and nothing if the device was never scanned. All of them, with the range and time of
+the last scan, show on hover. It sorts by how many there are. While it shows, long labels and vendors are cut a little shorter in a window of 1280
+pixels, so that every column still fits.
+
 "New" means that nobody has confirmed the device yet. Clicking the badge does, and removes it. Ticking rows shows a bar with **Merge** and
 **Delete**, which only ever act on ticked rows that the filters show. These can be on other pages too, which the bar counts. The box in the header
 ticks one page. The table takes the whole width of the window. No column is wider than its longest text, and the uptime gets all that is left
@@ -81,7 +86,8 @@ It opens with a short animation, except where the browser asks for reduced motio
    but their legend only in colour (Decided). It has only what the bars show (Decided), and unknown is a gap), **Addresses** (each MAC with its IP
    on each target, DNS name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could
    otherwise not be split (Decided)), **Network Tools** (**Wake on LAN**, with only its button, and **Port Scan** beside it, or below it in a narrow
-   window (Decided)), and **Notes** (with "Add notes" if there are none, which a viewer doesn't see).
+   window (Decided). It shows the saved open ports, with the range and time of the last scan), and **Notes** (with "Add notes" if there are none,
+   which a viewer doesn't see).
 3. There is no edit mode (Decided): each field is edited where it is and saved by itself, without a dialog, and nothing moves meanwhile (Decided). A
    click on the name, vendor or notes, or on the pencil beside them or the IP address (for the DNS name), makes that text a field, on a faint ground
    with a line below. **Enter** (but in the notes, where it is another line) or leaving the field saves it, and **Escape** doesn't. Another window
@@ -114,7 +120,8 @@ it would ask for the session's cookie, which no page can set, and the browser se
 ## Settings page
 
 - It has a form for the notifications, with the test; one for the scan interval, as a number with a unit or as a cron schedule, above the
-  scan targets with the state of the last scan; **Export** and **Import** for a backup; and, with a sign-in, the API
+  scan targets with the state of the last scan; a port scan of all devices, with its progress and **Stop**, which goes on while other pages of the
+  app are open; **Export** and **Import** for a backup; and, with a sign-in, the API
   key: masked, with **Show**, **Copy** and a red **Regenerate**, which asks first (Decided). It has no explanations, and doesn't name the
   environment variables (Decided). A message that something worked, such as "Saved", fades after 10 seconds, and a failure stays (Decided).
   Without an Apprise address the other notification settings are disabled. Each **Save** is disabled until something differs from what is saved

@@ -54,7 +54,7 @@ You can name and categorise devices, and configure notifications for changes to 
 - Add labels to your devices, for device types, owners, and rooms
 - Uptime stats for all devices
 - Notifications sent through [Apprise](https://github.com/caronc/apprise-api) for new devices, devices going offline, and other options
-- Trigger Wake-on-LAN or a port scan for a device
+- Trigger Wake-on-LAN or a port scan for a device, or scan the ports of all devices at once
 - OIDC and password authentication
 
 ### Device List

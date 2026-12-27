@@ -1,13 +1,14 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js"
-import { change, get, post, scanPorts, type Device, type Label, type Mac, type Uptime } from "../api"
+import { createEffect, createMemo, createSignal, For, on, Show, type JSX } from "solid-js"
+import { change, get, post, type Device, type Label, type Mac, type Uptime } from "../api"
 import { deviceTypeOf, displayName, hasSeveralAddresses, labelOptions, linkedDnsName, mainMac, ownerOf, roomOf, scannedDnsName, scannedVendors, unnamedText, vendorsOf } from "../devices"
-import { count, exact, lasting, macText, messageOf } from "../format"
+import { exact, lasting, macText, messageOf } from "../format"
 import { Icon } from "../icons"
 import { AddressLink, Ago, createAction, DeviceTypeIcon, FormDialog, LabelPill, NamedAddress, Problem, StatusPill, type Action } from "../parts"
 import { Link, navigate } from "../router"
 import { mayEdit, refresh, state } from "../state"
 import { percentText } from "../uptime"
 import { Pick } from "./pick"
+import { PortScan } from "./port-scan"
 import { createTextField, InPlace, Pencil, type PartProps, type Save } from "./text-field"
 import { UptimePanel } from "./uptime"
 
@@ -286,58 +287,6 @@ function Wake(props: { device: Device }): JSX.Element {
                 <span class="quiet" role="status">{sent() ? "Sent. A device that supports it takes a moment to start." : ""}</span>
                 <Problem text={problem()} />
             </div>
-        </div>
-    )
-}
-
-function PortScan(props: { device: Device }): JSX.Element {
-    const [from, setFrom] = createSignal(1)
-    const [to, setTo] = createSignal(1024)
-    const [ports, setPorts] = createSignal<number[]>([])
-    const [message, setMessage] = createSignal("")
-    const [problem, setProblem] = createSignal("")
-    const [running, setRunning] = createSignal<AbortController>()
-    onCleanup(() => running()?.abort())
-
-    const scan = async (): Promise<void> => {
-        const controller = new AbortController()
-        const range = { from: from(), to: to() }
-        setRunning(controller)
-        setPorts([])
-        setProblem("")
-        setMessage(`Scanning ports ${String(range.from)} to ${String(range.to)}…`)
-        try {
-            const finished = await scanPorts(props.device.id, range, controller.signal, port => setPorts(all => [...all, port].sort((a, b) => a - b)))
-            setMessage(finished ? `Finished: ${count(ports().length, "open port")}.` : "")
-            setProblem(finished ? "" : "The scan was cut off, so ports may be missing")
-        } catch (error) {
-            setMessage(controller.signal.aborted ? "Stopped." : "")
-            setProblem(controller.signal.aborted ? "" : messageOf(error))
-        }
-        setRunning(undefined)
-    }
-    const submit = (event: SubmitEvent): void => {
-        event.preventDefault()
-        if (running()) {
-            running()?.abort()
-        } else {
-            void scan()
-        }
-    }
-    return (
-        <div>
-            <h3>Port Scan</h3>
-            <form class="tool" onSubmit={submit}>
-                <label>Ports <input type="number" min="1" max="65535" required value={from()} onInput={event => setFrom(event.currentTarget.valueAsNumber)} aria-label="First port" /></label>
-                <label>to <input type="number" min={from() || 1} max="65535" required value={to()} onInput={event => setTo(event.currentTarget.valueAsNumber)} aria-label="Last port" /></label>
-                <button type="submit" class="main" disabled={props.device.ip === ""}>{running() ? "Stop" : "Scan ports"}</button>
-                <span class="quiet" role="status">{props.device.ip === "" ? "Its address isn't known yet." : message()}</span>
-                <Problem text={problem()} />
-                <Show when={ports().length > 0}>
-                    {/* As one line of text, so that it can be copied as such */}
-                    <div class="ports"><For each={ports()}>{(port, index) => <>{index() > 0 ? ", " : ""}<AddressLink ip={props.device.ip} port={port} /></>}</For></div>
-                </Show>
-            </form>
         </div>
     )
 }

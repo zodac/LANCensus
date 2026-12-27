@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"time"
 
 	"github.com/zodac/LANCensus/internal/store"
 )
@@ -61,10 +62,17 @@ func (a *API) interfacesOf(m store.MAC) []string {
 	return names
 }
 
-// scanPorts answers with a line of JSON for each open port as it is found, then one that says it finished. Closing the request
-// stops it.
+// portRequest is a request for a port scan that may go on.
+type portRequest struct {
+	device   store.Device
+	ip       netip.Addr
+	from, to uint16
+}
+
+// scanPorts answers with a line of JSON for each open port as it is found, then one that says it finished, and whether the result
+// was saved. Closing the request stops it, and then nothing is.
 func (a *API) scanPorts(w http.ResponseWriter, r *http.Request) {
-	ip, first, last, err := a.portsToScan(r)
+	wanted, err := a.portsToScan(r)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -80,41 +88,56 @@ func (a *API) scanPorts(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK)
 	_ = controller.Flush()
-	if err := a.Ports.Scan(r.Context(), ip, first, last, func(port uint16) { send(map[string]uint16{"port": port}) }); err == nil {
-		send(map[string]bool{"done": true})
+	open := []uint16{}
+	if err := a.Ports.Scan(r.Context(), wanted.ip, wanted.from, wanted.to, func(port uint16) {
+		open = append(open, port)
+		send(map[string]uint16{"port": port})
+	}); err != nil {
+		return
 	}
+	// Nothing answers at the address of a device that is away, or another device does by now
+	online := wanted.device.Status == store.Online
+	if online {
+		scan := store.PortScan{At: time.Now(), From: wanted.from, To: wanted.to, Open: open}
+		if err := a.Store.SavePortScan(r.Context(), wanted.device.ID, scan); err != nil {
+			slog.Error("The result of a port scan couldn't be saved", "id", wanted.device.ID, "error", err)
+			return
+		}
+	}
+	send(map[string]bool{"done": true, "saved": online})
 }
 
 // portsToScan checks a request for a port scan, and logs one that may go on.
-func (a *API) portsToScan(r *http.Request) (ip netip.Addr, first, last uint16, err error) {
+func (a *API) portsToScan(r *http.Request) (portRequest, error) {
 	id, err := pathID(r)
 	if err != nil {
-		return ip, 0, 0, err
+		return portRequest{}, err
 	}
 	var body struct {
 		From uint16 `json:"from"`
 		To   uint16 `json:"to"`
 	}
 	if err = readJSON(r, &body); err != nil {
-		return ip, 0, 0, err
+		return portRequest{}, err
 	}
 	if body.From == 0 || body.To < body.From {
-		return ip, 0, 0, problem{http.StatusBadRequest, "choose ports from 1 to 65535, the lower one first"}
+		return portRequest{}, problem{http.StatusBadRequest, "choose ports from 1 to 65535, the lower one first"}
 	}
 	device, err := a.device(r, id)
 	if err != nil {
-		return ip, 0, 0, err
+		return portRequest{}, err
 	}
 	if device.IP == "" {
-		return ip, 0, 0, problem{http.StatusConflict, "this device has never been seen, so its address isn't known"}
+		return portRequest{}, problem{http.StatusConflict, "this device has never been seen, so its address isn't known"}
 	}
-	if ip, err = netip.ParseAddr(device.IP); err != nil {
-		return ip, 0, 0, err
+	ip, err := netip.ParseAddr(device.IP)
+	if err != nil {
+		return portRequest{}, err
 	}
 	// A restored backup can give a device any address, also one of a machine that isn't on the network
 	if !a.Scans.State().Covers(ip) {
-		return ip, 0, 0, problem{http.StatusConflict, "this device's address isn't in a network that is being scanned"}
+		return portRequest{}, problem{http.StatusConflict, "this device's address isn't in a network that is being scanned"}
 	}
 	logAction(r, "Starting a port scan", "id", id, "name", device.Name, "ip", ip, "from", body.From, "to", body.To)
-	return ip, body.From, body.To, nil
+	return portRequest{device, ip, body.From, body.To}, nil
 }

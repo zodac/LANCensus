@@ -7,7 +7,7 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 
 | Table | Columns |
 | ----- | ------- |
-| `device` | `id`, `name`, `device_type_id`, `owner_id`, `room_id`, `vendor_name` (shown instead of its MACs' vendors, or empty), `dns_name` (the same for their DNS names), `notes`, `known`, `muted`, `offline_alert` (`sent` or `skipped` while it is offline for long, otherwise `none`), `created_at` |
+| `device` | `id`, `name`, `device_type_id`, `owner_id`, `room_id`, `vendor_name` (shown instead of its MACs' vendors, or empty), `dns_name` (the same for their DNS names), `notes`, `known`, `muted`, `open_ports`, `ports_scanned_at`, `ports_from` and `ports_to` (the last port scan and its range, or null), `offline_alert` (`sent` or `skipped` while it is offline for long, otherwise `none`), `created_at` |
 | `device_mac` | `mac` (primary key), `device_id`, `vendor`, `dns_name`, `first_seen`, `last_seen`, `tracked_from` (when the scans here first saw it) |
 | `mac_address` | `mac` and `target` (primary key together), `ip`, `last_seen`, `missed` (successful scans in a row without an answer) |
 | `presence` | `mac`, `online_from`, `online_until` (null while online) |

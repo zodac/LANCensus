@@ -48,6 +48,7 @@ type Device struct {
 	LastSeen     *time.Time `json:"lastSeen"`
 	OnlineSince  *time.Time `json:"onlineSince"`
 	MACs         []MAC      `json:"macs"`
+	PortScan     *PortScan  `json:"portScan"`         // nil: its ports were never scanned
 	Hours        []Status   `json:"hours"`            // the last 24 whole ones, the oldest first. Partial: both online and offline in that hour
 	HoursUntil   time.Time  `json:"hoursUntil"`       // when the last of them ended
 	Uptime       *Uptime    `json:"uptime,omitempty"` // only when one device is asked for
@@ -128,16 +129,28 @@ func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int
 // readDevices returns the devices without their MACs. Nil reads all of them, here and in the functions below.
 func readDevices(ctx context.Context, tx pgx.Tx, id *int64) ([]Device, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT id, name, device_type_id, owner_id, room_id, vendor_name, dns_name, notes, known, muted, created_at FROM device
+		SELECT id, name, device_type_id, owner_id, room_id, vendor_name, dns_name, notes, known, muted, created_at,
+			ports_scanned_at, coalesce(ports_from, 0), coalesce(ports_to, 0), open_ports FROM device
 		WHERE $1::bigint IS NULL OR id = $1 ORDER BY id`, id)
 	if err != nil {
 		return nil, err
 	}
 	devices := []Device{}
-	var d Device
-	into := []any{&d.ID, &d.Name, &d.DeviceTypeID, &d.OwnerID, &d.RoomID, &d.VendorName, &d.DNSName, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt}
+	var (
+		d         Device
+		scan      PortScan
+		scannedAt *time.Time
+	)
+	into := []any{
+		&d.ID, &d.Name, &d.DeviceTypeID, &d.OwnerID, &d.RoomID, &d.VendorName, &d.DNSName, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt,
+		&scannedAt, &scan.From, &scan.To, &scan.Open,
+	}
 	_, err = pgx.ForEachRow(rows, into, func() error {
-		devices = append(devices, d)
+		one := d
+		if scannedAt != nil {
+			one.PortScan = &PortScan{At: *scannedAt, From: scan.From, To: scan.To, Open: scan.Open}
+		}
+		devices = append(devices, one)
 		return nil
 	})
 	return devices, err
