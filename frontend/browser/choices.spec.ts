@@ -110,7 +110,6 @@ test("a label is chosen from a list in its colours, also from the keyboard", asy
     }
     const id = await create(request, "/api/devices", { mac: "00:11:22:00:00:E4", name: "Lamp" })
     await page.goto(`/devices/${String(id)}`)
-    await page.getByRole("button", { name: "Edit", exact: true }).click()
     const types = page.getByRole("button", { name: /^Device type: / })
     await types.click()
     await expect(page.getByRole("option", { name: "Phone", exact: true }).locator(".pill .icon")).toBeVisible()
@@ -133,8 +132,7 @@ test("a label is chosen from a list in its colours, also from the keyboard", asy
     await page.keyboard.press("Enter")
     await expect(list).toBeHidden()
     await expect(owners).toHaveAccessibleName("Owner: Person D")
-    await page.getByRole("button", { name: "Save" }).click()
-    await expect(page.locator(".device-header .name-line")).toHaveText(/KnownPerson D$/)
+    await expect(page.locator(".device-header .name-line")).toHaveText(/KnownDevice typePerson DRoom$/)
 })
 
 test("a column is resized with the mouse or the keyboard, and stays so until it is reset", async ({ page }) => {
@@ -230,10 +228,10 @@ test("a DNS name is typed on the device's page, moves nothing there, and clearin
         await opened(page)
         await expect(page.locator(".facts")).toContainText("%")
         const before = await places()
-        await page.getByRole("button", { name: "Edit", exact: true }).click()
+        await page.getByRole("button", { name: "Edit DNS name" }).click()
         expect(await places()).toEqual(before)
         await field.fill(name)
-        await page.getByRole("button", { name: "Save" }).click()
+        await page.keyboard.press("Enter")
     }
     // No line is kept free for a name that isn't there, and the boxes are all as high as the one with the most lines
     const heights = async (): Promise<number[]> => await page.locator(".facts > div").evaluateAll(all => [...new Set(all.map(one => one.getBoundingClientRect().height))])
@@ -267,10 +265,10 @@ test("a DNS name is typed on the device's page, moves nothing there, and clearin
     await edit("")
     await expect(box.getByRole("link")).toHaveText(["scanned.lan", ip])
 
-    await page.getByRole("button", { name: "Edit", exact: true }).click()
+    await page.getByRole("button", { name: "Edit DNS name" }).click()
     await expect(field).toHaveAttribute("placeholder", "scanned.lan")
     await field.fill("http://wrong/")
-    await page.getByRole("button", { name: "Save" }).click()
+    await page.keyboard.press("Enter")
     await expect(page.getByRole("alert")).toContainText("DNS name can only have letters")
     problems.length = 0 // the browser itself reports the refusal
 
@@ -278,7 +276,7 @@ test("a DNS name is typed on the device's page, moves nothing there, and clearin
     await request.patch(`/api/devices/${String(id)}`, { data: { name: "" } })
     await page.reload()
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("scanned.lan")
-    await page.getByRole("button", { name: "Edit", exact: true }).click()
+    await page.getByRole("button", { name: "Edit name" }).click()
     await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveAttribute("placeholder", "scanned.lan")
 })
 

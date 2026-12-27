@@ -60,6 +60,13 @@ export async function pick(page: Page, menu: string, ...options: string[]): Prom
     await expect(list).toBeHidden()
 }
 
+// Types a text of a device in its page, and saves it.
+export async function retype(page: Page, what: "name" | "DNS name" | "vendor", text: string): Promise<void> {
+    await page.getByRole("button", { name: `Edit ${what}`, exact: true }).click()
+    await page.locator(".in-place input").fill(text)
+    await page.keyboard.press("Enter")
+}
+
 // Waits until the page has opened, as it moves until then.
 export async function opened(page: Page): Promise<void> {
     await page.locator("main").evaluate(async main => { await Promise.all(main.getAnimations({ subtree: true }).map(one => one.finished)) })

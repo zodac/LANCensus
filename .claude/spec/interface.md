@@ -81,19 +81,21 @@ It opens with a short animation, except where the browser asks for reduced motio
    but their legend only in colour (Decided). It has only what the bars show (Decided), and unknown is a gap), **Addresses** (each MAC with its IP
    on each target, DNS name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could
    otherwise not be split (Decided)), **Network Tools** (**Wake on LAN**, with only its button, and **Port Scan** beside it, or below it in a narrow
-   window (Decided)), and **Notes** (only if there are any, or while editing).
-3. **Edit**, in the header, makes the details editable where they are, without a dialog, and the header looks the same and moves nothing (Decided):
-   the name and the vendor are typed in their place, on a faint ground with a dashed line below, which is solid in the field with the focus (Decided).
-   A click on a label opens its list. Those that are missing come after the others. A missing label is a grey, dashed "Device type", "Owner" or
-   "Room", as no real label is dashed. The status stays, and can't be changed. Beside it, the green "Known" turns to "New" and back, and after the
-   labels **Notifications** is green with a bell, or red with a crossed-out one if the device is muted. That one is left out without an Apprise
-   address. No field is selected at first (Decided). A pencil beside the name, vendor, notes and IP address (for the DNS name), or a click on a label,
-   also starts editing, but in that field or with that label's list open (Decided). The empty name field shows what the device is called without one.
-   The empty vendor field shows the scanned one. So does the one of the DNS name, which is above the IP, or beside the box's label if there is none
-   yet. The boxes are all as high as the one with the most lines, and none is kept free (Decided). **Edit** and **Delete** become **Save**, in the
-   main button's colour, and **Cancel**, in the same place. On a phone they are above the name, which can wrap. A MAC can't be split off meanwhile.
-4. **Delete**, next to it, asks without a dialog (Decided): **Edit** and **Delete** become **Confirm**, in the colour of **Delete**, and **Cancel**.
-   **Cancel** is exactly where **Delete** was, so that a double click deletes nothing. **Confirm** then returns to the list.
+   window (Decided)), and **Notes** (with "Add notes" if there are none, which a viewer doesn't see).
+3. There is no edit mode (Decided): each field is edited where it is and saved by itself, without a dialog, and nothing moves meanwhile (Decided). A
+   click on the name, vendor or notes, or on the pencil beside them or the IP address (for the DNS name), makes that text a field, on a faint ground
+   with a line below. **Enter** (but in the notes, where it is another line) or leaving the field saves it, and **Escape** doesn't. Another window
+   or tab doesn't count as leaving it. Nothing is sent if nothing was changed. If it can't be saved, the field stays open with what was typed. A
+   click on a label opens its list, and what is chosen there is saved. A missing label is always there for who may edit, as a grey, dashed "Device
+   type", "Owner" or "Room" (Decided), as no real label is dashed. The green "Known" turns to "New" and back, and after the labels **Notifications**
+   is green with a bell, or red with a crossed-out one if the device is muted. That one is left out without an Apprise address. The status can't be
+   changed. The empty name field shows what the device is called without one. The empty vendor field shows the scanned one. So does the one of the
+   DNS name, which is above the IP, or beside the box's label if there is none yet. The boxes are all as high as the one with the most lines, and
+   none is kept free (Decided). A green "Saved" beside **Delete** fades after 10 seconds (Decided). A viewer sees none of the pencils or missing
+   labels.
+4. **Delete** asks without a dialog (Decided): **Confirm**, in the colour of **Delete**, and **Cancel** take its place and that of "Saved".
+   **Cancel** is exactly where **Delete** was, so that a double click deletes nothing. **Confirm** then returns to the list. On a phone they are
+   above the name, which can wrap.
 
 ## Labels page
 

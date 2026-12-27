@@ -70,7 +70,7 @@ Clicking a label in the list also filters by it, and **Clear filters** removes t
 ### Device Page
 
 Each device has its own page, showing details like its MAC/IP addresses, device vendor, notes, uptime, a button to wake it up, and a scan for open
-ports. You can edit display details like name, vendor or DNS name, and add labels.
+ports. Click a name, vendor, label or note to change it, or the pencil beside it. Each change is saved as soon as you leave the field.
 
 A device without a name is shown by its DNS name, such as `laptop.lan`, if your DNS server has one. A name that you enter is always used instead.
 
@@ -109,7 +109,7 @@ see [Label Variables](#label-variables).
 LANCensus sends notifications using [Apprise](https://github.com/caronc/apprise-api). You can choose which notification events to send under
 **Settings > Notifications**.
 
-You can also disable notifications on a device level from its **Edit** page.
+You can also disable notifications on a device level from its own page.
 
 For coloured embeds in **Discord**, add `?format=markdown` to its address in Apprise's own configuration, such as
 `discord://WEBHOOK_ID/WEBHOOK_TOKEN?format=markdown`. If `APP_URL` is set, each message also links back to LANCensus, and

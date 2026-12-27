@@ -174,9 +174,7 @@ test("a device is put in a room, and found by it", async ({ page, request }) => 
     const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:07", name: "Kettle" } })).json() as FoundDevice
     const room = await (await request.post("/api/rooms", { data: { name: "Kitchen" } })).json() as { id: number }
     await page.goto(`/devices/${String(added.id)}`)
-    await page.getByRole("button", { name: "Edit", exact: true }).click()
     await pick(page, "Room", "Kitchen")
-    await page.getByRole("button", { name: "Save" }).click()
     await expect(page.locator(".device-header")).toContainText("Kitchen")
     await page.getByRole("link", { name: "Devices", exact: true }).click()
     await pick(page, "Room", "Kitchen")

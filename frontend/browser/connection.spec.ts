@@ -1,6 +1,6 @@
 // What shows when the server is gone, in a real browser.
 import { expect, test } from "@playwright/test"
-import { problems, watchForProblems } from "./app"
+import { problems, retype, watchForProblems } from "./app"
 
 watchForProblems()
 
@@ -37,9 +37,7 @@ test("a change fetches only what it can have changed, and coming back at once fe
     await page.goto(`/devices/${String(added.id)}`)
     await expect.poll(() => asked.includes(own)).toBe(true)
     asked = []
-    await page.getByRole("button", { name: "Edit", exact: true }).click()
-    await page.getByLabel("Name", { exact: true }).fill("Teapot")
-    await page.getByRole("button", { name: "Save" }).click()
+    await retype(page, "name", "Teapot")
     await expect(page.locator("h1")).toHaveText("Teapot")
     await expect.poll(() => asked).toEqual(["/api/devices", own])
 

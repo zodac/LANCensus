@@ -19,18 +19,15 @@ interface LabelPillProps {
     title?: string
     icon?: string | undefined
     onFilter?: (() => void) | undefined // makes it a button, which shows only the devices with this label
-    onEdit?: (() => void) | undefined // makes it a button, which chooses another label
 }
 
 // A device type, owner or room in its colour. The style sheet keeps a custom one readable.
 export function LabelPill(props: LabelPillProps): JSX.Element {
     const custom = (): boolean => isCustom(props.label.colour)
-    const action = (): (() => void) | undefined => props.onFilter ?? props.onEdit
-    const actionName = (): string => props.onFilter ? `Show only ${props.label.name}` : `Edit ${(props.title ?? "label").toLowerCase()}: ${props.label.name}`
     return (
         <Dynamic
-            component={action() ? "button" : "span"} type={action() ? "button" : undefined} onClick={() => action()?.()}
-            aria-label={action() ? actionName() : undefined}
+            component={props.onFilter ? "button" : "span"} type={props.onFilter ? "button" : undefined} onClick={() => props.onFilter?.()}
+            aria-label={props.onFilter ? `Show only ${props.label.name}` : undefined}
             class={`pill label colour-${custom() ? "custom" : props.label.colour}`}
             data-tip={props.title === undefined ? undefined : `${props.title}: ${props.label.name}`} data-cut
             style={{ "--custom": custom() ? props.label.colour : undefined }}
@@ -82,10 +79,12 @@ export function Problem(props: { text: string }): JSX.Element {
     return <Show when={props.text !== ""}><p class="problem" role="alert">{props.text}</p></Show>
 }
 
-interface Action {
+export interface Action {
     busy(): boolean
     run(action: () => Promise<string>): Promise<void>
-    Outcome(): JSX.Element
+    Success(): JSX.Element
+    Failure(): JSX.Element
+    Outcome(): JSX.Element // both
 }
 
 const FADE_AFTER = 10_000
@@ -110,7 +109,9 @@ export function createAction(): Action {
         clear()
         setProblem("")
         try {
-            setMessage(await action())
+            const done = await action()
+            clear() // of another one that ended meanwhile
+            setMessage(done)
             timer = setTimeout(() => {
                 setFading(true)
                 timer = setTimeout(clear, FADE_TIME)
@@ -120,7 +121,9 @@ export function createAction(): Action {
         }
         setBusy(false)
     }
-    return { busy, run, Outcome: () => <><span class="text-online" classList={{ fading: fading() }} role="status">{message()}</span><Problem text={problem()} /></> }
+    const Success = (): JSX.Element => <span class="text-online" classList={{ fading: fading() }} role="status">{message()}</span>
+    const Failure = (): JSX.Element => <Problem text={problem()} />
+    return { busy, run, Success, Failure, Outcome: () => <><Success /><Failure /></> }
 }
 
 // Which items a page of a list has, and buttons for the pages beside it, if there are any. What is inside comes first.

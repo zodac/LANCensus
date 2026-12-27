@@ -135,8 +135,7 @@ a:hover {
     outline-offset: 2px;
 }
 
-main:focus,
-.device-header:focus {
+main:focus {
     outline: none;
 }
 
@@ -1541,8 +1540,24 @@ td.uptime {
 }
 
 .device-buttons button,
+.device-buttons .saved,
 .label-buttons button {
     min-width: 78px;
+}
+
+.device-buttons .saved {
+    align-self: center;
+    text-align: right;
+}
+
+/* Text that becomes a field when it is clicked. */
+.editable {
+    border-radius: 4px;
+    cursor: text;
+}
+
+.editable:hover {
+    background: color-mix(in srgb, var(--text) 9%, transparent);
 }
 
 /* Typed where the text was, on a faint ground with a dashed line below. The invisible text gives the size, and the field's padding goes around it */
@@ -1557,7 +1572,8 @@ td.uptime {
     white-space: pre-wrap;
 }
 
-.in-place input {
+.in-place input,
+.in-place textarea {
     position: absolute;
     inset: -1px -6px;
     width: calc(100% + 12px);
@@ -1570,17 +1586,30 @@ td.uptime {
     font-weight: inherit;
 }
 
-.in-place input:hover {
+.in-place textarea {
+    height: calc(100% + 2px);
+    padding-right: 6px; /* so that lines break where they do without editing */
+    overflow: hidden;
+    line-height: inherit;
+    resize: none;
+}
+
+.in-place input:hover,
+.in-place textarea:hover {
     background: color-mix(in srgb, var(--text) 9%, transparent);
 }
 
 /* The line shows the focus, as an outline would cover what is beside it */
-.in-place input:focus {
-    padding-top: 2px;
+.in-place input:focus,
+.in-place textarea:focus {
     border-bottom: 2px solid var(--accent);
     background: color-mix(in srgb, var(--accent) 10%, transparent);
     outline: 0 solid transparent;
     outline-offset: 0;
+}
+
+.in-place input:focus {
+    padding-top: 2px;
 }
 
 .name-line .in-place {
@@ -1601,12 +1630,6 @@ td.uptime {
 
 .label-choice:hover .pill {
     border-color: currentcolor;
-}
-
-textarea.notes {
-    display: block;
-    width: 100%;
-    resize: vertical;
 }
 
 .facts {
@@ -2281,7 +2304,7 @@ input[type="range"] {
     }
 }
 
-/* The buttons go above the name, where they don't squeeze it, and stay in place when editing makes it higher */
+/* The buttons go above the name, where they don't squeeze it, and stay in place when a longer name makes it higher */
 @media (width <= 480px) {
     .device-header .grow {
         flex-basis: 100%;

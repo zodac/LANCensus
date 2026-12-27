@@ -1,0 +1,148 @@
+// A text of a device that is edited where it is shown.
+import { createSignal, Show, type JSX } from "solid-js"
+import type { Device } from "../api"
+import { Icon } from "../icons"
+import { mayEdit } from "../state"
+
+// Sends what somebody changed, and tells whether that worked.
+export type Save = (id: number, changed: object) => Promise<boolean>
+
+export interface PartProps {
+    device: Device
+    save: Save
+}
+
+type TextKey = "name" | "vendorName" | "dnsName" | "notes"
+
+interface TextField {
+    editing(): boolean
+    text(): string
+    busy(): boolean
+    start(): void
+    clicked(): void
+    type(text: string): void
+    save(): void
+    cancel(): void
+    input(element: HTMLInputElement | HTMLTextAreaElement): void
+    pencil(element: HTMLButtonElement): void
+}
+
+// A text of the device that becomes a field when it is clicked, and is saved when somebody leaves the field. A refresh doesn't touch what is being
+// typed. It stays open if it can't be saved.
+export function createTextField(props: PartProps, key: TextKey): TextField {
+    const [draft, setDraft] = createSignal<string>()
+    const [busy, setBusy] = createSignal(false)
+    let began = { id: 0, text: "" }
+    let input: HTMLInputElement | HTMLTextAreaElement | undefined
+    let pencil: HTMLButtonElement | undefined
+    const start = (): void => {
+        if (!mayEdit() || draft() !== undefined) {
+            return
+        }
+        began = { id: props.device.id, text: props.device[key] }
+        setDraft(began.text)
+        input?.focus()
+        input?.setSelectionRange(began.text.length, began.text.length)
+    }
+    // The focus only goes back to the pencil if it isn't somewhere else already
+    const stop = (): void => {
+        const focused = document.activeElement === input
+        setDraft(undefined)
+        if (focused) {
+            pencil?.focus()
+        }
+    }
+    const finish = async (): Promise<void> => {
+        const typed = draft()
+        if (typed === undefined || busy()) {
+            return
+        }
+        const text = key === "notes" ? typed : typed.trim()
+        if (text !== began.text) {
+            setBusy(true)
+            const saved = await props.save(began.id, { [key]: text })
+            setBusy(false)
+            if (!saved) {
+                return
+            }
+        }
+        stop()
+    }
+    return {
+        editing: () => draft() !== undefined,
+        text: () => draft() ?? "",
+        busy,
+        start,
+        // Not after selecting the text, which is for copying it
+        clicked: (): void => {
+            if (getSelection()?.isCollapsed !== false) {
+                start()
+            }
+        },
+        type: setDraft,
+        save: () => void finish(),
+        cancel: (): void => {
+            if (!busy()) {
+                stop()
+            }
+        },
+        input: (element): void => { input = element },
+        pencil: (element): void => { pencil = element },
+    }
+}
+
+// Starts editing the text that it is next to.
+export function Pencil(props: { label: string, field: TextField, hidden?: boolean }): JSX.Element {
+    return (
+        <Show when={mayEdit()}>
+            <button
+                ref={element => { props.field.pencil(element) }} type="button" class="plain pencil" classList={{ unseen: props.hidden === true }}
+                aria-label={props.label} data-tip={props.label} onClick={() => { props.field.start() }}
+            >
+                <Icon name="pencil" />
+            </button>
+        </Show>
+    )
+}
+
+// Text that is typed where it is shown. The same text, invisible, takes the place that it has without editing, so that nothing around it moves, and
+// a click elsewhere still hits what it was aimed at.
+export function InPlace(props: { label: string, field: TextField, placeholder: string, small?: boolean, lines?: boolean }): JSX.Element {
+    const press = (event: KeyboardEvent): void => {
+        if (event.isComposing) {
+            return
+        }
+        if (event.key === "Escape") {
+            props.field.cancel()
+        } else if (event.key === "Enter" && props.lines !== true) {
+            event.preventDefault() // it would press the pencil, which gets the focus
+            props.field.save()
+        }
+    }
+    // Another window or tab takes the focus too, but the field is then still the page's active element
+    const leave = (event: FocusEvent): void => {
+        if (document.activeElement !== event.currentTarget) {
+            props.field.save()
+        }
+    }
+    // An empty last line would otherwise have no height
+    const shown = (): string => props.field.text() === "" ? props.placeholder : props.field.text().replace(/\n$/, "\n ")
+    return (
+        <span class="in-place" classList={{ small: props.small === true }}>
+            <span aria-hidden="true">{shown()}</span>
+            <Show
+                when={props.lines} fallback={(
+                    <input
+                        ref={element => { props.field.input(element) }} data-cut aria-label={props.label} placeholder={props.placeholder} maxlength="200" autocomplete="off"
+                        value={props.field.text()} readOnly={props.field.busy()} onInput={event => { props.field.type(event.currentTarget.value) }} onKeyDown={press} onBlur={leave}
+                    />
+                )}
+            >
+                <textarea
+                    ref={element => { props.field.input(element) }} aria-label={props.label} placeholder={props.placeholder} maxlength="10000"
+                    value={props.field.text()} readOnly={props.field.busy()} onInput={event => { props.field.type(event.currentTarget.value) }} onKeyDown={press} onBlur={leave}
+                />
+            </Show>
+        </span>
+    )
+}

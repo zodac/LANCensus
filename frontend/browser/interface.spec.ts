@@ -40,16 +40,16 @@ test("a refresh loses neither an edit in progress nor the filters", async ({ pag
     const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:01", name: "Before" } })).json() as FoundDevice
     await page.clock.install()
     await page.goto(`/devices/${String(added.id)}`)
-    await page.getByRole("button", { name: "Edit", exact: true }).click()
-    await page.getByLabel("Name", { exact: true }).fill("AC/DC <b>speaker</b>")
     await pick(page, "Device type", "Phone")
+    await page.getByRole("button", { name: "Edit name" }).click()
+    await page.getByLabel("Name", { exact: true }).fill("AC/DC <b>speaker</b>")
     await request.patch(`/api/devices/${String(added.id)}`, { data: { name: "Changed elsewhere" } })
     const refreshed = page.waitForResponse("**/api/status")
     await page.clock.fastForward(16 * 60_000)
     await refreshed
     await expect(page.locator("h1")).toHaveText("Changed elsewhere")
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue("AC/DC <b>speaker</b>")
-    await page.getByRole("button", { name: "Save" }).click()
+    await page.keyboard.press("Enter")
     await expect(page.locator("h1")).toHaveText("AC/DC <b>speaker</b>")
 
     await page.getByRole("link", { name: "Devices", exact: true }).click()
@@ -150,16 +150,12 @@ test("a device's page shows its uptime, and it can be muted", async ({ page, req
 
     // Only if there is somewhere to send notifications to
     const notifications = page.getByRole("button", { name: "Notifications" })
-    await page.getByRole("button", { name: "Edit", exact: true }).click()
-    await expect(page.getByRole("button", { name: "Known" }).or(page.getByRole("button", { name: "New", exact: true }))).toBeVisible()
+    await expect(page.getByRole("button", { name: /^(Known|New): / })).toBeVisible()
     await expect(notifications).toHaveCount(0)
     await request.patch("/api/notifications", { data: { url: "http://127.0.0.1:1/notify/secret" } })
     await page.reload()
-    await page.getByRole("button", { name: "Edit", exact: true }).click()
     await expect(notifications).toHaveAttribute("aria-pressed", "true")
     await notifications.click()
-    await page.getByRole("button", { name: "Save" }).click()
-    await page.getByRole("button", { name: "Edit", exact: true }).click()
     await expect(notifications).toHaveAttribute("aria-pressed", "false")
     await request.patch("/api/notifications", { data: { url: "" } })
 
@@ -364,18 +360,18 @@ test("an expired session blocks everything until the next login", async ({ page,
     const [first] = await devices(request)
     await pretendToBe(page, { name: "Zoë", role: "admin" })
     await page.goto(`/devices/${String(first?.id)}`)
-    await page.getByRole("button", { name: "Edit", exact: true }).click()
+    await page.getByRole("button", { name: "Edit notes" }).click()
     await page.getByLabel("Notes").fill("Typed for a long time")
     const everything = /\/api\/(devices|status|device-types|owners|rooms)/
     await page.route(everything, route => route.fulfill({ status: 401, json: { error: "no" } }))
-    await page.getByRole("button", { name: "Save" }).click()
+    await page.keyboard.press("Tab")
     const expired = page.getByRole("alertdialog", { name: "Your session has expired" })
     await expect(expired).toBeVisible()
     await expect(expired.getByRole("link", { name: "Log in" })).toHaveAttribute("href", `/devices/${String(first?.id)}`)
     await page.keyboard.press("Escape")
     await page.keyboard.press("Escape")
     await expect(expired).toBeVisible()
-    await expect(page.getByRole("button", { name: "Save" }).click({ timeout: 500 })).rejects.toThrow()
+    await expect(page.getByRole("button", { name: "Delete" }).click({ timeout: 500 })).rejects.toThrow()
     problems.length = 0 // the browser itself reports the refusals
 
     // Logged in again in another tab: the edit is still there
