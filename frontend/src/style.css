@@ -332,7 +332,11 @@ input[type="number"].port {
     color: var(--new);
 }
 
-.pill.known,
+/* Not green, which is for a device that is online */
+.pill.known {
+    color: var(--accent);
+}
+
 .pill.notified {
     color: var(--online);
 }

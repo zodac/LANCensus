@@ -95,12 +95,12 @@ It opens with a short animation, except where the browser asks for reduced motio
    with a line below. **Enter** (but in the notes, where it is another line) or leaving the field saves it, and **Escape** doesn't. Another window
    or tab doesn't count as leaving it. Nothing is sent if nothing was changed. If it can't be saved, the field stays open with what was typed. A
    click on a label opens its list, and what is chosen there is saved. A missing label is always there for who may edit, as a grey, dashed "Device
-   type", "Owner" or "Room" (Decided), as no real label is dashed. The green "Known" turns to "New" and back, and after the labels **Notifications**
-   is green with a bell, or red with a crossed-out one if the device is muted. That one is left out without an Apprise address. The status can't be
-   changed. The empty name field shows what the device is called without one. The empty vendor field shows the scanned one. So does the one of the
-   DNS name, which is above the IP, or beside the box's label if there is none yet. The boxes are all as high as the one with the most lines, and
-   none is kept free (Decided). A green "Saved" beside **Delete** fades after 10 seconds (Decided). A viewer sees none of the pencils or missing
-   labels.
+   type", "Owner" or "Room" (Decided), as no real label is dashed. The blue "Known" (not green, as "Online" beside it is (Decided)) turns to "New" and
+   back, and after the labels **Notifications** is green with a bell, or red with a crossed-out one if the device is muted. That one is left out
+   without an Apprise address. The status can't be changed. The empty name field shows what the device is called without one. The empty vendor field
+   shows the scanned one. So does the one of the DNS name, which is above the IP, or beside the box's label if there is none yet. The boxes are all as
+   high as the one with the most lines, and none is kept free (Decided). A green "Saved" beside **Delete** fades after 10 seconds (Decided). A viewer
+   sees none of the pencils or missing labels.
 4. **Delete**, a red trash can (Decided), asks without a dialog (Decided): **Confirm**, in the same red, and **Cancel** take its place and that of
    "Saved". **Cancel** covers all of **Delete**, so that a double click deletes nothing. **Confirm** then returns to the list. On a phone they are
    above the name, which can wrap.
