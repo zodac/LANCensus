@@ -45,7 +45,7 @@ test("a refresh loses neither an edit in progress nor the filters", async ({ pag
     await pick(page, "Device type", "Phone")
     await request.patch(`/api/devices/${String(added.id)}`, { data: { name: "Changed elsewhere" } })
     const refreshed = page.waitForResponse("**/api/status")
-    await page.clock.fastForward(61_000)
+    await page.clock.fastForward(16 * 60_000)
     await refreshed
     await expect(page.locator("h1")).toHaveText("Changed elsewhere")
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue("AC/DC <b>speaker</b>")

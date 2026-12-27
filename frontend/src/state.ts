@@ -9,7 +9,8 @@ import { messageOf } from "./format"
 // APP_TITLE: the server puts it into the page
 export const appTitle = document.title
 
-const REFRESH_EVERY = 60_000
+const LOOK_EVERY = 60_000
+const COMPLETE_EVERY = 15 * 60_000
 const RETRY_EVERY = 5000
 const SCAN_POLL_EVERY = 1000
 const STILL_FRESH = 10_000
@@ -21,10 +22,11 @@ interface State {
     owners: Label[]
     rooms: Label[]
     status: AppStatus | undefined
-    now: Date
+    now: Date // moves on every minute, also without an answer
+    devicesAt: Date // when the devices were last fetched
 }
 
-const [state, setState] = createStore<State>({ loaded: false, devices: [], deviceTypes: [], owners: [], rooms: [], status: undefined, now: new Date() })
+const [state, setState] = createStore<State>({ loaded: false, devices: [], deviceTypes: [], owners: [], rooms: [], status: undefined, now: new Date(), devicesAt: new Date() })
 export { state }
 
 // Why the last refresh failed, or "".
@@ -74,7 +76,7 @@ const readers: Record<Part, () => Promise<() => void>> = {
         const found = await get<Device[]>("/api/devices")
         return () => {
             setState("devices", reconcile(found))
-            setState("now", new Date())
+            setState({ now: new Date(), devicesAt: new Date() })
         }
     },
     deviceTypes: async () => {
@@ -99,6 +101,7 @@ const everything = Object.keys(readers) as Part[]
 let started = 0
 const applied: Record<Part, number> = { devices: 0, deviceTypes: 0, owners: 0, rooms: 0, status: 0 }
 let completeAt = 0 // when everything was last fetched, as Date.now() counts
+let scanShown: string | null | undefined // the end of the last scan that the devices on the page are from
 
 // Fetches again what can have changed: these parts, or everything, as also after a failure. An answer that a newer one has overtaken is dropped, as
 // it could undo an edit on the screen.
@@ -112,6 +115,9 @@ export async function refresh(...parts: Part[]): Promise<void> {
             for (const { part, apply } of answers.filter(one => turn > applied[one.part])) {
                 applied[part] = turn
                 apply()
+            }
+            if (wanted.includes("devices")) {
+                scanShown = state.status?.lastScan
             }
             if (wanted === everything) {
                 completeAt = Date.now()
@@ -127,22 +133,28 @@ export async function refresh(...parts: Part[]): Promise<void> {
     }
 }
 
-// All that shows of a hidden page is its title, with the number of new devices, and only a scan finds those.
-async function refreshHidden(): Promise<void> {
-    const before = state.status?.lastScan
+// Only a scan changes what most of the page shows, so the rest is only fetched again after one, and now and then for what somebody else changed.
+// All that shows of a hidden page is its title, with the number of new devices, and it fetches everything once it is visible again.
+async function lookForScan(): Promise<void> {
+    setState("now", new Date())
+    const visible = document.visibilityState === "visible"
+    if (!state.loaded || (visible && Date.now() - completeAt >= COMPLETE_EVERY)) {
+        await refresh()
+        return
+    }
     await refresh("status")
-    if (state.status?.lastScan !== before) {
+    if (state.status?.lastScan !== scanShown) {
         await refresh("devices")
     }
 }
 
 function keepFresh(): void {
     const refreshNow = (): void => {
-        setNextTry(Date.now() + REFRESH_EVERY)
-        void (document.visibilityState === "hidden" && state.loaded ? refreshHidden() : refresh())
+        setNextTry(Date.now() + LOOK_EVERY)
+        void lookForScan()
     }
     refreshNow()
-    setInterval(refreshNow, REFRESH_EVERY)
+    setInterval(refreshNow, LOOK_EVERY)
     // A phone stops the timer while the page is hidden. Not after a short look at another tab, unless something is wrong
     document.addEventListener("visibilitychange", () => {
         const outdated = Date.now() - completeAt >= STILL_FRESH || refreshProblem() !== "" || signedOut()

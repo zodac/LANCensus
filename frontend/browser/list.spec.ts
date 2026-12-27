@@ -125,7 +125,7 @@ test("no page and no refresh changes the columns' widths, but opening the table 
 
     vendor = "A vendor with a name that is a lot longer than it was before"
     status = "unknown"
-    await page.clock.runFor(61_000)
+    await page.clock.fastForward(16 * 60_000)
     await expect(rows.first().locator("td.vendor")).toHaveText(vendor)
     await expect(rows.first().locator("td.status")).toHaveText("Unknown")
     expect(await widths()).toEqual(before)

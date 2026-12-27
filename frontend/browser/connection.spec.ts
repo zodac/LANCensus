@@ -62,6 +62,47 @@ test("a change fetches only what it can have changed, and coming back at once fe
     await request.delete(`/api/rooms/${String(room.id)}`)
 })
 
+test("each minute a page asks for the status, for the devices once a scan has finished, and for everything after 15 minutes", async ({ page }) => {
+    let lastScan = "2026-01-02T03:04:05Z"
+    let name = "Before"
+    await page.route("**/api/status", async route => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...await response.json() as object, lastScan } })
+    })
+    const lastSeen = new Date().toISOString()
+    await page.route("**/api/devices", async route => {
+        const response = await route.fetch()
+        const [first] = await response.json() as object[]
+        await route.fulfill({ response, json: [{ ...first, name, lastSeen }] })
+    })
+    await page.clock.install()
+    await page.goto("/")
+    const shown = page.locator("tbody:not(.hidden-row) tr .name")
+    await expect(shown).toHaveText("Before")
+    const asked: string[] = []
+    page.on("requestfinished", one => {
+        const { pathname } = new URL(one.url())
+        if (pathname.startsWith("/api/")) {
+            asked.push(pathname)
+        }
+    })
+    name = "After"
+    for (let minute = 1; minute <= 3; minute++) {
+        await page.clock.runFor(60_000)
+        await expect.poll(() => asked).toEqual(Array.from({ length: minute }, () => "/api/status"))
+    }
+    await expect(page.locator("tbody:not(.hidden-row) td.lastSeen")).toHaveText("3 minutes ago") // which needs no request
+    await expect(shown).toHaveText("Before")
+    lastScan = "2026-01-02T03:09:05Z"
+    asked.length = 0
+    await page.clock.runFor(60_000)
+    await expect(shown).toHaveText("After")
+    await expect.poll(() => asked).toEqual(["/api/status", "/api/devices"])
+    asked.length = 0
+    await page.clock.fastForward(12 * 60_000)
+    await expect.poll(() => [...asked].sort()).toEqual(["/api/device-types", "/api/devices", "/api/owners", "/api/rooms", "/api/status"])
+})
+
 test("a hidden tab only asks for the status, and for the devices once a scan has finished", async ({ page }) => {
     let lastScan = "2026-01-02T03:04:05Z"
     let known = true
@@ -80,7 +121,12 @@ test("a hidden tab only asks for the status, and for the devices once a scan has
     await expect(page).toHaveTitle("Tom & Jerry")
     await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "hidden" }) })
     const asked: string[] = []
-    page.on("request", one => asked.push(new URL(one.url()).pathname))
+    page.on("request", one => {
+        const { pathname } = new URL(one.url())
+        if (pathname.startsWith("/api/")) {
+            asked.push(pathname)
+        }
+    })
     known = false
     await page.clock.runFor(60_000)
     await expect.poll(() => asked).toEqual(["/api/status"])

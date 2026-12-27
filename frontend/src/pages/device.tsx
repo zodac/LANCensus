@@ -440,7 +440,7 @@ export function DevicePage(props: { id: number }): JSX.Element {
     const [uptime, setUptime] = createSignal<{ id: number, value: Uptime }>()
     const uptimeOf = (id: number): Uptime | undefined => uptime()?.id === id ? uptime()?.value : undefined
     // With each refresh of the list, which has no uptime. That one also reports when the server can't be reached
-    const refreshed = (): { id: number | undefined, at: Date } => ({ id: device()?.id, at: state.now })
+    const refreshed = (): { id: number | undefined, at: Date } => ({ id: device()?.id, at: state.devicesAt })
     createEffect(on(refreshed, ({ id }) => {
         if (id !== undefined) {
             get<{ uptime: Uptime }>(`/api/devices/${String(id)}`).then(found => setUptime({ id, value: found.uptime }), () => undefined)

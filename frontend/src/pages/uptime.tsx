@@ -46,7 +46,7 @@ export function UptimePanel(props: { uptime: Uptime | undefined }): JSX.Element 
     const [days, setDays] = createSignal(30)
     const percent = (of: number): string => props.uptime ? percentText(props.uptime.percentages.find(one => one.days === of)?.percent) : "…"
     const chosen = createMemo(() => windows.find(one => one.days === days()) ?? windows[0])
-    const all = createMemo(() => blocks(props.uptime ?? { timeline: [], failures: [] }, days(), chosen()?.hours ?? 1, state.now))
+    const all = createMemo(() => blocks(props.uptime ?? { timeline: [], failures: [] }, days(), chosen()?.hours ?? 1, state.devicesAt))
     const drawn = createMemo(() => barKinds.filter(kind => all().some(block => block.status === kind)))
     const times = (index: number): string => {
         const at = (milliseconds = 0): string => exact(new Date(milliseconds).toISOString())

@@ -11,7 +11,7 @@
   width changes gradually (Decided). The browser remembers both. On a phone it is hidden behind a menu button instead.
 - **Top bar:** devices online out of the total, a "new" count, **Scan now**, a button for dark or light mode, and the signed-in user with a
   sign-out menu. On a narrow phone **Scan now** is only its icon. A failed scan shows below it on every page. So does a server that can't be
-  reached, with a countdown to the next try: the refresh of every minute, or 5 seconds later while the app is starting (Decided). It scrolls
+  reached, with a countdown to the next try: the request of every minute, or 5 seconds later while the app is starting (Decided). It scrolls
   away with the page (Decided).
 - **Moving between pages:** the devices, labels, settings and API open with the animation of a [device's page](#device-page), but shorter (Decided).
 - **Tooltips** are the app's own everywhere, in 15 pixels, as the browser's are small, and missing on a phone and from the keyboard (Decided). They
@@ -64,7 +64,7 @@ ticks one page. The table takes the whole width of the window. No column is wide
 (Decided). All columns fit from 1280 pixels, for which the vendor is the first to be cut short, with the whole one on hover (Decided). In a narrower
 window it scrolls inside its panel. The columns are as wide as the longest text of all devices needs, also of those that are filtered out or on
 another page. They only change when somebody resizes them, the table is opened again, or the window's size does (Decided), and not with a page, a
-filter or the refresh of every minute: what got longer meanwhile wraps or is cut short. One invisible row does that, whose cells have the few widest
+filter or a refresh: what got longer meanwhile wraps or is cut short. One invisible row does that, whose cells have the few widest
 texts of their column. A phone has the same columns and menu, and the page itself never scrolls sideways.
 
 ## Device page
