@@ -2,7 +2,7 @@ import { batch, createEffect, createMemo, createSignal, createUniqueId, For, Mat
 import { unwrap } from "solid-js/store"
 import { change, post, type Device, type Label } from "../api"
 import { tracks } from "../columns"
-import { countDevices, deviceTypeOf, displayName, linkedDnsName, mainMac, menuChoices, narrow, openPortsText, ownerOf, pageOf, pageSizes, roomOf, search, sortDevices, UNNAMED, usableFilters, usualPageSize, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
+import { countDevices, deviceTypeOf, displayName, linkedDnsName, mainMac, menuChoices, narrow, ownerOf, pageOf, pageSizes, roomOf, search, sortDevices, UNNAMED, usableFilters, usualPageSize, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
 import { count, exact, macText } from "../format"
 import { Icon } from "../icons"
 import { Ago, Choice, DeviceTypeIcon, Field, FormDialog, LabelPill, NamedAddress, NewBadge, Pager, StatusPill } from "../parts"
@@ -13,7 +13,7 @@ import { textWidth } from "../text-width"
 import { lessMotion } from "../theme"
 import { DeleteDialog, describe } from "./delete-dialog"
 import { Pick } from "./pick"
-import { PortLinks, portScanText } from "./port-scan"
+import { OpenPorts } from "./port-scan"
 import { Hours } from "./uptime"
 import { ColumnHeaders, ColumnMenu } from "./table-header"
 
@@ -183,11 +183,7 @@ function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?
         vendor: () => <span data-cut>{vendorsOf(props.device)[0]}</span>,
         openPorts: () => (
             <Show when={props.device.portScan}>
-                {scan => (
-                    <span data-tip={`${openPortsText(props.device)}. ${portScanText(scan())}`} classList={{ quiet: scan().open.length === 0 }}>
-                        <Show when={scan().open.length > 0} fallback="None"><PortLinks ip={props.device.ip} ports={scan().open} /></Show>
-                    </span>
-                )}
+                {scan => <OpenPorts device={props.device} scan={scan()} />}
             </Show>
         ),
         status: () => <StatusPill status={props.device.status} />,

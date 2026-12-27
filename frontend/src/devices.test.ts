@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Device, Mac } from "./api"
-import { countDevices, displayName, dnsNameOf, hasSeveralAddresses, linkedDnsName, mainMac, menuChoices, narrow, openPortsText, pageOf, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
+import { countDevices, displayName, dnsNameOf, hasSeveralAddresses, joinPorts, linkedDnsName, mainMac, menuChoices, narrow, openPortsText, pageOf, search, searchLabels, sortDevices, targetsOf, usableFilters, vendorsOf, widest, type Column, type Filters, type Labels } from "./devices"
 import { ago, lasting } from "./format"
 
 const labels = {
@@ -233,7 +233,20 @@ test("open ports are sorted by how many there are, and devices never scanned com
     const scanned = (id: number, open: number[]): Device => device(id, { portScan: { at: "2026-01-01T00:00:00Z", from: 1, to: 1024, open } })
     const all = [device(1), scanned(2, []), scanned(3, [80]), scanned(4, [22, 443])]
     expect(all.map(openPortsText)).toEqual(["", "None", "80", "22, 443"])
+    const everyOther = (count: number): string => {
+        const open = Array.from({ length: count }, (_, index) => 2 * index + 1)
+        return openPortsText({ ...device(5), portScan: { at: "", from: 1, to: 65535, open } })
+    }
+    expect(everyOther(50)).toMatch(/, 97, 99$/)
+    expect(everyOther(32768)).toMatch(/, 97, 99 and 32,718 more$/)
     const sorted = (descending: boolean): number[] => ids(sortDevices(all, { column: "openPorts", descending }, labels))
     expect(sorted(false)).toEqual([4, 3, 2, 1])
     expect(sorted(true)).toEqual([2, 3, 4, 1])
+})
+
+test("three or more neighbouring ports are joined to a range", () => {
+    expect(joinPorts([])).toEqual([])
+    expect(joinPorts([22, 80, 81, 443])).toEqual([22, 80, 81, 443])
+    expect(joinPorts([1, 2, 3, 80, 8000, 8001, 8002, 8003, 65534, 65535])).toEqual(["1–3", 80, "8000–8003", 65534, 65535])
+    expect(joinPorts(Array.from({ length: 65535 }, (_, index) => index + 1))).toEqual(["1–65535"])
 })

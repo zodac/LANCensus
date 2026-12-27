@@ -9,8 +9,9 @@ filtering, sorting and counting, from the one list of devices.
 `backend/internal/web/openapi.json` describes all of it, by hand, for the [API page](interface.md#api-page). Change it with the API: the tests compare
 it with every route, and with the requests and answers of the other tests.
 
-A port scan answers with a line of JSON for each open port as it is found, then `{"done": true, "saved": true}`. `saved` is false
-if the device isn't online. Closing the request stops it. Viewers can't scan, but see the saved ports in the list, as they do every other detail.
+A port scan answers with a line of JSON for each open port as it is found, `{"checked": 12400}` about once a second with how many ports are
+done, then `{"done": true, "saved": true}`. `saved` is false if the device isn't online. Closing the request stops it. Viewers can't scan, but see
+the saved ports in the list, as they do every other detail.
 
 There is no list of the routes here. Read the one you need, such as with
 `jq '.paths["/api/devices/{id}"]' backend/internal/web/openapi.json`, and never the whole file. What it leaves out:

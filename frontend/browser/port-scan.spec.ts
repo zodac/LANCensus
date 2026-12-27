@@ -66,6 +66,72 @@ test("every port is scanned by default, and a wrong range is refused", async ({ 
     expect(sent).toBe(1)
 })
 
+test("a scan that runs shows how far it is", async ({ page, request }) => {
+    // Answers in part, and then goes on until it is stopped
+    await page.addInitScript(() => {
+        const real = window.fetch
+        window.fetch = (input, init): Promise<Response> => {
+            if (!(typeof input === "string" && input.endsWith("/port-scan"))) {
+                return real(input, init)
+            }
+            const body = new ReadableStream<Uint8Array>({
+                start(controller): void {
+                    controller.enqueue(new TextEncoder().encode('{"checked":200}\n{"port":22}\n{"checked":12400}\n'))
+                    init?.signal?.addEventListener("abort", () => { controller.error(new DOMException("Stopped", "AbortError")) })
+                },
+            })
+            return Promise.resolve(new Response(body))
+        }
+    })
+    const wifi = (await devices(request)).find(device => device.ip === process.env["WIFI_IP"])
+    await page.goto(`/devices/${String(wifi?.id)}`)
+    await page.getByRole("button", { name: "Scan ports" }).click()
+    await expect(page.getByText("12,400 of 65,535 (18%)")).toBeVisible()
+    await expect(page.getByRole("status").filter({ hasText: "Scanning" })).toHaveText("Scanning ports 1 to 65535…")
+    await page.getByRole("button", { name: "Stop" }).click()
+    await expect(page.getByText("Stopped. Nothing was saved.")).toBeVisible()
+    await expect(page.locator(".port-progress")).toHaveCount(0)
+
+    await page.goto("/settings")
+    await page.getByRole("button", { name: "Scan all devices" }).click()
+    await expect(page.locator(".port-progress")).toHaveText("18%")
+    await page.getByRole("button", { name: "Stop" }).click()
+    await expect(page.locator(".port-progress")).toHaveCount(0)
+})
+
+test("a device with very many open ports is still quick and small", async ({ page, request }) => {
+    const wifi = (await devices(request)).find(device => device.ip === process.env["WIFI_IP"])
+    // Every other one, as neighbours are joined to a range
+    const portScan = { at: "2026-01-01T00:00:00Z", from: 1, to: 65535, open: Array.from({ length: 32768 }, (_, index) => 2 * index + 1) }
+    await page.route(/\/api\/devices(\/\d+)?$/, async route => {
+        const response = await route.fetch()
+        const found = await response.json() as { id: number } | Array<{ id: number }>
+        const change = (device: { id: number }): object => device.id === wifi?.id ? { ...device, portScan } : device
+        await route.fulfill({ response, json: Array.isArray(found) ? found.map(change) : change(found) })
+    })
+    await page.goto("/")
+    const cell = page.locator("tbody:not(.hidden-row) td.openPorts").filter({ hasText: "1, 3, 5" })
+    await expect(cell.getByRole("link")).toHaveCount(20)
+    await cell.locator("span").hover()
+    const tooltip = page.getByRole("tooltip")
+    await expect(tooltip).toContainText("97, 99 and 32,718 more. Last scan: ports 1 to 65535, ")
+    expect((await tooltip.boundingBox())?.height).toBeLessThan(200)
+
+    await page.goto(`/devices/${String(wifi?.id)}`)
+    const ports = page.locator(".ports")
+    await expect(ports).toContainText("65533, 65535")
+    await expect(ports.getByRole("link")).toHaveCount(1000)
+    expect((await ports.boundingBox())?.height).toBeLessThanOrEqual(200)
+    expect(await ports.evaluate(box => box.scrollHeight)).toBeGreaterThan(10_000)
+
+    // All of the ports are found by one scan
+    const lines = Array.from({ length: 65535 }, (_, index) => index + 1).map(port => `{"port":${String(port)}}\n`).join("")
+    await page.route("**/port-scan", route => route.fulfill({ body: `${lines}{"done":true,"saved":false}\n` }))
+    await page.getByRole("button", { name: "Scan ports" }).click()
+    await expect(page.getByText("Finished: 65535 open ports.")).toBeVisible()
+    await expect(ports).toHaveText("1–65535")
+})
+
 test("the ports of all devices are scanned from the settings, and shown in a column that appears once a port is open", async ({ page }) => {
     await page.goto("/settings")
     const panel = page.locator(".panel", { has: page.getByRole("heading", { name: "Port Scan" }) })
@@ -120,7 +186,7 @@ test("the column of open ports is hidden until a device has one, and can be hidd
 })
 
 test("a device with many open ports keeps them on one line, and takes little room", async ({ page }) => {
-    const open = Array.from({ length: 60 }, (_, index) => 8000 + index)
+    const open = Array.from({ length: 60 }, (_, index) => 8000 + 2 * index)
     await page.route("**/api/devices", async route => {
         const response = await route.fetch()
         const found = await response.json() as object[]
@@ -129,7 +195,7 @@ test("a device with many open ports keeps them on one line, and takes little roo
     })
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.goto("/")
-    const full = page.locator("tbody:not(.hidden-row) td.openPorts").filter({ hasText: "8000, 8001" })
+    const full = page.locator("tbody:not(.hidden-row) td.openPorts").filter({ hasText: "8000, 8002" })
     const box = await full.boundingBox()
     expect(box?.height).toBeLessThan(40)
     expect(box?.width).toBeLessThan(250)

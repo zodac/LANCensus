@@ -7,6 +7,7 @@
 
 - A device without a name is now shown by its DNS name, if it has one, instead of **Unnamed device** (also on the device page)
 - Added an **Open ports** column, with what the last port scans found (it appears once a device has an open port)
+- Three or more neighbouring open ports are shown as a range, such as `8000–8059` (also on the device page)
 - An IP address without a DNS name is no longer cut short when other devices have one
 
 ## Device Page
@@ -17,11 +18,13 @@
 - The open ports found by a port scan can now be copied as text, such as `22, 80, 443`
 - The result of a port scan is now saved, and shown with the time of the scan
 - A port scan now covers every port (`1` to `65535`) by default, instead of `1` to `1024`
+- A long list of open ports is now shown in a box that scrolls
+- A running port scan now shows how many ports have been checked
 - Labels that aren't set are now always shown, so they can be set quickly
 
 ## Settings
 
-- The ports of all online devices can now be scanned at once
+- The ports of all online devices can now be scanned at once, with the progress of each device
 
 ## Miscellaneous
 

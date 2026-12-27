@@ -95,9 +95,31 @@ export function scannedVendors(device: Device): string[] {
     return [...new Set(found)]
 }
 
+export const MANY_PORTS = 50 // or ranges. More than these don't fit in a tooltip, and scroll on the device's page
+const LEAST_IN_RANGE = 3 // two neighbours are no longer as single ports, which have links
+
+// Sorted ports, with neighbours joined to a range such as "8000–8059".
+export function joinPorts(ports: number[]): Array<number | string> {
+    const joined: Array<number | string> = []
+    for (let start = 0, end = 0; start < ports.length; start = end) {
+        const first = ports[start] ?? 0
+        do {
+            end++
+        } while (ports[end] === first + end - start)
+        if (end - start < LEAST_IN_RANGE) {
+            joined.push(...ports.slice(start, end))
+        } else {
+            joined.push(`${String(first)}–${String(ports[end - 1])}`)
+        }
+    }
+    return joined
+}
+
 // "" if they were never scanned.
 export function openPortsText(device: Device): string {
-    return device.portScan === null ? "" : device.portScan.open.join(", ") || "None"
+    const open = joinPorts(device.portScan?.open ?? [])
+    const more = open.length > MANY_PORTS ? ` and ${(open.length - MANY_PORTS).toLocaleString("en")} more` : ""
+    return device.portScan === null ? "" : open.slice(0, MANY_PORTS).join(", ") + more || "None"
 }
 
 export function deviceTypeOf(device: Device, deviceTypes: DeviceType[]): DeviceType | undefined {

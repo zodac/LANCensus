@@ -69,8 +69,9 @@ type portRequest struct {
 	from, to uint16
 }
 
-// scanPorts answers with a line of JSON for each open port as it is found, then one that says it finished, and whether the result
-// was saved. Closing the request stops it, and then nothing is.
+// scanPorts answers with a line of JSON for each open port as it is found, and now and then one with how many ports were
+// checked. The last one says that it finished, and whether the result was saved. Closing the request stops it, and then
+// nothing is.
 func (a *API) scanPorts(w http.ResponseWriter, r *http.Request) {
 	wanted, err := a.portsToScan(r)
 	if err != nil {
@@ -92,6 +93,8 @@ func (a *API) scanPorts(w http.ResponseWriter, r *http.Request) {
 	if err := a.Ports.Scan(r.Context(), wanted.ip, wanted.from, wanted.to, func(port uint16) {
 		open = append(open, port)
 		send(map[string]uint16{"port": port})
+	}, func(ports int) {
+		send(map[string]int{"checked": ports})
 	}); err != nil {
 		return
 	}

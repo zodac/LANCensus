@@ -425,7 +425,7 @@
         },
         "responses": {
           "200": {
-            "description": "A line of JSON for each open port as it is found, and then `{\"done\": true, \"saved\": true}`",
+            "description": "A line of JSON for each open port as it is found, about once a second one with how many ports were checked, and then `{\"done\": true, \"saved\": true}`",
             "content": {
               "application/x-ndjson": {
                 "schema": {
@@ -433,6 +433,10 @@
                   "properties": {
                     "port": {
                       "type": "integer"
+                    },
+                    "checked": {
+                      "type": "integer",
+                      "description": "How many ports of the range were checked so far"
                     },
                     "done": {
                       "type": "boolean"
@@ -443,7 +447,7 @@
                     }
                   }
                 },
-                "example": "{\"port\":80}\n{\"done\":true,\"saved\":true}\n"
+                "example": "{\"port\":80}\n{\"checked\":12400}\n{\"done\":true,\"saved\":true}\n"
               }
             }
           },

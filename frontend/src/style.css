@@ -1412,7 +1412,7 @@ td .mono {
 }
 
 /* On one line, however many there are */
-td[class="openPorts"] span {
+.open-ports {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1420,7 +1420,7 @@ td[class="openPorts"] span {
 }
 
 /* A device with many must not take the room of the other columns. Dragging the header still makes it wider */
-.hidden-row td[class="openPorts"] span {
+.hidden-row .open-ports {
     max-width: 220px;
 }
 
@@ -1779,6 +1779,10 @@ dt {
     white-space: pre-wrap;
 }
 
+.port-progress {
+    font-variant-numeric: tabular-nums;
+}
+
 .tool {
     display: flex;
     flex-wrap: wrap;
@@ -1813,6 +1817,14 @@ dt {
     width: 100%;
     line-height: 1.8;
     word-spacing: 4px;
+}
+
+.ports.many {
+    max-height: 200px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow-y: auto;
 }
 
 .last-port-scan {

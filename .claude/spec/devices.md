@@ -38,6 +38,8 @@ the settings, gets the next preset.
   ports are links, in one line of text with commas, so that they can be copied. It takes a device ID, never an address, and the device's address
   must be in a subnet that is being scanned, as a restored backup can hold any address. So the app can't be used to probe other machines. Stopping
   the app stops it.
+- **While it runs**, it shows how many ports the server has checked, such as "12,400 of 65,535 (18%)", and only the percentage in a scan of all
+  devices (Decided). A clock or moving dots would go on even if the scan hung. Screen readers aren't told of each change.
 - **Its result is saved** (Decided). A finished scan replaces the open ports in its own range and leaves the others (Decided), so these can be older
   than the date shown, which is the last scan's. One that was stopped or cut off saves nothing. Nor does one of a device that isn't online: nothing
   answers there, or another device has the address by now. Merging keeps the result of the device that is kept, and a device that is split off

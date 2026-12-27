@@ -184,14 +184,22 @@ export async function change(method: Method, path: string, body?: object): Promi
     await send(method, path, body)
 }
 
-// Calls onPort for each open port as it is found. The result of a scan that got to its end is saved if the device is online.
-export async function scanPorts(id: number, range: PortRange, signal: AbortSignal, onPort: (port: number) => void): Promise<"saved" | "not saved" | "cut off"> {
+interface PortScanEvents {
+    port?(port: number): void // an open one
+    checked?(ports: number): void // how many are done, about once a second
+}
+
+// Tells of each open port as it is found, and of how far the scan is. The result of a scan that got to its end is saved if the device is online.
+export async function scanPorts(id: number, range: PortRange, signal: AbortSignal, on: PortScanEvents): Promise<"saved" | "not saved" | "cut off"> {
     const response = await send("POST", `/api/devices/${String(id)}/port-scan`, range, signal)
     let result: "saved" | "not saved" | "cut off" = "cut off"
     for await (const line of lines(response)) {
-        const { port, done, saved } = JSON.parse(line) as { port?: number, done?: boolean, saved?: boolean }
+        const { port, checked, done, saved } = JSON.parse(line) as { port?: number, checked?: number, done?: boolean, saved?: boolean }
         if (port !== undefined) {
-            onPort(port)
+            on.port?.(port)
+        }
+        if (checked !== undefined) {
+            on.checked?.(checked)
         }
         if (done === true) {
             result = saved === true ? "saved" : "not saved"

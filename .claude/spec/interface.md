@@ -62,9 +62,11 @@ owner or room column is hidden while no device at all has one, whatever the filt
 can't be hidden. A hidden IP or vendor is still searched.
 
 The **Open ports** column is hidden in the same way until a [port scan](devices.md#network-tools) finds one on any device (Decided). It has them as
-links on one line, which is cut short, "None" if none was open, and nothing if the device was never scanned. All of them, with the range and time of
-the last scan, show on hover. It sorts by how many there are. While it shows, long labels and vendors are cut a little shorter in a window of 1280
-pixels, so that every column still fits.
+links on one line, which is cut short, "None" if none was open, and nothing if the device was never scanned. Three or more neighbours are joined to a
+range without a link, such as "8000–8059", also on the device page (Decided). On hover it shows the first 50 ports or ranges, and how many more there
+are (Decided), with the range and time of the last scan. The device page puts more than 50 of them in a box that scrolls, with all of them (Decided).
+As a device can have thousands, a cell draws only 20 links and the device page 1000, with the others as text. It sorts by how many there are. While it
+shows, long labels and vendors are cut a little shorter in a window of 1280 pixels, so that every column still fits.
 
 "New" means that nobody has confirmed the device yet. Clicking the badge does, and removes it. Ticking rows shows a bar with **Merge** and **Delete**,
 which only ever act on ticked rows that the filters show. These can be on other pages too, which the bar counts. The box in the header ticks one page.
