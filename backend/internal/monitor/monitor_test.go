@@ -230,6 +230,19 @@ func TestScansAreLogged(t *testing.T) {
 	}
 }
 
+func TestAnAnswerCountsForAnHourAtMost(t *testing.T) {
+	for _, test := range []struct{ interval, want time.Duration }{
+		{5 * time.Minute, 5*time.Minute + 4*time.Second}, // with the time that a round takes
+		{24 * time.Hour, time.Hour},
+	} {
+		m := New(nil, &fakeNetwork{}, Options{Interval: schedule.Every(test.interval), Missed: 3})
+		m.duration = 4 * time.Second
+		if got := m.Rules().Interval; got != test.want {
+			t.Errorf("every %s: an answer counts for %s, want %s", test.interval, got, test.want)
+		}
+	}
+}
+
 func TestIntervalChangesWhileWaiting(t *testing.T) {
 	network := &fakeNetwork{}
 	m, _ := newMonitor(t, network, nil)

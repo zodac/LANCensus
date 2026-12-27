@@ -65,6 +65,23 @@ func TestInvalid(t *testing.T) {
 	}
 }
 
+func TestInterval(t *testing.T) {
+	for _, test := range []struct {
+		schedule, now string
+		want          time.Duration
+	}{
+		{"2m", "2026-01-05 10:00", 2 * time.Minute},
+		{"*/15 * * * *", "2026-01-05 10:07", 15 * time.Minute},
+		{"@daily", "2026-01-05 10:00", 24 * time.Hour},
+		{"0 9-17 * * *", "2026-01-05 17:30", time.Hour}, // not the night
+		{"0 9-17 * * *", "2026-01-05 16:30", time.Hour}, // the night is the first gap
+	} {
+		if got := parse(t, test.schedule).Interval(at(t, test.now)); got != test.want {
+			t.Errorf("%s at %s: got %s, want %s", test.schedule, test.now, got, test.want)
+		}
+	}
+}
+
 func TestGrace(t *testing.T) {
 	const round = 4 * time.Second
 	for _, test := range []struct {

@@ -11,6 +11,8 @@
 - [Features](#features)
     - [Device List](#device-list)
     - [Device Page](#device-page)
+    - [Network Scans](#network-scans)
+    - [Port Scans](#port-scans)
     - [Labels](#labels)
     - [Notifications](#notifications)
     - [API](#api)
@@ -34,8 +36,8 @@
 
 ## Introduction
 
-LANCensus is a small, self-hosted device inventory for a home network. It scans your network for connected devices, and stores uptime stats for each.
-You can name and categorise devices, and configure notifications for changes to your network.
+[LANCensus](https://github.com/zodac/LANCensus) is a small, self-hosted device inventory for a home network. It scans your network for connected
+devices, and stores uptime stats for each. You can name and categorise devices, and configure notifications for changes to your network.
 
 <!-- The images come from the `readme-assets` release, which .github/workflows/readme-assets.yml refreshes after every release -->
 <p align="center">
@@ -78,14 +80,26 @@ Many home routers don't know these names. Set `ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES
 Apple devices, TVs, printers and NAS devices answer with a name such as `iPad.local`. A Linux machine usually needs `avahi-daemon`.
 These names aren't links, as your DNS server doesn't know them.
 
-The 'uptime' option shows how frequently the device was online and available over a period of time.
-
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="https://github.com/zodac/LANCensus/releases/download/readme-assets/device-light.png">
     <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/device-dark.png" alt="A device's page, with its uptime, addresses, notes and network tools" width="800">
   </picture>
 </p>
+
+### Network Scans
+
+LANCensus asks every address on your network for a reply, every 5 minutes by default (`SCAN_INTERVAL`). A device is considered 'online' as
+soon as it responds. However, since some requests might be missed intermittently (due to sleeping phones, or a weak Wi-Fi signal, for example), we
+only mark a device as 'offline' after it misses 3 scans in a row (`OFFLINE_AFTER_MISSED_SCANS`).
+
+For a device, its uptime is a visualisation of how frequently the device was online. Since a scan is only one moment in time, we assume that a
+device that responds stays 'online' until the next scan is due (for an hour at most). Time when LANCensus wasn't running, or failed to scan, isn't counted.
+
+### Port Scans
+
+For each device, you may scan it for open TCP ports from its page (or scan all online devices in the **Settings** page). Port scans are not scheduled, and
+must be run manually. The results are saved, and shown for each device.
 
 ### Labels
 

@@ -45,7 +45,8 @@ type Period struct {
 }
 
 // Uptime returns a device's uptime. One with several MACs is online while any of them is. A target that is being scanned counts as
-// covered up to now, and not only up to its last scan.
+// covered up to now, and not only up to its last scan. An answer counts until the next scan was due, as a scan only sees a moment: one that
+// went offline was online for some time after its last answer, and before its first.
 func (s *Store) Uptime(ctx context.Context, id int64, now time.Time, rules Rules) (Uptime, error) {
 	rows, err := s.pool.Query(ctx, `
 		WITH mac AS (
@@ -57,14 +58,14 @@ func (s *Store) Uptime(ctx context.Context, id int64, now time.Time, rules Rules
 			WHERE c.covered_from <= $2
 		), online AS (
 			SELECT covered.times * coalesce((
-				SELECT range_agg(tstzrange(p.online_from, coalesce(p.online_until, $2)))
+				SELECT range_agg(tstzrange(p.online_from, coalesce(p.online_until + $5::interval, $2)))
 				FROM mac m JOIN presence p ON p.mac = m.mac WHERE p.online_from <= $2), '{}') AS times
 			FROM covered
 		)
 		SELECT 'online', lower(t), upper(t) FROM online, unnest(online.times) t
 		UNION ALL
 		SELECT 'offline', lower(t), upper(t) FROM covered, online, unnest(covered.times - online.times) t
-		ORDER BY 2`, id, now, now.Add(-rules.Grace), now.Add(-time.Duration(uptimeDays[len(uptimeDays)-1])*day))
+		ORDER BY 2`, id, now, now.Add(-rules.Grace), now.Add(-time.Duration(uptimeDays[len(uptimeDays)-1])*day), rules.Interval)
 	if err != nil {
 		return Uptime{}, fmt.Errorf("read the uptime: %w", err)
 	}
@@ -126,8 +127,8 @@ func wholeHour(now time.Time) time.Time {
 }
 
 // readHours tells for each of the last whole hours whether a device was online, even for a single scan, and whether it was also offline for
-// a part of it, or whether scans failed in an hour of which nothing else is known. Nil reads all devices.
-func readHours(ctx context.Context, tx pgx.Tx, id *int64, now, limit time.Time) (lastHours, error) {
+// a part of it, or whether scans failed in an hour of which nothing else is known. An answer counts as long as in Uptime. Nil reads all devices.
+func readHours(ctx context.Context, tx pgx.Tx, id *int64, now time.Time, rules Rules) (lastHours, error) {
 	start := wholeHour(now).Add(-hoursShown * time.Hour) // the current hour is still being scanned, so it isn't shown
 	// The offline rows are all the time that was scanned, which presence then overrules
 	rows, err := tx.Query(ctx, `
@@ -139,15 +140,16 @@ func readHours(ctx context.Context, tx pgx.Tx, id *int64, now, limit time.Time) 
 			SELECT FROM mac_address a JOIN coverage c ON c.target = a.target WHERE a.mac = m.mac AND c.covered_until >= $3)
 			THEN $2 ELSE m.last_seen END, p.online_from)
 		FROM device_mac m JOIN presence p ON p.mac = m.mac
-		WHERE ($1::bigint IS NULL OR m.device_id = $1) AND (p.online_until IS NULL OR p.online_until >= $4)
+		WHERE ($1::bigint IS NULL OR m.device_id = $1) AND (p.online_until IS NULL OR p.online_until >= $5)
 		UNION ALL
 		SELECT m.device_id, 'failed', greatest(f.failed_from, m.tracked_from), CASE WHEN f.failed_until >= $3 THEN $2 ELSE f.failed_until END
 		FROM device_mac m`+failed+`
-		WHERE ($1::bigint IS NULL OR m.device_id = $1) AND f.failed_until >= $4 AND m.tracked_from IS NOT NULL`, id, now, limit, start)
+		WHERE ($1::bigint IS NULL OR m.device_id = $1) AND f.failed_until >= $4 AND m.tracked_from IS NOT NULL`,
+		id, now, now.Add(-rules.Grace), start, start.Add(-rules.Interval))
 	if err != nil {
 		return nil, err
 	}
-	scanned, online, failures := map[int64][]Period{}, map[int64][]Period{}, map[int64][]Period{}
+	coverage, scanned, online, failures := map[int64][]Period{}, map[int64][]Period{}, map[int64][]Period{}, map[int64][]Period{}
 	var (
 		deviceID int64
 		p        Period
@@ -164,10 +166,15 @@ func readHours(ctx context.Context, tx pgx.Tx, id *int64, now, limit time.Time) 
 		scanned[deviceID] = append(scanned[deviceID], p)
 		if p.Status == Online {
 			online[deviceID] = append(online[deviceID], p)
+		} else {
+			coverage[deviceID] = append(coverage[deviceID], p)
 		}
 		return nil
 	}); err != nil {
 		return nil, err
+	}
+	for id := range online {
+		online[id] = append(online[id], credits(online[id], coverage[id], rules.Interval)...)
 	}
 	hours := lastHours{}
 	for id := range failures {
@@ -177,6 +184,27 @@ func readHours(ctx context.Context, tx pgx.Tx, id *int64, now, limit time.Time) 
 		fillHours(hours.of(id), scanned[id], online[id], failures[id], start)
 	}
 	return hours, nil
+}
+
+// credits returns the time after each online period that also counts as online: up to the interval, but only while it was scanned.
+func credits(online, scanned []Period, interval time.Duration) []Period {
+	var after []Period
+	for _, p := range online {
+		for _, s := range scanned {
+			from, until := p.Until, p.Until.Add(interval)
+			if s.From.After(from) {
+				from = s.From
+			}
+			if s.Until.Before(until) {
+				until = s.Until
+			}
+			if until.After(from) {
+				// Its very end isn't in it, or one that ends on the hour would count for the next hour too
+				after = append(after, Period{Online, from, until.Add(-time.Nanosecond)})
+			}
+		}
+	}
+	return after
 }
 
 // fillHours sets the status of each hour from the start on. The periods can be in any order and overlap, as those of several MACs do.

@@ -2,6 +2,7 @@
 
 - Devices can now be asked for their own name using `mDNS`, if your DNS server doesn't know it (off by default, enable with `ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES`)
 - `MDNS_SCAN_DEVICES_AT_ONCE` sets how many device names are looked up at once, using DNS or `mDNS` (default is `8`)
+- Uptime now counts each answer as online until the next scan is due, so a device that answered only one scan no longer shows 0%
 
 ## Device List
 

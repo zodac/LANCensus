@@ -18,6 +18,8 @@ const (
 
 	firstLookBack = time.Hour
 	lastLookBack  = 5 * 365 * 24 * time.Hour
+
+	timesCompared = 10 // of a cron schedule, for its interval
 )
 
 // Four digits, so that no length overflows.
@@ -94,6 +96,23 @@ func (s Schedule) Next(now time.Time) time.Time {
 		return now.Add(lastLookBack)
 	}
 	return next
+}
+
+// Interval returns the usual time between two scans. For a cron schedule it is the shortest of the next few, so that a planned pause, such
+// as a night, doesn't count.
+func (s Schedule) Interval(now time.Time) time.Duration {
+	if s.cron == nil {
+		return s.every
+	}
+	interval, at := lastLookBack, s.cron.Next(now)
+	for range timesCompared {
+		next := s.cron.Next(at)
+		if at.IsZero() || next.IsZero() {
+			break
+		}
+		interval, at = min(interval, next.Sub(at)), next
+	}
+	return interval
 }
 
 // Grace returns the longest gap before now that still counts as scanning without a break, when this many scans may be missed

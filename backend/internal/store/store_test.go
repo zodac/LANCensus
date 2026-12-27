@@ -29,7 +29,7 @@ const (
 
 var (
 	start = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	rules = Rules{Missed: 3, Grace: 8 * time.Minute}
+	rules = Rules{Missed: 3, Grace: 8 * time.Minute, Interval: 5 * time.Minute}
 )
 
 type fixture struct {

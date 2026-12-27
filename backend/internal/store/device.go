@@ -107,7 +107,7 @@ func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int
 		if err != nil {
 			return err
 		}
-		hours, err := readHours(ctx, tx, id, now, limit)
+		hours, err := readHours(ctx, tx, id, now, rules)
 		if err != nil {
 			return err
 		}

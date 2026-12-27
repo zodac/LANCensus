@@ -9,10 +9,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Rules decide when a silent device counts as offline.
+// Rules decide when a silent device counts as offline, and how long it was online.
 type Rules struct {
-	Missed int           // successful scans in a row
-	Grace  time.Duration // the longest gap in scanning that changes nothing
+	Missed   int           // successful scans in a row
+	Grace    time.Duration // the longest gap in scanning that changes nothing
+	Interval time.Duration // how long the uptime counts a device as online after its last answer
 }
 
 // Sighting is a MAC address that answered a scan.

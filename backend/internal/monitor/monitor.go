@@ -25,6 +25,9 @@ const (
 	// storeTimeout is for each thing that a scan asks of the database. One that hangs without closing the connection would otherwise
 	// stop the scans for as long as it does.
 	storeTimeout = 30 * time.Second
+
+	// longestCredit is the most that one answer counts as online for, as with slow schedules it says little about the time until the next.
+	longestCredit = time.Hour
 )
 
 // Why a scan runs, for the log.
@@ -166,8 +169,9 @@ func (m *Monitor) State() State {
 	return State{Scanning: m.scanning, LastScan: m.lastScan, Targets: slices.Clone(m.states)}
 }
 
-// Rules returns when a silent device counts as offline. The grace period allows for as many scans as may be missed. Until the first
-// round after a change of the interval, the earlier one counts too, as a shorter one would take the wait so far for a gap.
+// Rules returns when a silent device counts as offline, and for how long an answer counts as online. The grace period allows for as many
+// scans as may be missed. Until the first round after a change of the interval, it allows for the earlier one too, as a shorter one would
+// take the wait so far for a gap.
 func (m *Monitor) Rules() store.Rules {
 	m.lock.Lock()
 	defer m.lock.Unlock()
@@ -176,7 +180,7 @@ func (m *Monitor) Rules() store.Rules {
 	if m.earlier != nil {
 		grace = max(grace, m.earlier.Grace(now, m.options.Missed, m.duration))
 	}
-	return store.Rules{Missed: m.options.Missed, Grace: grace}
+	return store.Rules{Missed: m.options.Missed, Grace: grace, Interval: min(m.interval.Interval(now)+m.duration, longestCredit)}
 }
 
 // wait returns when it is time for the next scan, with why. A new interval counts from when it was set.

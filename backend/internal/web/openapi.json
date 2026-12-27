@@ -1831,7 +1831,7 @@
           },
           "timeline": {
             "type": "array",
-            "description": "The last 90 days, without unknown time",
+            "description": "The last 90 days, without unknown time. An answer to a scan counts as online until the next scan was due, for an hour at most",
             "items": {
               "type": "object",
               "required": [

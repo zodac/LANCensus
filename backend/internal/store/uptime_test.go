@@ -44,20 +44,43 @@ func TestUptime(t *testing.T) {
 	for minute := 22; minute <= 30; minute += 2 {
 		f.scan(minute, lan)
 	}
-	f.wantUptime(30, macA, 30, 50, "online 10-20, offline 20-30")
+	f.wantUptime(30, macA, 30, 75, "online 10-25, offline 25-30") // the last answer counts for an interval
 
 	// No answer to "was it online?" while the scanner was away
-	f.wantUptime(90, macA, 30, 50, "online 10-20, offline 20-30")
+	f.wantUptime(90, macA, 30, 75, "online 10-25, offline 25-30")
 	f.scan(90, lan, see(macA, "192.168.1.10"))
 	f.scan(95, lan, see(macA, "192.168.1.10"))
 	f.scan(100, lan, see(macA, "192.168.1.10"))
-	f.wantUptime(100, macA, 30, 200.0/3, "online 10-20, offline 20-30, online 90-100")
+	f.wantUptime(100, macA, 30, 250.0/3, "online 10-25, offline 25-30, online 90-100")
+}
+
+// A device that answered only one scan was online, and its page and the list agree on that.
+func TestUptimeOfOneAnswer(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan)
+	f.scan(5, lan, see(macA, "192.168.1.10"))
+	for minute := 10; minute <= 65; minute += 5 {
+		f.scan(minute, lan)
+	}
+	f.wantUptime(65, macA, 1, 100*5.0/60, "online 5-10, offline 10-65")
+	f.wantHours(65, macA, "a")
+	f.wantPresence(macA, period{5, 5}) // what is stored is only what was seen
+}
+
+// The last answer never counts for time that wasn't scanned.
+func TestUptimeOfAnAnswerBeforeAGap(t *testing.T) {
+	f := newFixture(t)
+	f.scan(50, lan, see(macA, "192.168.1.10"))
+	f.scan(58, lan, see(macA, "192.168.1.10"))
+	f.scan(120, lan)
+	f.wantUptime(125, macA, 1, 100*8.0/13, "online 50-58, offline 120-125")
+	f.wantHours(180, macA, "nuf")
 }
 
 // Thirty days of hourly scans. The device is there for the first half of each day, and the scanner is away for the whole third day.
 func TestUptimeSurvivesARestartAndAnOutage(t *testing.T) {
 	f := newFixture(t)
-	hourly := Rules{Missed: 3, Grace: 4 * time.Hour}
+	hourly := Rules{Missed: 3, Grace: 4 * time.Hour, Interval: time.Hour}
 	const last = 30*24 - 1
 	for hour := range last + 1 {
 		if hour >= 48 && hour < 72 {
@@ -78,8 +101,8 @@ func TestUptimeSurvivesARestartAndAnOutage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 29 days with 11 hours between the first and the last reply, and two stretches of scanning
-	want := 100 * float64(29*11) / float64(47+(last-72))
+	// 29 days with 12 answers, each for an hour, and two stretches of scanning
+	want := 100 * float64(29*12) / float64(47+(last-72))
 	if got := u.Percentages[2]; got.Days != 30 || got.Percent == nil || math.Abs(*got.Percent-want) > 0.01 {
 		t.Errorf("got %+v, want %.2f%%", u.Percentages, want)
 	}
@@ -89,10 +112,10 @@ func TestUptimeSurvivesARestartAndAnOutage(t *testing.T) {
 func TestUptimeWindows(t *testing.T) {
 	f := newFixture(t)
 	const dayOf = 24 * 60
-	// Online for days 0 to 5, and then offline. Written directly, as so many scans would take long
+	// Online for days 0 to 5, of which the last answer counts for 5 minutes, and then offline. Written directly, as so many scans would take long
 	f.scan(0, lan, see(macA, "192.168.1.10"))
 	for _, sql := range []string{
-		"UPDATE presence SET online_until = online_from + interval '5 days'",
+		"UPDATE presence SET online_until = online_from + interval '5 days' - interval '5 minutes'",
 		"UPDATE coverage SET covered_until = covered_from + interval '10 days'",
 	} {
 		if _, err := f.pool.Exec(t.Context(), sql); err != nil {
@@ -121,7 +144,7 @@ func TestUptimeOfSeveralMACs(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.scan(40, lan)
-	f.wantUptime(40, macA, 30, 100*15.0/40, "online 0-10, offline 10-20, online 20-25, offline 25-40")
+	f.wantUptime(40, macA, 30, 100*25.0/40, "online 0-15, offline 15-20, online 20-30, offline 30-40")
 }
 
 func TestNoUptime(t *testing.T) {

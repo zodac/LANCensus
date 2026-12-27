@@ -77,6 +77,12 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
   restored backup doesn't count, as a backup has no presence. A device with several MACs is online for the union of their times. Time without
   coverage counts as neither. With no coverage at all, show "no data", not 0%. A figure is rounded away from 0% and 100%, which mean never and
   always.
+- **An answer counts as online until the next scan was due** (Decided), as a scan only sees a moment. That is one scan interval, with the time a
+  round takes, after the last answer of each online period. Without it a device that answered one scan would show 0%, and each period would be
+  about an interval too short. Most monitoring tools count the same. The interval is the current one, also for older history. That of a cron
+  schedule is the shortest of its next few, so a planned pause doesn't count. It is an hour at most, and never counts for time without coverage. It
+  can reach into the next bar. Only the percentages and the bars of the device page and the list use it: `online_until`, "last seen", the status and
+  the notifications don't.
 - The list shows the last 24 hours as one status each. They are whole hours of the clock in `TZ`, without the current one, which is still being
   scanned: at 5:03 the last is from 4:00 to 5:00. An hour is online, partly online if the device was also offline for at least a minute of that hour,
   offline if it was scanned but never answered, failed if all that is known is that a scan failed (Decided), and otherwise unknown. Offline means what
