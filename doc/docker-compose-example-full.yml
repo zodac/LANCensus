@@ -23,7 +23,7 @@ networks:
 services:
 
   lancensus:
-    image: zodac/lancensus:1.3.0
+    image: zodac/lancensus:1.3.1
     container_name: lancensus
     hostname: lancensus
     cap_add:
