@@ -1,4 +1,17 @@
 ## New Integration
 
-- A device can now be linked to its item in [Homebox](https://homebox.software), to show its fields, photos and documents (off by default, enable with
-  `HOMEBOX_URL` and `HOMEBOX_API_KEY`)
+- A device can now be linked to its item in [Homebox](https://homebox.software) (enable with `INVENTORY_TOOL`, `INVENTORY_URL` and `INVENTORY_API_KEY`)
+
+## Settings
+
+- The notification events are now in a list that is collapsed until you open it
+
+## Miscellaneous
+
+- The **API** link is now at the bottom of the sidebar
+
+## API
+
+- Added `/api/inventory` and `/api/inventory/items`, to choose the fields to show and to search for items
+- Added `/api/devices/{id}/inventory`, to read, link, refresh and unlink the item of a device, and to get its photos
+- Devices and `/api/status` now have an `inventory` field

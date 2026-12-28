@@ -24,7 +24,7 @@
     - [Scanning](#scanning)
     - [Label Variables](#label-variables)
     - [Notification Variables](#notification-variables)
-    - [Homebox Variables](#homebox-variables)
+    - [Inventory Variables](#inventory-variables)
     - [Sign-in](#sign-in)
     - [Reverse Proxy](#reverse-proxy)
 - [Performance Tuning](#performance-tuning)
@@ -175,29 +175,29 @@ LANCensus works on its own, and each of these is optional:
 
 #### Homebox
 
-[Homebox](https://homebox.software) is an inventory of the things you own. When a device is linked to its item there, the device's page shows:
+[Homebox](https://homebox.software) is "a simple home inventory management software". You may link a device in LANCensus to an entry in Homebox, and
+show:
 
-- **The fields** that you choose, custom ones included. Empty fields are left out
-- **Links**, which are the fields that have a web address
-- **The photos**, as a gallery that starts with the primary photo
-- **Manuals, receipts and other documents**, as links that open the file in Homebox, if you are signed in there (only for
-  administrators)
+- Fields of your choosing
+- Item links
+- A photo gallery
+- Manuals, receipts and other documents
 
-These replace the **Notes** panel of the device. Notes that you wrote in LANCensus are kept, and are back if you unlink the device.
+These replace the **Notes** panel of the device.
 
-To set it up, with Homebox v0.26 or later:
+To set it up, with Homebox (v0.26 or later):
 
-1. Create an API key in your Homebox profile, and read [the risk](#the-risk-of-the-api-key) of it
-2. Add the key to your `.env` file, as `HOMEBOX_API_KEY='your key'`
-3. Set both [variables](#homebox-variables) in your Compose file, and restart LANCensus:
+1. Create an API key in your Homebox profile (please review [the risk](#the-risk-of-the-api-key) first)
+2. Set the [variables](#inventory-variables) in your Compose file, and restart LANCensus:
 
    ```yaml
-   HOMEBOX_API_KEY: "${HOMEBOX_API_KEY:-}"
-   HOMEBOX_URL: "http://192.168.1.5:7745"  # as in your browser
+   INVENTORY_API_KEY: "${INVENTORY_API_KEY:-}"
+   INVENTORY_TOOL: "homebox"
+   INVENTORY_URL: "http://192.168.1.5:7745"  # as in your browser
    ```
 
-4. Choose the fields and their order under **Settings > Homebox**. The description always comes first
-5. Open a device, click **Link to an item…** and search for it
+3. Choose the fields and their order under **Settings > Homebox**
+4. Open a device, click **Link to an item…** and search for it
 
 If a reverse proxy asks for a login in front of Homebox, let `/api/v1/` through without it. Homebox still checks the key.
 
@@ -206,22 +206,27 @@ does so at once. If Homebox can't be reached, the old copy stays, and the log ha
 the chosen fields and the photos, without signing in to Homebox.
 
 Only small versions of the photos are copied, and only if Homebox has them. Without them, each visit loads the full photos from Homebox, and they are
-missing while it is down. For photos from before Homebox v0.20, use **Create Missing Thumbnails** in Homebox's tools, and then **Refresh** in LANCensus.
+missing while it is down. For photos from before Homebox v0.20, use **Create Missing Thumbnails** in Homebox's tools, and then **Refresh** in
+LANCensus.
 
 The [API](#api) has the link and the copied details of a device's item. An [export](#export-and-import) only has the ID of the item, so that an
 import can link the device again, and a [database dump](#database-dump) also has the copies. None of them has the API key.
 
 ##### The Risk of the API Key
 
-LANCensus only ever reads from Homebox, but Homebox has no read-only API keys yet, so the key itself can also change and delete things. Whoever breaks
-into the machine or the LANCensus container could take the key and do that.
+LANCensus only ever reads from Homebox, but Homebox has no read-only API keys yet, so the key itself can also change and delete things.
 
 The key is never stored in the database, shown in the app or logged. As an environment variable, though, anybody who can run Docker commands on the
-machine can see it with `docker inspect`. To avoid that, mount it as a file, such as a Docker secret, and set `HOMEBOX_API_KEY_FILE` to its path
-instead of `HOMEBOX_API_KEY`.
+machine can see it with `docker inspect`. To avoid that, mount it as a file, such as a Docker secret, and set `INVENTORY_API_KEY_FILE` to its
+path instead of `INVENTORY_API_KEY`.
 
-To limit the damage, invite a second user to your Homebox collection and use a key of theirs, as they don't own the collection, and keep backups of
-Homebox. LANCensus will move to a read-only key once Homebox offers one.
+To limit the damage, you could invite a second user to your Homebox collection and use a key of theirs, as they don't own the collection. LANCensus
+will move to a read-only key once Homebox offers one.
+
+#### Other Inventory Tools
+
+Homebox is the only inventory tool that LANCensus supports so far. If you use another one, you can
+[add it](CONTRIBUTING.md#adding-an-inventory-tool).
 
 ### API
 
@@ -388,12 +393,15 @@ names. `ADDITIONAL_SUBNETS_TO_SCAN` is for additional address ranges.
 | `scanning`   | errors when performing a scan                                                     |
 | `ip-changed` | a listed device has a new IP address (can happen often depending on your network) |
 
-### Homebox Variables
+### Inventory Variables
 
-| Variable            | Default | Description                                                               |
-|---------------------|---------|---------------------------------------------------------------------------|
-| `HOMEBOX_API_KEY` † |         | An API key of Homebox. See [its risk](#the-risk-of-the-api-key)           |
-| `HOMEBOX_URL`       |         | The address of Homebox in your browser, such as `http://192.168.1.5:7745` |
+Set all of them, or none.
+
+| Variable              | Default | Description                                                                |
+|-----------------------|---------|----------------------------------------------------------------------------|
+| `INVENTORY_API_KEY` † |         | An API key of the tool. See [its risk](#the-risk-of-the-api-key)           |
+| `INVENTORY_TOOL`      |         | Which tool it is. Only `homebox` so far, for [Homebox](#homebox)           |
+| `INVENTORY_URL`       |         | The address of the tool in your browser, such as `http://192.168.1.5:7745` |
 
 ### Sign-in
 
