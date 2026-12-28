@@ -56,7 +56,7 @@ the settings, gets the next preset.
 ## Inventory
 
 A device can be linked to an item in an inventory tool, whose fields, photos and documents its page then shows. The only tool so far is
-[Homebox](https://github.com/sysadminsmedia/homebox), v0.26 or later. It was written for v0.27.1, and tried with it.
+[Homebox](https://github.com/sysadminsmedia/homebox), v0.27.0 or later. It was written for v0.27.1, and tried with it.
 
 - **Other tools** (Decided) can be added by contributors, as `CONTRIBUTING.md` describes. Each is a package below `backend/internal/inventory` that
   implements `inventory.Tool`, and only knows how to ask its server. All else is shared: the client, choosing, cleaning and limiting what comes back,
@@ -101,7 +101,8 @@ A device can be linked to an item in an inventory tool, whose fields, photos and
   seen, and last IP on each target. A detail that becomes editable later goes in it too.
 - The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
 - It leaves out presence, coverage, port scans, the scan interval, the notification settings, the chosen inventory fields and
-  the copies of its items. PostgreSQL's own `pg_dump` keeps everything.
+  the copies of its items. PostgreSQL's own `pg_dump` keeps everything. The README restores it into a
+  new database, as `--clean` fails if there is a table that the dump doesn't know, from a later version.
 - **Restore** works on a system that has scanned already. Devices are matched by MAC, and the backup wins: its details, and which MACs are one
   device. Devices that it doesn't hold stay, and so does whatever a scan saw more recently.
 - A backup is checked completely first, and then stored completely or not at all. Restoring it twice changes nothing.

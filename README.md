@@ -185,7 +185,7 @@ show:
 
 These replace the **Notes** panel of the device.
 
-To set it up, with Homebox (v0.26 or later):
+To set it up, with Homebox v0.27.0 or later:
 
 1. Create an API key in your Homebox profile (please review [the risk](#the-risk-of-the-api-key) first)
 2. Set the [variables](#inventory-variables) in your Compose file, and restart LANCensus:
@@ -549,11 +549,13 @@ This holds everything, including uptime and any settings changed in the app:
 docker compose exec -T lancensus-db pg_dump -U lancensus -Fc lancensus > lancensus.dump
 ```
 
-This puts such a copy back, and **replaces everything** that is in the database:
+This puts such a copy back, and **replaces everything** that is in the database, by making it anew:
 
 ```sh
 docker compose stop lancensus
-docker compose exec -T lancensus-db pg_restore -U lancensus -d lancensus --clean --if-exists --single-transaction < lancensus.dump
+docker compose exec lancensus-db dropdb -U lancensus lancensus
+docker compose exec lancensus-db createdb -U lancensus lancensus
+docker compose exec -T lancensus-db pg_restore -U lancensus -d lancensus --single-transaction < lancensus.dump
 docker compose start lancensus
 ```
 

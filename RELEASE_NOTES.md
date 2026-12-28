@@ -1,6 +1,6 @@
 ## New Integration
 
-- A device can now be linked to its item in [Homebox](https://homebox.software) (enable with `INVENTORY_TOOL`, `INVENTORY_URL` and `INVENTORY_API_KEY`)
+- A device can now be linked to its item in [Homebox](https://homebox.software), v0.27.0 or later (enable with `INVENTORY_TOOL`, `INVENTORY_URL` and `INVENTORY_API_KEY`)
 
 ## Settings
 

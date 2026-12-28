@@ -1,4 +1,4 @@
-// Package homebox reads from Homebox (https://github.com/sysadminsmedia/homebox), v0.26 or later. It was written for v0.27.1.
+// Package homebox reads from Homebox (https://github.com/sysadminsmedia/homebox), v0.27.0 or later. It was written for v0.27.1.
 //
 // Homebox has no keys that can only read yet, so INVENTORY_API_KEY can also write there.
 package homebox
