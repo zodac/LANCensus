@@ -19,7 +19,7 @@ function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Part
 
 function device(id: number, more: Partial<Device> = {}): Device {
     return {
-        id, name: "", deviceTypeId: null, ownerId: null, roomId: null, vendorName: "", dnsName: "", notes: "", known: true, muted: false, createdAt: "", status: "online", ip: "",
+        id, name: "", deviceTypeId: null, ownerId: null, roomId: null, vendorName: "", dnsName: "", notes: "", known: true, muted: false, homebox: false, createdAt: "", status: "online", ip: "",
         firstSeen: null, lastSeen: null, onlineSince: null, portScan: null, hours: [], hoursUntil: "", macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
     }
 }

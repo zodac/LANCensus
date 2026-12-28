@@ -7,6 +7,7 @@ import { AddressLink, Ago, createAction, DeviceTypeIcon, FormDialog, LabelPill, 
 import { Link, navigate } from "../router"
 import { mayEdit, refresh, state } from "../state"
 import { percentText } from "../uptime"
+import { HomeboxPanel } from "./homebox"
 import { MergeWithDialog } from "./merge-dialog"
 import { Pick } from "./pick"
 import { PortScan } from "./port-scan"
@@ -364,7 +365,9 @@ export function DevicePage(props: { id: number }): JSX.Element {
                             </div>
                         </section>
                     </Show>
-                    <Notes device={found()} save={save} />
+                    {/* The item in Homebox has notes of its own. The device's are kept, and are back once it is unlinked */}
+                    <Show when={!(state.status?.homebox === true && found().homebox)}><Notes device={found()} save={save} /></Show>
+                    <Show when={state.status?.homebox === true && (mayEdit() || found().homebox)}><HomeboxPanel device={found()} /></Show>
                     <Show when={splitting()}>{mac => <SplitDialog device={found()} mac={mac()} onClose={() => setSplitting(undefined)} />}</Show>
                 </div>
             )}

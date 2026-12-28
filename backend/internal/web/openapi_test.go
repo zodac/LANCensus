@@ -105,13 +105,18 @@ func TestDescriptionIsOfThisApp(t *testing.T) {
 	newSite(t).ask("GET", "/api/openapi.json", "", 200)
 }
 
-var idInPath = regexp.MustCompile(`/\d+`)
+var (
+	photoInPath = regexp.MustCompile(`/photos/[0-9a-f-]+`)
+	idInPath    = regexp.MustCompile(`/\d+`)
+)
 
 // checkDescribed compares a request that worked, and any answer, with the description.
 func checkDescribed(t *testing.T, method, path, body string, response *http.Response, answer []byte) {
 	t.Helper()
 	document := described(t)
-	operation := at(document, document, "paths", idInPath.ReplaceAllString(path, "/{id}"), strings.ToLower(method))
+	path, _, _ = strings.Cut(path, "?")
+	path = idInPath.ReplaceAllString(photoInPath.ReplaceAllString(path, "/photos/{photo}"), "/{id}")
+	operation := at(document, document, "paths", path, strings.ToLower(method))
 	if operation == nil {
 		if response.StatusCode < 400 {
 			t.Errorf("%s %s isn't in openapi.json", method, path)
@@ -135,7 +140,7 @@ func checkDescribed(t *testing.T, method, path, body string, response *http.Resp
 	schema := at(document, described, "content", kind, "schema")
 	if (schema == nil) != (len(answer) == 0) {
 		t.Errorf("%s with %q and %d bytes, unlike in openapi.json", where, kind, len(answer))
-	} else if schema != nil {
+	} else if schema != nil && !strings.HasPrefix(kind, "image/") {
 		check(t, document, schema, answer, where)
 	}
 }

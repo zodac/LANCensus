@@ -20,6 +20,7 @@ import (
 	"github.com/zodac/LANCensus/internal/auth"
 	"github.com/zodac/LANCensus/internal/config"
 	"github.com/zodac/LANCensus/internal/database"
+	"github.com/zodac/LANCensus/internal/homebox"
 	"github.com/zodac/LANCensus/internal/monitor"
 	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/portscan"
@@ -139,6 +140,10 @@ func newAPI(settings config.Config, devices *store.Store) *web.API {
 	api := &web.API{
 		Version: version, AppURL: settings.AppURL, Store: devices, Wake: arp.Wake,
 		Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon},
+	}
+	if settings.Homebox.URL != "" {
+		api.Homebox = homebox.New(settings.Homebox.URL, settings.Homebox.Key)
+		slog.Info("Devices can be linked to items in Homebox, which is only read", "address", settings.Homebox.URL)
 	}
 	if !settings.OIDC.Enabled && !settings.Password.Enabled {
 		return api

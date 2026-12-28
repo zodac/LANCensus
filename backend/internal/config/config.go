@@ -45,6 +45,8 @@ type Config struct {
 
 	Notifications Notifications // of a new instance
 
+	Homebox Homebox
+
 	OIDC          OIDC
 	Password      Password
 	SessionLength time.Duration // of a sign-in, however it was made
@@ -80,6 +82,12 @@ type Password struct {
 	Enabled  bool
 	Username string
 	Password string
+}
+
+// Homebox is where the inventory is whose items devices can be linked to. The key can also write, though the app only reads.
+type Homebox struct {
+	URL string // empty: there is none
+	Key string
 }
 
 // OIDC holds the sign-in settings.
@@ -152,6 +160,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		Owners:                  r.labels("OWNERS", r.list("OWNERS", "")),
 		Rooms:                   r.labels("ROOMS", r.list("ROOMS", "")),
 		Notifications:           r.notifications(),
+		Homebox:                 r.homebox(),
 		OIDC:                    r.oidc(),
 		Password:                r.password(),
 		SessionLength:           r.length("SESSION_LENGTH", "7d"),
@@ -439,6 +448,18 @@ func (r *reader) deviceTypes() []DeviceType {
 	}
 	r.labels("DEVICE_TYPES", names)
 	return deviceTypes
+}
+
+func (r *reader) homebox() Homebox {
+	before := len(r.problems)
+	h := Homebox{URL: strings.TrimRight(r.address("HOMEBOX_URL", r.text("HOMEBOX_URL", "")), "/"), Key: r.secret("HOMEBOX_API_KEY")}
+	if address, err := url.Parse(h.URL); err == nil && (address.User != nil || address.RawQuery != "" || address.Fragment != "") {
+		r.problemf("HOMEBOX_URL", "must be an address alone, as everybody who may see the devices sees it")
+	}
+	if len(r.problems) == before && (h.URL == "") != (h.Key == "") {
+		r.problemf("HOMEBOX_URL", "and HOMEBOX_API_KEY need each other: set both, or neither")
+	}
+	return h
 }
 
 func (r *reader) password() Password {

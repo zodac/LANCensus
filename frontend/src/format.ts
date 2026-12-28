@@ -64,3 +64,24 @@ export function macText(mac: string | undefined): string {
 export function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error)
 }
+
+// A price as the browser's language writes it, such as $1,299.00. It is never NZ$, as all prices are in the one currency of a Homebox.
+export function price(value: string, currency: string): string {
+    return currency === "" ? value : new Intl.NumberFormat(undefined, { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Number(value))
+}
+
+function isWebAddress(text: string): boolean {
+    return /^https?:\/\/\S+$/i.test(text) && URL.canParse(text)
+}
+
+// The address that a text links to as a whole, as in Homebox: a web address, or [text](address). No other kind of address may become a link, as it
+// could be a script
+export function linkOf(text: string): string | undefined {
+    const address = /^\[.+\]\((.+)\)$/.exec(text)?.[1] ?? text
+    return isWebAddress(address) ? address : undefined
+}
+
+export function shorten(text: string, longest: number): string {
+    const letters = [...text]
+    return letters.length > longest ? `${letters.slice(0, longest).join("").trimEnd()}…` : text
+}

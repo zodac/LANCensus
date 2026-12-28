@@ -1,0 +1,271 @@
+package web
+
+import (
+	"crypto/sha256"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/zodac/LANCensus/internal/auth"
+	"github.com/zodac/LANCensus/internal/config"
+	"github.com/zodac/LANCensus/internal/homebox"
+	"github.com/zodac/LANCensus/internal/store"
+)
+
+const (
+	nasItem    = "aaaaaaaa-0000-0000-0000-000000000001"
+	nasPhoto   = "bbbbbbbb-0000-0000-0000-000000000001"
+	nasThumb   = "cccccccc-0000-0000-0000-000000000001"
+	nasReceipt = "dddddddd-0000-0000-0000-000000000001"
+	picture    = "\x89PNG\r\n\x1a\n"
+)
+
+type fakeHomebox struct {
+	reads  atomic.Int32 // of the item
+	name   atomic.Value
+	down   atomic.Bool
+	status atomic.Int32 // when it is down
+	failed atomic.Int32 // requests while it was down
+}
+
+func (f *fakeHomebox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch path := strings.TrimPrefix(r.URL.Path, "/api/v1/entities"); {
+	case r.Method != http.MethodGet:
+		panic("Homebox was sent a " + r.Method)
+	case f.down.Load():
+		f.failed.Add(1)
+		w.Header().Set("Location", "https://status.example")
+		w.WriteHeader(int(f.status.Load()))
+	case path == "":
+		_, _ = io.WriteString(w, `{"items":[{"id":"`+nasItem+`","name":"NAS"}]}`)
+	case path == "/fields":
+		_, _ = io.WriteString(w, `["Ports"]`)
+	case path == "/"+nasItem:
+		f.reads.Add(1)
+		_, _ = io.WriteString(w, `{"name":"`+f.name.Load().(string)+`","manufacturer":"Acme","serialNumber":"S1","attachments":[
+			{"id":"`+nasPhoto+`","type":"photo","title":"a.png","mimeType":"image/png","thumbnail":{"id":"`+nasThumb+`"}},
+			{"id":"`+nasReceipt+`","type":"receipt","title":"shop.pdf"}]}`)
+	default: // any attachment, the receipt too
+		_, _ = io.WriteString(w, picture)
+	}
+}
+
+func newHomeboxSite(t *testing.T) (*site, *fakeHomebox) {
+	t.Helper()
+	s, fake := newSite(t), &fakeHomebox{}
+	fake.name.Store("NAS")
+	fake.status.Store(http.StatusBadGateway)
+	server := httptest.NewServer(fake)
+	t.Cleanup(server.Close)
+	s.api.Homebox = homebox.New(server.URL, "key")
+	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a","name":"NAS"}`, 201)
+	return s, fake
+}
+
+func (s *site) item() shownItem {
+	s.t.Helper()
+	found := decode[itemAnswer](s.t, s.ask("GET", "/api/devices/1/homebox", "", 200)).Item
+	if found == nil {
+		s.t.Fatal("the device has no item")
+	}
+	return *found
+}
+
+func (s *site) linked() bool {
+	s.t.Helper()
+	return decode[[]store.Device](s.t, s.ask("GET", "/api/devices", "", 200))[0].Homebox
+}
+
+func (s *site) age(days int) {
+	s.t.Helper()
+	if _, err := s.pool.Exec(s.t.Context(), "UPDATE homebox_item SET fetched_at = now() - make_interval(days => $1)", days); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func TestHomeboxItem(t *testing.T) {
+	s, fake := newHomeboxSite(t)
+	if got := strings.TrimSpace(s.ask("GET", "/api/devices/1/homebox", "", 200)); got != `{"item":null}` {
+		t.Errorf("without a link got %s", got)
+	}
+	if got := s.ask("GET", "/api/homebox/items?q=nas", "", 200); !strings.Contains(got, nasItem) {
+		t.Errorf("the search gave %s", got)
+	}
+	for body, want := range map[string]int{`{}`: 400, `{"item":"../x"}`: 400} {
+		s.ask("POST", "/api/devices/1/homebox", body, want)
+	}
+	s.ask("POST", "/api/devices/9/homebox", `{"item":"`+nasItem+`"}`, 404)
+	s.ask("POST", "/api/devices/1/homebox", `{"item":"`+nasItem+`"}`, 200)
+	if !s.linked() {
+		t.Error("the list of devices doesn't say that it is linked")
+	}
+	got := s.item()
+	if got.Name != "NAS" || len(got.Values) != 1 || got.Values[0].Value != "Acme" || len(got.Photos) != 1 || len(got.Documents) != 1 ||
+		!strings.HasSuffix(got.Link, "/item/"+nasItem) ||
+		!strings.HasSuffix(got.Documents[0].Link, "/api/v1/entities/"+nasItem+"/attachments/"+nasReceipt) || got.Problem != "" {
+		t.Errorf("got %+v", got)
+	}
+	photos := "/api/devices/1/homebox/photos/"
+	for path, want := range map[string]int{
+		nasPhoto: 200, nasPhoto + "/thumbnail": 200, nasReceipt: 404, nasReceipt + "/thumbnail": 404, nasThumb: 404, "x/thumbnail": 404,
+	} {
+		if got := s.ask("GET", photos+path, "", want); want == 200 && got != picture {
+			t.Errorf("%s gave %q", path, got)
+		}
+	}
+	s.ask("DELETE", "/api/devices/1/homebox", "", 204)
+	if s.linked() {
+		t.Error("the list of devices says that it is still linked")
+	}
+	s.ask("DELETE", "/api/devices/1/homebox", "", 404)
+	s.ask("GET", photos+nasPhoto, "", 404)
+	s.ask("POST", "/api/devices/1/homebox/refresh", "", 404)
+	if fake.reads.Load() != 2 { // the two links
+		t.Errorf("the item was read %d times", fake.reads.Load())
+	}
+}
+
+func TestHomeboxCopyIsKeptForAWeek(t *testing.T) {
+	s, fake := newHomeboxSite(t)
+	s.ask("POST", "/api/devices/1/homebox", `{"item":"`+nasItem+`"}`, 200)
+	fake.name.Store("Changed")
+	s.age(6)
+	if got := s.item(); got.Name != "NAS" {
+		t.Errorf("after 6 days got %+v", got)
+	}
+	s.age(8)
+	fake.down.Store(true)
+	if got := s.item(); got.Name != "NAS" || got.Problem == "" {
+		t.Errorf("after 8 days without Homebox got %+v", got)
+	}
+	s.ask("GET", "/api/devices/1/homebox/photos/"+nasPhoto+"/thumbnail", "", 200)
+	s.ask("POST", "/api/devices/1/homebox/refresh", "", 502)
+	fake.down.Store(false)
+	if got := s.item(); got.Name != "Changed" || got.Problem != "" {
+		t.Errorf("after 8 days got %+v", got)
+	}
+	fake.name.Store("Again")
+	if got := s.ask("POST", "/api/devices/1/homebox/refresh", "", 200); !strings.Contains(got, "Again") {
+		t.Errorf("a refresh gave %s", got)
+	}
+}
+
+func TestHomeboxFields(t *testing.T) {
+	s, fake := newHomeboxSite(t)
+	s.ask("POST", "/api/devices/1/homebox", `{"item":"`+nasItem+`"}`, 200)
+	for _, body := range []string{`{}`, `{"fields":["name"]}`, `{"fields":["custom:"]}`, `{"fields":["notes","notes"]}`} {
+		s.ask("PATCH", "/api/homebox", body, 400)
+	}
+	s.ask("PATCH", "/api/homebox", `{"fields":["serialNumber","custom:Gone"]}`, 204)
+	settings := s.ask("GET", "/api/homebox", "", 200)
+	for _, want := range []string{
+		`{"key":"custom:Ports","name":"Ports"}`, `{"key":"custom:Gone","name":"Gone"}`, `"fields":["serialNumber","custom:Gone"]`,
+	} {
+		if !strings.Contains(settings, want) {
+			t.Errorf("no %s in %s", want, settings)
+		}
+	}
+	fake.down.Store(true)
+	if got := s.item(); len(got.Values) != 0 || got.Problem == "" { // what isn't chosen any more is gone at once
+		t.Errorf("got %+v", got)
+	}
+	if got := s.ask("GET", "/api/homebox", "", 200); strings.Contains(got, `"problem":""`) || !strings.Contains(got, "custom:Gone") {
+		t.Errorf("without Homebox got %s", got)
+	}
+	fake.down.Store(false)
+	if got := s.item(); len(got.Values) != 1 || got.Values[0].Value != "S1" {
+		t.Errorf("got %+v", got)
+	}
+	s.ask("PATCH", "/api/homebox", `{"fields":[]}`, 204)
+}
+
+func TestHomeboxIsOff(t *testing.T) {
+	s := newSite(t)
+	for _, path := range []string{"/api/homebox", "/api/homebox/items", "/api/devices/1/homebox", "/api/devices/1/homebox/photos/" + nasPhoto} {
+		s.ask("GET", path, "", 409)
+	}
+}
+
+func TestHomeboxLinkIsInABackup(t *testing.T) {
+	s, _ := newHomeboxSite(t)
+	without := s.ask("GET", "/api/backup", "", 200)
+	s.ask("POST", "/api/devices/1/homebox", `{"item":"`+nasItem+`"}`, 200)
+	backup := s.ask("GET", "/api/backup", "", 200)
+	if !strings.Contains(backup, nasItem) || strings.Contains(backup, "Acme") {
+		t.Errorf("got %s", backup)
+	}
+	s.ask("POST", "/api/restore", without, 200)
+	if got := s.ask("GET", "/api/devices/1/homebox", "", 200); !strings.Contains(got, "null") {
+		t.Errorf("the restored device still has %s", got)
+	}
+	s.ask("POST", "/api/restore", backup, 200)
+	if got := s.item(); got.Name != "NAS" {
+		t.Errorf("got %+v", got)
+	}
+	s.ask("POST", "/api/restore", strings.ReplaceAll(backup, nasItem, "x"), 400)
+}
+
+func TestViewersSeeNoDocuments(t *testing.T) {
+	s, _ := newHomeboxSite(t)
+	s.ask("POST", "/api/devices/1/homebox", `{"item":"`+nasItem+`"}`, 200)
+	s.api.Auth = auth.New(config.OIDC{Enabled: true, IssuerURL: testIssuer}, config.Password{}, "http://app.example", time.Hour, s.api.Store)
+	handler := Handler(s.api.Store, s.api, fstest.MapFS{})
+	for role, want := range map[auth.Role]bool{auth.Viewer: false, auth.Admin: true} {
+		id := sha256.Sum256([]byte(role))
+		session := auth.Session{Issuer: testIssuer, Role: role, ExpiresAt: time.Now().Add(time.Hour)}
+		if err := s.api.Store.SaveSession(t.Context(), id[:], session, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/devices/1/homebox", http.NoBody)
+		request.AddCookie(&http.Cookie{Name: "lancensus-session", Value: string(role)})
+		handler.ServeHTTP(recorder, request)
+		if got := recorder.Body.String(); strings.Contains(got, "shop.pdf") != want || !strings.Contains(got, "Acme") {
+			t.Errorf("as %s got %s", role, got)
+		}
+	}
+}
+
+func TestHomeboxFailuresAreExplained(t *testing.T) {
+	s, fake := newHomeboxSite(t)
+	s.ask("POST", "/api/devices/1/homebox", `{"item":"`+nasItem+`"}`, 200)
+	s.age(8)
+	fake.down.Store(true)
+	for status, want := range map[int32]string{
+		302: "Homebox is unavailable", 401: "Homebox is unavailable", 404: "Homebox is unavailable",
+		500: "Homebox response cannot be parsed", 503: "Homebox response cannot be parsed",
+	} {
+		fake.status.Store(status)
+		if got := s.item(); got.Problem != want || got.Name != "NAS" {
+			t.Errorf("%d gave %+v", status, got)
+		}
+		if got := s.ask("POST", "/api/devices/1/homebox/refresh", "", 502); !strings.Contains(got, want) {
+			t.Errorf("%d: a refresh gave %s", status, got)
+		}
+	}
+}
+
+func TestPhotosAskOnceWhileHomeboxIsDown(t *testing.T) {
+	s, fake := newHomeboxSite(t)
+	s.ask("POST", "/api/devices/1/homebox", `{"item":"`+nasItem+`"}`, 200)
+	photo := "/api/devices/1/homebox/photos/" + nasPhoto
+	for status, want := range map[int32]int32{302: 1, 503: 1, 404: 3, 500: 3} { // the last two are only about the photo
+		fake.status.Store(status)
+		fake.failed.Store(0)
+		fake.down.Store(true)
+		for range 3 {
+			s.ask("GET", photo, "", 502)
+		}
+		if got := fake.failed.Load(); got != want {
+			t.Errorf("with %d Homebox was asked %d times, want %d", status, got, want)
+		}
+		fake.down.Store(false)
+		s.ask("POST", "/api/devices/1/homebox/refresh", "", 200) // always asks, and ends the pause
+		s.ask("GET", photo, "", 200)
+	}
+}

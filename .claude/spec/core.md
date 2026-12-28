@@ -12,7 +12,7 @@ Decided.
 - **Go and PostgreSQL.** No other database, no cache, no metrics export.
 - **One container**, on the host's network, beside a PostgreSQL container.
 - **Works with no internet access.** No CDN, remote fonts or remote icons. Only the [update check](notifications.md#update-check), which is off, needs
-  it.
+  it. [Homebox](devices.md#homebox) is on the local network, and off too.
 
 | Limit | Value |
 | ----- | ----- |
@@ -24,7 +24,7 @@ The gate enforces these. They are guidelines: raise one when a feature is worth 
 
 **Left out:** agents on other networks, VLAN tags, `nmap`, IPv6 discovery, Home Assistant packaging, merge suggestions, bulk edit, importing from
 WatchYourLAN, CSV files, IP history, more than one API key, Linux packages, 32-bit builds, selectable themes, translations, a topology map, a list
-of the notifications sent, archived devices.
+of the notifications sent, archived devices, writing to Homebox.
 
 ## Technology
 

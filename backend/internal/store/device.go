@@ -40,7 +40,8 @@ type Device struct {
 	DNSName      string     `json:"dnsName"`    // to show instead of the DNS names of its MACs, or empty
 	Notes        string     `json:"notes"`
 	Known        bool       `json:"known"`
-	Muted        bool       `json:"muted"` // send no notifications about it
+	Muted        bool       `json:"muted"`   // send no notifications about it
+	Homebox      bool       `json:"homebox"` // it is linked to an item there
 	CreatedAt    time.Time  `json:"createdAt"`
 	Status       Status     `json:"status"`
 	IP           string     `json:"ip"` // the lowest of those most recently seen, or empty
@@ -131,7 +132,8 @@ func (s *Store) devices(ctx context.Context, now time.Time, rules Rules, id *int
 func readDevices(ctx context.Context, tx pgx.Tx, id *int64) ([]Device, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT id, name, device_type_id, owner_id, room_id, vendor_name, dns_name, notes, known, muted, created_at,
-			ports_scanned_at, coalesce(ports_from, 0), coalesce(ports_to, 0), open_ports FROM device
+			ports_scanned_at, coalesce(ports_from, 0), coalesce(ports_to, 0), open_ports,
+			EXISTS (SELECT FROM homebox_item h WHERE h.device_id = device.id) FROM device
 		WHERE $1::bigint IS NULL OR id = $1 ORDER BY id`, id)
 	if err != nil {
 		return nil, err
@@ -144,7 +146,7 @@ func readDevices(ctx context.Context, tx pgx.Tx, id *int64) ([]Device, error) {
 	)
 	into := []any{
 		&d.ID, &d.Name, &d.DeviceTypeID, &d.OwnerID, &d.RoomID, &d.VendorName, &d.DNSName, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt,
-		&scannedAt, &scan.From, &scan.To, &scan.Open,
+		&scannedAt, &scan.From, &scan.To, &scan.Open, &d.Homebox,
 	}
 	_, err = pgx.ForEachRow(rows, into, func() error {
 		one := d

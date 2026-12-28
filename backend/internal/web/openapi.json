@@ -18,6 +18,9 @@
       "name": "Network Tools"
     },
     {
+      "name": "Homebox"
+    },
+    {
       "name": "Labels"
     },
     {
@@ -37,6 +40,423 @@
     }
   ],
   "paths": {
+    "/api/homebox": {
+      "get": {
+        "tags": [
+          "Homebox"
+        ],
+        "summary": "Get the fields of Homebox items that can be shown",
+        "description": "Only for administrators.",
+        "responses": {
+          "200": {
+            "description": "The fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "available",
+                    "fields",
+                    "problem"
+                  ],
+                  "properties": {
+                    "available": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "name"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Keys in the order to show, such as `serialNumber`, or `custom:` and the name of a custom field"
+                    },
+                    "problem": {
+                      "type": "string",
+                      "description": "Why Homebox couldn't be asked for its custom fields, or empty"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Homebox"
+        ],
+        "summary": "Choose the fields to show",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fields"
+                ],
+                "properties": {
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Keys in the order to show, such as `serialNumber`, or `custom:` and the name of a custom field"
+                  }
+                }
+              },
+              "example": {
+                "fields": [
+                  "serialNumber",
+                  "custom:Rack unit"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Changed"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/homebox/items": {
+      "get": {
+        "tags": [
+          "Homebox"
+        ],
+        "summary": "Search the items in Homebox",
+        "description": "Only for administrators.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "As in Homebox's own search",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The first 25 that match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "name",
+                      "location"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "location": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/devices/{id}/homebox": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Homebox"
+        ],
+        "summary": "Get the Homebox item of a device",
+        "description": "A copy, which is read again if it is more than 7 days old.",
+        "responses": {
+          "200": {
+            "description": "The item, or null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "item"
+                  ],
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/HomeboxItem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Homebox"
+        ],
+        "summary": "Link a device to a Homebox item",
+        "description": "Nothing is changed in Homebox.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "item"
+                ],
+                "properties": {
+                  "item": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "item"
+                  ],
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/HomeboxItem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Homebox"
+        ],
+        "summary": "Unlink a device from its Homebox item",
+        "description": "Nothing is changed in Homebox.",
+        "responses": {
+          "204": {
+            "description": "Unlinked"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/devices/{id}/homebox/refresh": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Homebox"
+        ],
+        "summary": "Read the Homebox item of a device again",
+        "responses": {
+          "200": {
+            "description": "The item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "item"
+                  ],
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/HomeboxItem"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/devices/{id}/homebox/photos/{photo}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/id"
+        },
+        {
+          "$ref": "#/components/parameters/photo"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Homebox"
+        ],
+        "summary": "Get a photo of the Homebox item as it was uploaded",
+        "responses": {
+          "200": {
+            "description": "The photo",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/bmp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/devices/{id}/homebox/photos/{photo}/thumbnail": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/id"
+        },
+        {
+          "$ref": "#/components/parameters/photo"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Homebox"
+        ],
+        "summary": "Get the thumbnail of a photo of the Homebox item",
+        "responses": {
+          "200": {
+            "description": "The thumbnail",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/bmp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/devices": {
       "get": {
         "tags": [
@@ -1524,6 +1944,15 @@
       }
     },
     "parameters": {
+      "photo": {
+        "name": "photo",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
       "id": {
         "name": "id",
         "in": "path",
@@ -1546,6 +1975,136 @@
       }
     },
     "schemas": {
+      "HomeboxItem": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Null: the device isn't linked to one",
+        "required": [
+          "name",
+          "values",
+          "photos",
+          "documents",
+          "link",
+          "fetchedAt",
+          "problem"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "description": "The chosen fields that aren't empty, in the chosen order",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "name",
+                "value",
+                "currency"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "Such as `serialNumber`, or `custom:` and the name of a custom field"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "The code of a price's currency, such as `NZD`, or empty"
+                }
+              }
+            }
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "thumbnail",
+                "original",
+                "primary"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "thumbnail": {
+                  "type": "boolean",
+                  "description": "It has one"
+                },
+                "original": {
+                  "type": "boolean",
+                  "description": "A browser can show the photo itself"
+                },
+                "primary": {
+                  "type": "boolean",
+                  "description": "The item's primary photo in Homebox, which is the first"
+                }
+              }
+            }
+          },
+          "documents": {
+            "type": "array",
+            "description": "The other attachments. Empty for viewers",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "link",
+                "title",
+                "type"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Its ID in Homebox"
+                },
+                "link": {
+                  "type": "string",
+                  "description": "The file in Homebox, for whoever is signed in there"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "Such as `manual` or `receipt`"
+                }
+              }
+            }
+          },
+          "link": {
+            "type": "string",
+            "description": "Its page in Homebox"
+          },
+          "fetchedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was read. Null: not yet, or not since other fields were chosen"
+          },
+          "problem": {
+            "type": "string",
+            "description": "Why it couldn't be read again, so that this is an old copy, or empty"
+          }
+        }
+      },
       "Device": {
         "type": "object",
         "required": [
@@ -1559,6 +2118,7 @@
           "notes",
           "known",
           "muted",
+          "homebox",
           "createdAt",
           "status",
           "ip",
@@ -1613,6 +2173,10 @@
           "muted": {
             "type": "boolean",
             "description": "No notifications are sent about it"
+          },
+          "homebox": {
+            "type": "boolean",
+            "description": "It is linked to an item in Homebox"
           },
           "createdAt": {
             "type": "string",
@@ -1938,6 +2502,7 @@
           "newerVersion",
           "scanInterval",
           "notifications",
+          "homebox",
           "scanning",
           "lastScan",
           "targets"
@@ -1957,6 +2522,10 @@
           "notifications": {
             "type": "boolean",
             "description": "There is an Apprise address to send notifications to"
+          },
+          "homebox": {
+            "type": "boolean",
+            "description": "Devices can be linked to items in Homebox"
           },
           "scanning": {
             "type": "boolean",
@@ -2166,6 +2735,10 @@
                 },
                 "muted": {
                   "type": "boolean"
+                },
+                "homebox": {
+                  "type": "string",
+                  "description": "The ID of its item in Homebox, or empty"
                 },
                 "macs": {
                   "type": "array",

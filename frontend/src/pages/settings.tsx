@@ -7,6 +7,7 @@ import { Ago, Choice, createAction } from "../parts"
 import { me, refresh, state } from "../state"
 import { ApiKey } from "./api-key"
 import { Backup } from "./backup"
+import { HomeboxSettings } from "./homebox"
 import { Notifications } from "./notifications"
 import { PortScanOfAll } from "./port-scan"
 
@@ -86,6 +87,7 @@ export function Settings(): JSX.Element {
             <Notifications />
             <Scanning />
             <PortScanOfAll />
+            <Show when={state.status?.homebox}><HomeboxSettings /></Show>
             <Backup />
             {/* Without a sign-in the API needs no key */}
             <Show when={me()?.signIn}><ApiKey /></Show>

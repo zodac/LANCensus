@@ -15,6 +15,7 @@
     - [Port Scans](#port-scans)
     - [Labels](#labels)
     - [Notifications](#notifications)
+    - [Integrations](#integrations)
     - [API](#api)
 - [Quick Start](#quick-start)
 - [Environment Variables](#environment-variables)
@@ -23,6 +24,7 @@
     - [Scanning](#scanning)
     - [Label Variables](#label-variables)
     - [Notification Variables](#notification-variables)
+    - [Homebox Variables](#homebox-variables)
     - [Sign-in](#sign-in)
     - [Reverse Proxy](#reverse-proxy)
 - [Performance Tuning](#performance-tuning)
@@ -58,6 +60,7 @@ devices, and stores uptime stats for each. You can name and categorise devices, 
 - Uptime stats for all devices
 - Notifications sent through [Apprise](https://github.com/caronc/apprise-api) for new devices, devices going offline, and other options
 - Trigger Wake-on-LAN or a port scan for a device, or scan the ports of all devices at once
+- Show a device's details, photos and documents from [Homebox](https://homebox.software)
 - OIDC and password authentication
 
 ### Device List
@@ -158,6 +161,67 @@ from each MAC address to its device.
 </p>
 
 </details>
+
+### Integrations
+
+LANCensus works on its own, and each of these is optional:
+
+| Service                                                                             | What it is used for                                  | Documentation                     |
+|-------------------------------------------------------------------------------------|------------------------------------------------------|-----------------------------------|
+| [Apprise](https://github.com/caronc/apprise-api)                                    | Send notifications to Discord, email and many others | [Notifications](#notifications)   |
+| [Homebox](https://homebox.software)                                                 | Show the details, photos and documents of a device   | [Homebox](#homebox)               |
+| OIDC providers, such as [Authelia](https://www.authelia.com), Authentik or Keycloak | Sign in with your existing accounts                  | [OpenID Connect](#openid-connect) |
+| Reverse proxies, such as [Traefik](https://traefik.io/traefik)                      | Reach LANCensus over HTTPS, at a name of your own    | [Reverse Proxy](#reverse-proxy)   |
+
+#### Homebox
+
+[Homebox](https://homebox.software) is an inventory of the things you own. When a device is linked to its item there, the device's page shows:
+
+- **The fields** that you choose, custom ones included. Empty fields are left out
+- **Links**, which are the fields that have a web address
+- **The photos**, as a gallery that starts with the primary photo
+- **Manuals, receipts and other documents**, as links that open the file in Homebox, if you are signed in there (only for
+  administrators)
+
+These replace the **Notes** panel of the device. Notes that you wrote in LANCensus are kept, and are back if you unlink the device.
+
+To set it up, with Homebox v0.26 or later:
+
+1. Create an API key in your Homebox profile, and read [the risk](#the-risk-of-the-api-key) of it
+2. Add the key to your `.env` file, as `HOMEBOX_API_KEY='your key'`
+3. Set both [variables](#homebox-variables) in your Compose file, and restart LANCensus:
+
+   ```yaml
+   HOMEBOX_API_KEY: "${HOMEBOX_API_KEY:-}"
+   HOMEBOX_URL: "http://192.168.1.5:7745"  # as in your browser
+   ```
+
+4. Choose the fields and their order under **Settings > Homebox**. The description always comes first
+5. Open a device, click **Link to an item…** and search for it
+
+If a reverse proxy asks for a login in front of Homebox, let `/api/v1/` through without it. Homebox still checks the key.
+
+LANCensus keeps a copy of each linked item. If it is more than 7 days old when somebody opens the device's page, the item is read again. **Refresh**
+does so at once. If Homebox can't be reached, the old copy stays, and the log has the reason. Everybody who can see a device in LANCensus also sees
+the chosen fields and the photos, without signing in to Homebox.
+
+Only small versions of the photos are copied, and only if Homebox has them. Without them, each visit loads the full photos from Homebox, and they are
+missing while it is down. For photos from before Homebox v0.20, use **Create Missing Thumbnails** in Homebox's tools, and then **Refresh** in LANCensus.
+
+The [API](#api) has the link and the copied details of a device's item. An [export](#export-and-import) only has the ID of the item, so that an
+import can link the device again, and a [database dump](#database-dump) also has the copies. None of them has the API key.
+
+##### The Risk of the API Key
+
+LANCensus only ever reads from Homebox, but Homebox has no read-only API keys yet, so the key itself can also change and delete things. Whoever breaks
+into the machine or the LANCensus container could take the key and do that.
+
+The key is never stored in the database, shown in the app or logged. As an environment variable, though, anybody who can run Docker commands on the
+machine can see it with `docker inspect`. To avoid that, mount it as a file, such as a Docker secret, and set `HOMEBOX_API_KEY_FILE` to its path
+instead of `HOMEBOX_API_KEY`.
+
+To limit the damage, invite a second user to your Homebox collection and use a key of theirs, as they don't own the collection, and keep backups of
+Homebox. LANCensus will move to a read-only key once Homebox offers one.
 
 ### API
 
@@ -323,6 +387,13 @@ names. `ADDITIONAL_SUBNETS_TO_SCAN` is for additional address ranges.
 | `returned`   | a device that went offline is now online (non-new devices only)                   |
 | `scanning`   | errors when performing a scan                                                     |
 | `ip-changed` | a listed device has a new IP address (can happen often depending on your network) |
+
+### Homebox Variables
+
+| Variable            | Default | Description                                                               |
+|---------------------|---------|---------------------------------------------------------------------------|
+| `HOMEBOX_API_KEY` † |         | An API key of Homebox. See [its risk](#the-risk-of-the-api-key)           |
+| `HOMEBOX_URL`       |         | The address of Homebox in your browser, such as `http://192.168.1.5:7745` |
 
 ### Sign-in
 

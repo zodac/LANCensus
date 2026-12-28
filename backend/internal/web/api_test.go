@@ -283,7 +283,7 @@ func TestStatusAndNotifications(t *testing.T) {
 	s := newSite(t)
 	got := s.ask("GET", "/api/status", "", 200)
 	if !strings.Contains(got, `"scanning":false`) ||
-		!strings.Contains(got, `"version":"1.2.3","newerVersion":"1.3.0","scanInterval":"5m","notifications":false`) {
+		!strings.Contains(got, `"version":"1.2.3","newerVersion":"1.3.0","scanInterval":"5m","notifications":false,"homebox":false`) {
 		t.Errorf("got %s", got)
 	}
 	s.ask("PATCH", "/api/notifications", `{"url":"http://apprise.example/notify/secret"}`, 200)

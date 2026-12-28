@@ -47,6 +47,8 @@ var adminOnly = map[string]bool{
 	"GET /api/notifications": true,
 	"GET /api/backup":        true,
 	"GET /api/api-key":       true,
+	"GET /api/homebox":       true,
+	"GET /api/homebox/items": true,
 	"GET /api/openapi.json":  true,
 	"GET /swagger-ui":        true,
 }

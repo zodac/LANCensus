@@ -39,6 +39,7 @@ export interface Device {
     notes: string
     known: boolean
     muted: boolean // no notifications about it
+    homebox: boolean // it is linked to an item there
     createdAt: string
     status: Status
     ip: string
@@ -99,9 +100,40 @@ export interface AppStatus {
     newerVersion: string // of a newer release, for administrators, or ""
     scanInterval: string // a time such as 5m, or a cron schedule
     notifications: boolean // there is an address to send them to
+    homebox: boolean // devices can be linked to its items
     scanning: boolean
     lastScan: string | null
     targets: Target[]
+}
+
+export interface HomeboxPhoto {
+    id: string
+    title: string
+    thumbnail: boolean // it has one
+    original: boolean // a browser can show it as it was uploaded
+    primary: boolean // the one that Homebox shows for the item, and the first here
+}
+
+export interface HomeboxItem {
+    name: string // empty: it was never read
+    values: Array<{ key: string, name: string, value: string, currency: string }> // the currency's code for a price, or empty
+    photos: HomeboxPhoto[]
+    documents: Array<{ id: string, title: string, type: string, link: string }> // none for a viewer
+    link: string
+    fetchedAt: string | null
+    problem: string // why this is an old copy, or empty
+}
+
+export interface HomeboxFound {
+    id: string
+    name: string
+    location: string
+}
+
+export interface HomeboxFields {
+    available: Array<{ key: string, name: string }>
+    fields: string[] // the keys of those that are shown, in their order
+    problem: string // why some custom fields may be missing, or empty
 }
 
 export type NotificationEvent = "new" | "deleted" | "offline" | "returned" | "scanning" | "ip-changed"

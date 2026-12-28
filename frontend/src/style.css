@@ -1200,16 +1200,19 @@ th[aria-sort] button {
     font-weight: 400;
 }
 
-.column-menu li {
+.column-menu li,
+.homebox-fields li {
     display: flex;
     align-items: center;
 }
 
-.column-menu li button {
+.column-menu li button,
+.homebox-fields button {
     padding: 6px;
 }
 
-.column-menu [aria-disabled="true"] {
+.column-menu [aria-disabled="true"],
+.homebox-fields [aria-disabled="true"] {
     opacity: 0.3;
     cursor: default;
 }
@@ -2078,6 +2081,152 @@ summary {
 
 .panel p {
     margin-top: 6px;
+}
+
+/* Homebox */
+
+.homebox summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    cursor: pointer;
+    list-style: none;
+}
+
+.homebox summary::-webkit-details-marker {
+    display: none;
+}
+
+.homebox summary .icon {
+    color: var(--quiet);
+}
+
+.homebox details[open] summary .icon {
+    transform: rotate(90deg);
+}
+
+.homebox h3 {
+    margin-top: 16px;
+}
+
+.homebox-values .whole-row {
+    grid-column: 1 / -1;
+}
+
+.homebox-values dd {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+/* The links are beside the photos and documents, or below them if there is no room */
+.homebox-parts {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 16px;
+}
+
+.homebox-parts > div {
+    flex: 3 1 260px;
+    min-width: 0;
+}
+
+.homebox-parts > div + div {
+    flex: 1 1 190px;
+}
+
+.homebox-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    column-gap: 16px;
+}
+
+.homebox-fields .chosen {
+    grid-column: 1 / -1;
+    max-width: 300px;
+}
+
+.photos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.photos button {
+    display: block;
+    padding: 0;
+    overflow: hidden;
+}
+
+.no-photo {
+    display: grid;
+    place-items: center;
+}
+
+.photos img,
+.photos .no-photo {
+    width: 120px;
+    height: 120px;
+}
+
+.photos img {
+    display: block;
+    object-fit: cover;
+}
+
+.homebox-links li {
+    margin-top: 6px;
+    overflow-wrap: anywhere;
+}
+
+/* As large for every photo, so that the buttons beside it stay where they are */
+.photo-dialog {
+    width: min(1200px, calc(100vw - 32px));
+}
+
+.photo-title {
+    display: flex;
+    gap: 6px;
+}
+
+.photo-title [data-cut] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.photo-title .quiet,
+.photo-title + .quiet {
+    flex: none;
+}
+
+.photo-stage:focus {
+    outline: none;
+}
+
+.photo-stage {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: calc(100dvh - 140px);
+    margin-top: 12px;
+}
+
+.photo-stage button {
+    flex: none;
+    align-self: stretch;
+}
+
+.photo-stage .no-photo {
+    flex: 1;
+}
+
+.photo-stage img {
+    flex: 1;
+    min-width: 0;
+    max-height: 100%;
+    object-fit: scale-down;
 }
 
 /* API: its frame fills what is left of the window, and scrolls inside */

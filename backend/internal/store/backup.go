@@ -11,12 +11,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/zodac/LANCensus/internal/homebox"
 	"github.com/zodac/LANCensus/internal/untrusted"
 )
 
 const (
 	backupFormat  = "lancensus-backup"
-	backupVersion = 8 // since 8, a device has a DNS name of its own
+	backupVersion = 9 // since 9, a device can have an item in Homebox
 )
 
 // Backup is everything about the devices except when each was online. It has their last addresses too, as after a loss not every
@@ -58,6 +59,7 @@ type BackupDevice struct {
 	Notes      string      `json:"notes"`
 	Known      bool        `json:"known"`
 	Muted      bool        `json:"muted"`
+	Homebox    string      `json:"homebox"` // the ID of its item there, or empty
 	MACs       []BackupMAC `json:"macs"`
 }
 
@@ -158,10 +160,10 @@ func backupDevices(ctx context.Context, tx pgx.Tx) ([]BackupDevice, error) {
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), coalesce(r.name, ''), d.vendor_name, d.dns_name, d.notes, d.known, d.muted,
-			m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
+			coalesce(h.item::text, ''), m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
 		FROM device d JOIN device_mac m ON m.device_id = d.id
 		LEFT JOIN device_type c ON c.id = d.device_type_id LEFT JOIN owner o ON o.id = d.owner_id
-		LEFT JOIN room r ON r.id = d.room_id
+		LEFT JOIN room r ON r.id = d.room_id LEFT JOIN homebox_item h ON h.device_id = d.id
 		ORDER BY d.id, m.mac`)
 	if err != nil {
 		return nil, err
@@ -174,7 +176,7 @@ func backupDevices(ctx context.Context, tx pgx.Tx) ([]BackupDevice, error) {
 	)
 	into := []any{
 		&id, &d.Name, &d.DeviceType, &d.Owner, &d.Room, &d.VendorName, &d.DNSName, &d.Notes, &d.Known, &d.Muted,
-		&m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen,
+		&d.Homebox, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen,
 	}
 	_, err = pgx.ForEachRow(rows, into, func() error {
 		if id != before {
@@ -249,6 +251,9 @@ func (d *BackupDevice) check(deviceTypes, owners, rooms, macs map[string]bool) e
 		validText("notes", d.Notes, longestNotes),
 	); err != nil {
 		return err
+	}
+	if d.Homebox != "" && !homebox.ValidID(d.Homebox) {
+		return InvalidError(fmt.Sprintf("its Homebox item %q isn't an ID", d.Homebox))
 	}
 	if !deviceTypes[d.DeviceType] {
 		return InvalidError(fmt.Sprintf("its device type %q isn't in the backup", d.DeviceType))
@@ -402,12 +407,7 @@ func restoreDevice(
 	if err != nil {
 		return 0, false, err
 	}
-	if _, err = tx.Exec(ctx, `
-		UPDATE device SET name = $2, device_type_id = $3, owner_id = $4, notes = $5, known = $6, muted = $7, room_id = $8, vendor_name = $9,
-			dns_name = $10
-		WHERE id = $1`,
-		id, d.Name, labels.deviceTypes[d.DeviceType], labels.owners[d.Owner], d.Notes, d.Known, d.Muted,
-		labels.rooms[d.Room], d.VendorName, d.DNSName); err != nil {
+	if err = restoreDetails(ctx, tx, id, d, labels); err != nil {
 		return 0, false, err
 	}
 	for _, m := range d.MACs {
@@ -432,4 +432,17 @@ func restoreDevice(
 		}
 	}
 	return id, found, nil
+}
+
+// restoreDetails gives a device what a person entered about it.
+func restoreDetails(ctx context.Context, tx pgx.Tx, id int64, d BackupDevice, labels labelIDs) error {
+	if _, err := tx.Exec(ctx, `
+		UPDATE device SET name = $2, device_type_id = $3, owner_id = $4, notes = $5, known = $6, muted = $7, room_id = $8, vendor_name = $9,
+			dns_name = $10
+		WHERE id = $1`,
+		id, d.Name, labels.deviceTypes[d.DeviceType], labels.owners[d.Owner], d.Notes, d.Known, d.Muted,
+		labels.rooms[d.Room], d.VendorName, d.DNSName); err != nil {
+		return err
+	}
+	return restoreHomebox(ctx, tx, id, d.Homebox)
 }

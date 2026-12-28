@@ -24,7 +24,8 @@ func (a *API) status(r *http.Request) (int, any, error) {
 		NewerVersion  string `json:"newerVersion"` // only for administrators
 		ScanInterval  string `json:"scanInterval"`
 		Notifications bool   `json:"notifications"` // never the address, which can hold a password
-	}{a.Scans.State(), a.Version, newer, a.Scans.Interval().String(), settings.URL != ""}, nil
+		Homebox       bool   `json:"homebox"`       // devices can be linked to its items
+	}{a.Scans.State(), a.Version, newer, a.Scans.Interval().String(), settings.URL != "", a.Homebox != nil}, nil
 }
 
 func (a *API) scanNow(*http.Request) (int, any, error) {

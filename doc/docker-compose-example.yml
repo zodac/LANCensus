@@ -74,6 +74,9 @@ services:
       APPRISE_URL: ""  # such as http://127.0.0.1:8000/notify/lancensus. Empty turns them off
       NOTIFY_EVENTS: "new,deleted,offline,returned,scanning"  # or none. There is also ip-changed
       NOTIFY_OFFLINE_HOURS: "24"  # how long a device that isn't new is offline before a notification
+      # Show items of your Homebox inventory. LANCensus only reads, but the key can also write: see "Homebox" in the README
+      HOMEBOX_API_KEY: "${HOMEBOX_API_KEY:-}"  # set it in .env
+      HOMEBOX_URL: ""  # as in your browser, such as http://192.168.1.5:7745. Empty, with no key, turns it off
       # Your own name and images. An image must be mounted into the container, and this is its path there
       APP_FAVICON: ""  # empty uses the logo
       APP_LOGO: ""
