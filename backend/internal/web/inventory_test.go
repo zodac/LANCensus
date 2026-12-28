@@ -294,7 +294,8 @@ func TestAnotherToolStartsWithoutLinks(t *testing.T) {
 	s.ask("GET", "/api/devices/1/inventory/photos/"+nasPhoto+"/thumbnail", "", 404)
 	s.ask("DELETE", "/api/devices/1/inventory", "", 404)
 	fields := s.ask("GET", "/api/inventory", "", 200)
-	if !strings.Contains(fields, `"fields":["description",`) || !strings.Contains(fields, "Other is unavailable") {
+	if !strings.Contains(fields, `"fields":["description",`) ||
+		!strings.Contains(fields, "Other is unavailable, so some custom fields may be out of date") {
 		t.Errorf("got the fields %s", fields)
 	}
 	s.api.Inventory = first // and nothing is lost

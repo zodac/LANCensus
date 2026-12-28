@@ -62,9 +62,13 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
                 <Show when={mayEdit()}>
                     <Link to="/labels" current={path() === "/labels"} tip={hint("Labels")}><Icon name="tag" /><span class="word">Labels</span></Link>
                     <Link to="/settings" current={path() === "/settings"} tip={hint("Settings")}><Icon name="settings" /><span class="word">Settings</span></Link>
-                    <Link to="/api-docs" current={path() === "/api-docs"} tip={hint("API")}><Icon name="braces" /><span class="word">API</span></Link>
                 </Show>
             </div>
+            <Show when={mayEdit()}>
+                <div class="links last">
+                    <Link to="/api-docs" current={path() === "/api-docs"} tip={hint("API")}><Icon name="braces" /><span class="word">API</span></Link>
+                </div>
+            </Show>
             <Version />
         </nav>
     )

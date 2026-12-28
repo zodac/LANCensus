@@ -1,5 +1,5 @@
 // The sidebar's width, and how it collapses, in a real browser.
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator } from "@playwright/test"
 import { watchForProblems } from "./app"
 
 watchForProblems()
@@ -58,9 +58,14 @@ test("the sidebar collapses to its icons, and stays so", async ({ page }) => {
     await expect.poll(width).toBe(64)
     await expect(page.getByRole("separator", { name: "Sidebar width" })).toHaveCount(0)
     expect(await sidebar.evaluate(bar => bar.scrollWidth - bar.clientWidth)).toBe(0)
-    const update = await page.getByRole("link", { name: "Update available: v99.0.0" }).boundingBox()
-    const logo = await sidebar.locator(".version .logo").boundingBox()
-    expect((update?.y ?? 0) + (update?.height ?? 0)).toBeLessThan(logo?.y ?? 0)
+    const box = async (part: Locator): Promise<DOMRect> => part.evaluate(element => element.getBoundingClientRect().toJSON() as DOMRect)
+    const update = await box(page.getByRole("link", { name: "Update available: v99.0.0" }))
+    const logo = await box(sidebar.locator(".version .logo"))
+    const api = await box(sidebar.getByRole("link", { name: "API" }))
+    expect(update.left).toBeGreaterThan(logo.right)
+    expect(update.right).toBeLessThan(64)
+    expect(logo.top - api.bottom).toBeGreaterThan(0)
+    expect(logo.top - api.bottom).toBeLessThan(20) // just above the version
     // The links keep their names
     await page.getByRole("navigation").getByRole("link", { name: "Labels" }).click()
     await expect(page).toHaveURL("/labels")

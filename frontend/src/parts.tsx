@@ -14,6 +14,16 @@ export function StatusPill(props: { status: Status }): JSX.Element {
     return <span class={`pill ${props.status}`}><span class="dot" />{statusNames[props.status]}</span>
 }
 
+// Hides a long list until somebody opens it.
+export function Collapsible(props: ParentProps<{ title: string, chosen: number, total: number }>): JSX.Element {
+    return (
+        <details class="collapsible">
+            <summary><Icon name="chevron-right" />{props.title}<span class="count quiet">{props.chosen} of {props.total}</span></summary>
+            <div>{props.children}</div>
+        </details>
+    )
+}
+
 interface LabelPillProps {
     label: { name: string, colour: string }
     title?: string

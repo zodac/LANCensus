@@ -2,7 +2,7 @@
 import { createSignal, For, onMount, Show, type JSX } from "solid-js"
 import { change, get, patch, type NotificationEvent, type NotificationSettings } from "../api"
 import { messageOf } from "../format"
-import { createAction, Field, Problem } from "../parts"
+import { Collapsible, createAction, Field, Problem } from "../parts"
 import { refresh } from "../state"
 
 const events: Array<{ event: NotificationEvent, label: string }> = [
@@ -65,15 +65,17 @@ function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
             </fieldset>
             {/* Without an address there is nothing to choose */}
             <fieldset class="fields" disabled={off()}>
-                <div role="group" aria-label="Notify when">
-                    <For each={events}>
-                        {({ event, label }) => (
-                            <label class="option">
-                                <input type="checkbox" checked={chosen().includes(event)} onChange={change => { choose(event, change.currentTarget.checked) }} />{label}
-                            </label>
-                        )}
-                    </For>
-                </div>
+                <Collapsible title="Events" chosen={chosen().length} total={events.length}>
+                    <div role="group" aria-label="Notify when">
+                        <For each={events}>
+                            {({ event, label }) => (
+                                <label class="option">
+                                    <input type="checkbox" checked={chosen().includes(event)} onChange={change => { choose(event, change.currentTarget.checked) }} />{label}
+                                </label>
+                            )}
+                        </For>
+                    </div>
+                </Collapsible>
                 <Field label="Hours offline before a notification">
                     {id => <input id={id} type="number" min="1" max="8760" required value={hours()} onInput={event => setHours(event.currentTarget.valueAsNumber)} />}
                 </Field>

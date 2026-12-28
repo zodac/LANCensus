@@ -23,7 +23,8 @@ const (
 	mostPhotos       = 50
 	mostDocuments    = 100
 	mostFound        = 25
-	mostFields       = 100 // custom names to choose from, and values of an item
+	mostFields       = 100 // values of an item
+	mostNames        = 500 // custom fields to choose from
 	longestText      = 10_000
 	sniffed          = 512 // what http.DetectContentType looks at
 	customPrefix     = "custom:"
@@ -150,7 +151,7 @@ func (i *Inventory) CustomFields(ctx context.Context) ([]string, error) {
 	}
 	slices.Sort(names)
 	names = slices.Compact(names)
-	return names[:min(len(names), mostFields)], nil
+	return names[:min(len(names), mostNames)], nil
 }
 
 // Search returns the first items that match a text.

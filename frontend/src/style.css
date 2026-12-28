@@ -581,6 +581,16 @@ progress::-moz-progress-bar {
     font-size: 12px;
 }
 
+/* At the bottom, with the version just below */
+.links.last {
+    margin-top: auto;
+    padding-bottom: 0;
+}
+
+.links.last + .version {
+    margin-top: 0;
+}
+
 .version a {
     display: flex;
     align-items: center;
@@ -678,11 +688,10 @@ button.collapse-button {
         clip-path: inset(50%);
     }
 
-    /* A newer version is above the logo */
+    /* A newer version still fits beside the logo */
     .collapsed .version {
-        padding-inline: 0;
-        flex-direction: column-reverse;
-        gap: 12px;
+        padding-right: 0;
+        gap: 4px;
     }
 }
 
@@ -2083,8 +2092,6 @@ summary {
     margin-top: 6px;
 }
 
-/* Inventory */
-
 /* A section that opens and closes as smoothly as the sidebar. All below its summary is in one element. A browser that can't animate it just shows it */
 .collapsible summary {
     display: flex;
@@ -2130,6 +2137,17 @@ summary {
     transition: overflow 0s 0.2s allow-discrete;
 }
 
+.collapsible .count {
+    font-size: 13px;
+}
+
+/* In a form, where it is as far from what is below it as a field */
+form .collapsible > div {
+    padding-top: 8px;
+}
+
+/* Inventory */
+
 .inventory h3 {
     margin-top: 16px;
 }
@@ -2159,7 +2177,12 @@ summary {
     flex: 1 1 190px;
 }
 
+/* Scrolls if there are many. The padding is for the rings of what has the focus, which it would cut off */
 .inventory-fields {
+    max-height: min(480px, 60vh);
+    margin-inline: -4px;
+    padding-inline: 4px;
+    overflow-y: auto;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
     column-gap: 16px;

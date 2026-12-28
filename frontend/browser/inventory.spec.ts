@@ -203,6 +203,10 @@ test("the fields can be chosen and put in order", async ({ page }) => {
     })
     await page.goto("/settings")
     const rows = page.getByRole("list", { name: "Fields to show" }).getByRole("listitem")
+    const fields = page.locator("summary", { hasText: "Fields" })
+    await expect(fields).toHaveText("Fields2 of 4")
+    await expect(rows).toHaveCount(0) // until it is open
+    await fields.click()
     await expect(rows).toHaveText(["Notes", "Location", "Description", "Tags"])
     await page.getByRole("checkbox", { name: "Tags" }).check()
     await expect(page.getByRole("checkbox", { name: "Tags" })).toBeFocused()
@@ -220,6 +224,28 @@ test("the fields can be chosen and put in order", async ({ page }) => {
     await expect(up).toHaveAttribute("aria-disabled", "true")
     await page.locator("form").filter({ has: rows }).getByRole("button", { name: "Save" }).click()
     await expect.poll(() => sent).toEqual({ fields: ["description", "tags", "location"] })
+})
+
+test("very many fields scroll in a box of their own", async ({ page }) => {
+    await withInventory(page, true)
+    const available = Array.from({ length: 500 }, (_, index) => ({ key: `custom:${String(index)}`, name: `Field ${String(index)}` }))
+    await page.route("**/api/inventory", async route => {
+        await route.fulfill({ json: { available, fields: ["custom:0"], problem: "Homebox is unavailable, so some custom fields may be out of date" } })
+    })
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto("/settings")
+        await expect(page.getByText("so some custom fields may be out of date")).toBeVisible()
+        await page.locator("summary", { hasText: "Fields" }).click()
+        const list = page.getByRole("list", { name: "Fields to show" })
+        await expect.poll(async () => list.evaluate((box: HTMLElement) => box.offsetHeight)).toBe(480)
+        expect(await list.evaluate(box => box.scrollWidth > box.clientWidth)).toBe(false)
+        const last = page.getByRole("checkbox", { name: "Field 499" })
+        await last.check()
+        await expect(last).toBeFocused()
+        await expect(last).toBeInViewport() // though it moved up to the others that are chosen
+        await expect(page.locator("form").filter({ has: list }).getByRole("button", { name: "Save" })).toBeEnabled()
+    }
 })
 
 test("a viewer sees an item, but can't change the link", async ({ page }) => {

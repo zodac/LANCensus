@@ -126,7 +126,7 @@ func (a *API) getInventory(r *http.Request) (int, any, error) {
 	answer := inventorySettings{Fields: chosen}
 	names, err := a.Inventory.CustomFields(r.Context())
 	if err != nil {
-		answer.Problem = a.failedInventory(r, err).Error()
+		answer.Problem = a.failedInventory(r, err).Error() + ", so some custom fields may be out of date"
 	}
 	for _, key := range chosen { // also one that no item has any more, so that it can be turned off
 		if name := inventory.CustomName(key); name != "" && !slices.Contains(names, name) {

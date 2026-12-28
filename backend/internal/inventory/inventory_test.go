@@ -166,7 +166,7 @@ func TestFailedAnswers(t *testing.T) {
 type hostile struct{ shelf }
 
 func (hostile) CustomFields(context.Context) ([]untrusted.Text, error) {
-	names := make([]untrusted.Text, 500)
+	names := make([]untrusted.Text, 600)
 	for i := range names {
 		names[i] = untrusted.New(strconv.Itoa(i))
 	}
@@ -196,7 +196,7 @@ func TestHostileAnswers(t *testing.T) {
 	if d := got.Documents[0]; d.ID != "" || strings.ContainsRune(d.Type, 0x1b) || len(d.Title) > 1000 {
 		t.Errorf("got the document %+v", d)
 	}
-	if found, err := shown.CustomFields(t.Context()); err != nil || len(found) != 100 {
+	if found, err := shown.CustomFields(t.Context()); err != nil || len(found) != 500 {
 		t.Errorf("got %d custom fields, error %v", len(found), err)
 	}
 }

@@ -4,7 +4,7 @@ import { change, get, post, type Device, type InventoryFields, type InventoryFou
 import { displayName, UNNAMED } from "../devices"
 import { linkOf, messageOf, price, shorten } from "../format"
 import { Icon } from "../icons"
-import { Ago, CloseButton, createAction, FormDialog, Problem } from "../parts"
+import { Ago, CloseButton, Collapsible, createAction, FormDialog, Problem } from "../parts"
 import { mayEdit, refresh as refreshApp, state } from "../state"
 
 const SEARCH_AFTER = 300
@@ -359,31 +359,34 @@ function FieldsForm(props: { initial: InventoryFields }): JSX.Element {
     return (
         <form onSubmit={save}>
             <Problem text={props.initial.problem} />
-            <ul class="inventory-fields" aria-label="Fields to show">
-                <For each={order()}>
-                    {({ key, name }) => (
-                        <li classList={{ chosen: chosen().includes(key) }}>
-                            <label class="option grow">
-                                <input type="checkbox" checked={chosen().includes(key)} onChange={event => { choose(event.currentTarget, key) }} />{name}
-                            </label>
-                            <Show when={movable().includes(key)}>
-                                <button
-                                    type="button" aria-label={`Move ${name} up`} aria-disabled={movable()[0] === key}
-                                    onClick={event => { step(event.currentTarget, key, -1) }}
-                                >
-                                    <Icon name="chevron-up" />
-                                </button>
-                                <button
-                                    type="button" aria-label={`Move ${name} down`} aria-disabled={movable().at(-1) === key}
-                                    onClick={event => { step(event.currentTarget, key, 1) }}
-                                >
-                                    <Icon name="chevron-down" />
-                                </button>
-                            </Show>
-                        </li>
-                    )}
-                </For>
-            </ul>
+            <Collapsible title="Fields" chosen={chosen().length} total={props.initial.available.length}>
+                <p class="quiet">Shown on a device's page, in this order</p>
+                <ul class="inventory-fields" aria-label="Fields to show">
+                    <For each={order()}>
+                        {({ key, name }) => (
+                            <li classList={{ chosen: chosen().includes(key) }}>
+                                <label class="option grow">
+                                    <input type="checkbox" checked={chosen().includes(key)} onChange={event => { choose(event.currentTarget, key) }} />{name}
+                                </label>
+                                <Show when={movable().includes(key)}>
+                                    <button
+                                        type="button" aria-label={`Move ${name} up`} aria-disabled={movable()[0] === key}
+                                        onClick={event => { step(event.currentTarget, key, -1) }}
+                                    >
+                                        <Icon name="chevron-up" />
+                                    </button>
+                                    <button
+                                        type="button" aria-label={`Move ${name} down`} aria-disabled={movable().at(-1) === key}
+                                        onClick={event => { step(event.currentTarget, key, 1) }}
+                                    >
+                                        <Icon name="chevron-down" />
+                                    </button>
+                                </Show>
+                            </li>
+                        )}
+                    </For>
+                </ul>
+            </Collapsible>
             <div class="tool">
                 <button type="submit" class="main" disabled={busy() || !changed()}>Save</button>
                 <Outcome />
@@ -402,7 +405,6 @@ export function InventorySettings(): JSX.Element {
     return (
         <section class="panel">
             <h2>{tool()}</h2>
-            <p class="quiet">Fields to show on a device's page, in this order</p>
             <Problem text={problem()} />
             <Show when={settings()}>{found => <FieldsForm initial={found()} />}</Show>
         </section>
