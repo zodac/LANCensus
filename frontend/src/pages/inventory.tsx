@@ -241,10 +241,14 @@ export function InventoryPanel(props: { device: Device }): JSX.Element {
             return
         }
         shown = address
-        setItem(undefined)
         setProblem("")
+        if (!linked) {
+            setItem(null)
+            return
+        }
+        setItem(undefined)
         get<Answer>(address).then(found => {
-            if (address === path()) {
+            if (address === path() && isLinked(props.device)) {
                 setItem(found.item)
             }
         }, (error: unknown) => setProblem(messageOf(error)))

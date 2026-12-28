@@ -76,6 +76,9 @@ func readableJSON(document []byte) []byte {
 }
 
 func readableLiteral(literal []byte) []byte {
+	if isPlainLiteral(literal) {
+		return literal
+	}
 	var before string
 	if json.Unmarshal(literal, &before) != nil {
 		return literal
@@ -89,6 +92,12 @@ func readableLiteral(literal []byte) []byte {
 		return literal
 	}
 	return changed
+}
+
+// isPlainLiteral tells whether a text is ordinary ASCII without any escapes, which is readable already. Nearly every text is, and decoding each
+// would take most of the time of a long answer.
+func isPlainLiteral(literal []byte) bool {
+	return !bytes.ContainsFunc(literal, func(r rune) bool { return r < ' ' || r > '~' || r == '\\' })
 }
 
 // writeError tells the user what they can act on, and logs the rest.

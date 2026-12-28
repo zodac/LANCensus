@@ -34,14 +34,15 @@ func (s *Store) Alerts(ctx context.Context, now time.Time, rules OfflineRules) (
 	err := s.membership(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			WITH address AS (
-				SELECT m.device_id, a.missed FROM device_mac m JOIN mac_address a ON a.mac = m.mac
-				WHERE EXISTS (SELECT FROM coverage c WHERE c.target = a.target AND c.covered_until >= $2)
+				SELECT m.device_id, min(a.missed) AS missed FROM device_mac m JOIN mac_address a ON a.mac = m.mac
+				WHERE a.target IN (SELECT target FROM coverage WHERE covered_until >= $2)
+				GROUP BY m.device_id
 			), state AS (
 				SELECT d.id, d.offline_alert AS before,
 					EXISTS (SELECT FROM device_mac m JOIN presence p ON p.mac = m.mac WHERE m.device_id = d.id AND p.online_until IS NULL) AS online,
-					(SELECT min(missed) >= $1 FROM address WHERE device_id = d.id)
+					address.missed >= $1
 						AND (SELECT max(last_seen) <= $3 FROM device_mac WHERE device_id = d.id) AS silent
-				FROM device d
+				FROM device d LEFT JOIN address ON address.device_id = d.id
 			), changed AS (
 				UPDATE device d SET offline_alert =
 					CASE WHEN s.online THEN 'none' WHEN $4 AND d.known AND NOT d.muted THEN 'sent' ELSE 'skipped' END

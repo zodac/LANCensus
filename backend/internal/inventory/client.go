@@ -52,6 +52,7 @@ func NewClient(address, authorization string) *Client {
 	transport := &http.Transport{
 		Proxy: http.ProxyFromEnvironment, DialContext: (&net.Dialer{Timeout: connectTimeout}).DialContext,
 		TLSHandshakeTimeout: connectTimeout, ResponseHeaderTimeout: itemTimeout, IdleConnTimeout: time.Minute, ForceAttemptHTTP2: true,
+		MaxIdleConnsPerHost: photosAtOnce, // or most of the connections would close after each photo
 	}
 	return &Client{address: address, authorization: authorization, http: &http.Client{
 		Transport: transport,

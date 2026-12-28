@@ -51,13 +51,14 @@ async function openDevice(page: Page): Promise<void> {
 }
 
 test("a device can be linked to an item in Homebox, and unlinked", async ({ page }) => {
-    await withInventory(page, false)
+    const asked = await withInventory(page, false)
     await openDevice(page)
     const panel = page.locator(".inventory")
     const notes = page.getByRole("heading", { name: "Notes" })
     await expect(notes).toBeVisible()
     await expect(panel.getByRole("heading", { name: "Homebox" })).toBeVisible()
     await panel.getByRole("button", { name: "Link to an item…" }).click()
+    expect(asked).toEqual([]) // the list of devices says already that it has none
     await expect(page.getByRole("dialog", { name: "Link to an item in Homebox" })).toBeVisible()
     const link = page.getByRole("dialog").getByRole("button", { name: "Link" })
     await expect(link).toBeDisabled()

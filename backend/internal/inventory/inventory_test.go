@@ -9,7 +9,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/zodac/LANCensus/internal/inventory"
 	"github.com/zodac/LANCensus/internal/inventory/inventorytest"
@@ -159,6 +161,65 @@ func TestFailedAnswers(t *testing.T) {
 	}
 	if _, err := newShelf("http://127.0.0.1:1", "k").Search(t.Context(), ""); !errors.Is(err, inventory.ErrUnavailable) {
 		t.Errorf("no server gave %v", err)
+	}
+}
+
+// album is a tool with an item that has many photos, and a document between them.
+type album struct{ shelf }
+
+func (album) Read(context.Context, string, []string) (inventory.Entry, error) {
+	var entry inventory.Entry
+	for i := range 60 {
+		entry.Attachments = append(entry.Attachments, inventory.Attachment{
+			ID: inventory.ID(strconv.Itoa(i)), Photo: i != 8, Primary: i == 20, MimeType: untrusted.New("image/png"),
+			Thumbnail: inventory.ID("small-" + strconv.Itoa(i)),
+		})
+	}
+	return entry, nil
+}
+
+func TestPhotosAreReadTogether(t *testing.T) {
+	const atOnce = 6
+	var (
+		lock      sync.Mutex
+		now, most int
+	)
+	together := make(chan struct{}) // closed once so many are being read
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lock.Lock()
+		now++
+		if now > most {
+			if most = now; most == atOnce {
+				close(together)
+			}
+		}
+		lock.Unlock()
+		defer func() {
+			lock.Lock()
+			now--
+			lock.Unlock()
+		}()
+		select {
+		case <-together:
+		case <-time.After(5 * time.Second):
+		}
+		_, _ = io.WriteString(w, png+r.URL.Path)
+	}))
+	t.Cleanup(server.Close)
+	got, err := inventory.New(album{shelf{inventory.NewClient(server.URL, "k")}}).Item(t.Context(), "1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if most != atOnce {
+		t.Errorf("%d were read at once", most)
+	}
+	if len(got.Photos) != 50 || len(got.Thumbnails) != 50 || len(got.Documents) != 1 || got.Documents[0].ID != "8" {
+		t.Fatalf("got %d photos, %d thumbnails and the documents %+v", len(got.Photos), len(got.Thumbnails), got.Documents)
+	}
+	for i, want := range []string{"20", "0", "1", "2", "3", "4", "5", "6", "7", "9"} { // the primary one, and then in the tool's order
+		if id := got.Photos[i].ID; id != want || string(got.Thumbnails[id]) != png+"/files/small-"+id {
+			t.Errorf("photo %d is %s, want %s, with the thumbnail %q", i, id, want, got.Thumbnails[id])
+		}
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/zodac/LANCensus/internal/untrusted"
@@ -21,6 +22,7 @@ const (
 	largestPicture   = 50 << 20
 	mostThumbnails   = 16 << 20 // bytes of all of an item's
 	mostPhotos       = 50
+	photosAtOnce     = 6 // to ask for, so that many of them fit in the time for an item
 	mostDocuments    = 100
 	mostFound        = 25
 	mostNames        = 500 // custom fields to choose from
@@ -192,11 +194,16 @@ func (i *Inventory) Item(ctx context.Context, id string, keys []string) (Item, e
 		Photos: []Photo{}, Documents: []Document{}, Thumbnails: map[string][]byte{},
 	}
 	slices.SortStableFunc(entry.Attachments, func(a, b Attachment) int { return b.rank() - a.rank() })
-	for _, a := range entry.Attachments {
-		if !a.Photo {
-			item.addDocument(a)
-		} else if err := i.addPhoto(ctx, id, a, &item); err != nil {
-			return Item{}, err
+	for some := range slices.Chunk(entry.Attachments, photosAtOnce) {
+		for n, read := range i.readPhotos(ctx, id, some, &item) {
+			if read.err != nil {
+				return Item{}, read.err
+			}
+			if some[n].Photo {
+				item.addPhoto(some[n], read)
+			} else {
+				item.addDocument(some[n])
+			}
 		}
 	}
 	return item, nil
@@ -269,32 +276,53 @@ func (i *Item) addDocument(a Attachment) {
 	}
 }
 
+// photoRead is what the tool answered about a photo.
+type photoRead struct {
+	original  bool   // a browser can show it as it was uploaded
+	thumbnail []byte // or nothing
+	err       error
+}
+
+// hasRoom tells whether a photo can still be added to an item.
+func (i *Item) hasRoom(a Attachment) bool { return ValidID(string(a.ID)) && len(i.Photos) < mostPhotos }
+
+// readPhotos asks for the photos among a few attachments at the same time, if the item so far has room for them. It returns one answer for each
+// attachment, which is empty for any other.
+func (i *Inventory) readPhotos(ctx context.Context, id string, attachments []Attachment, item *Item) []photoRead {
+	photos := make([]photoRead, len(attachments))
+	withThumbnails := item.thumbnailBytes < mostThumbnails
+	var group sync.WaitGroup
+	for n, a := range attachments {
+		if !a.Photo || !item.hasRoom(a) {
+			continue
+		}
+		group.Go(func() {
+			read := &photos[n]
+			read.original, read.err = i.showable(ctx, id, a)
+			if read.err == nil && withThumbnails && ValidID(string(a.Thumbnail)) {
+				read.thumbnail, read.err = i.thumbnail(ctx, id, string(a.Thumbnail))
+			}
+		})
+	}
+	group.Wait()
+	return photos
+}
+
 // addPhoto adds a photo to an item, with its thumbnail. One that no browser can show is a document, so that it isn't missed.
-func (i *Inventory) addPhoto(ctx context.Context, id string, a Attachment, item *Item) error {
-	if !ValidID(string(a.ID)) || len(item.Photos) == mostPhotos {
-		return nil
+func (i *Item) addPhoto(a Attachment, read photoRead) {
+	if !i.hasRoom(a) {
+		return
 	}
-	original, err := i.showable(ctx, id, a)
-	if err != nil {
-		return err
-	}
-	photo := Photo{ID: string(a.ID), Title: a.Title.Line(), Original: original, Primary: a.Primary}
-	if ValidID(string(a.Thumbnail)) && item.thumbnailBytes < mostThumbnails {
-		content, err := i.thumbnail(ctx, id, string(a.Thumbnail))
-		if err != nil {
-			return err
-		}
-		if content != nil {
-			photo.Thumbnail, item.Thumbnails[photo.ID] = true, content
-			item.thumbnailBytes += len(content)
-		}
+	photo := Photo{ID: string(a.ID), Title: a.Title.Line(), Original: read.original, Primary: a.Primary}
+	if read.thumbnail != nil && i.thumbnailBytes < mostThumbnails {
+		photo.Thumbnail, i.Thumbnails[photo.ID] = true, read.thumbnail
+		i.thumbnailBytes += len(read.thumbnail)
 	}
 	if photo.Thumbnail || photo.Original {
-		item.Photos = append(item.Photos, photo)
+		i.Photos = append(i.Photos, photo)
 	} else {
-		item.addDocument(a)
+		i.addDocument(a)
 	}
-	return nil
 }
 
 // showable tells whether a browser can show a photo as it was uploaded. If the tool doesn't know its type, the start of it is read.
