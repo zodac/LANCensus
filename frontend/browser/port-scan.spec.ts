@@ -16,7 +16,7 @@ test("a port scan finds an open port", async ({ page, request }) => {
     // It is saved, and a scan of other ports leaves it
     await page.reload()
     await expect(page.getByRole("link", { name: "5432" })).toBeVisible()
-    await expect(page.getByText("Last scan: ports 5400 to 5500")).toBeVisible()
+    await expect(page.getByText("Last scan: ports 5400 to 5500, just now")).toBeVisible()
     await page.getByLabel("Last port").fill("1")
     await page.getByRole("button", { name: "Scan ports" }).click()
     await expect(page.getByText("Finished: 0 open ports.")).toBeVisible()

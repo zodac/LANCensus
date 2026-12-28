@@ -90,6 +90,35 @@ test("a field that isn't changed, or is left with Escape, sends nothing", async 
     await request.delete(path)
 })
 
+test("the pencil saves while editing, and has no ring after it", async ({ page, request }) => {
+    const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:08", name: "Kettle" } })).json() as FoundDevice
+    await page.goto(`/devices/${String(added.id)}`)
+    await opened(page)
+    const sent = changesOf(page)
+    const ring = async (label: string): Promise<string> => await page.getByRole("button", { name: label }).evaluate(button => getComputedStyle(button).outlineStyle)
+    for (const [what, field, text] of [["name", "Name", "Teapot"], ["DNS name", "DNS name", "teapot.lan"], ["DNS name", "DNS name", "pot.lan"], ["vendor", "Vendor", "Acme"], ["notes", "Notes", "Broken"]] as const) {
+        await page.getByRole("button", { name: `Edit ${what}` }).dblclick() // the second click doesn't close it
+        const input = page.getByRole("textbox", { name: field, exact: true })
+        await input.fill(text)
+        await page.getByRole("button", { name: `Save ${what}` }).click()
+        await expect(input).toHaveCount(0)
+        await expect(page.getByRole("button", { name: `Edit ${what}` })).toBeFocused()
+    }
+    expect(sent.map(([, body]) => body)).toEqual([{ name: "Teapot" }, { dnsName: "teapot.lan" }, { dnsName: "pot.lan" }, { vendorName: "Acme" }, { notes: "Broken" }])
+    await retype(page, "name", "Kettle")
+    await expect(page.locator("h1")).toHaveText("Kettle")
+    await expect(page.getByRole("button", { name: "Edit name" })).toBeFocused()
+    expect(await ring("Edit name")).toBe("none")
+    await expect(page.locator(".tooltip")).toBeHidden()
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Shift+Tab")
+    await expect(page.getByRole("button", { name: "Edit name" })).toBeFocused()
+    expect(await ring("Edit name")).toBe("solid") // for whoever uses the keyboard
+    await page.getByRole("link", { name: "Back to the devices" }).click()
+    await expect(page).toHaveURL(/\/$/)
+    await request.delete(`/api/devices/${String(added.id)}`)
+})
+
 test("a field that can't be saved stays open with what was typed", async ({ page, request }) => {
     const added = await (await request.post("/api/devices", { data: { mac: "00:11:22:00:00:08", name: "Kettle" } })).json() as FoundDevice
     const path = `/api/devices/${String(added.id)}`
@@ -143,7 +172,8 @@ test("editing a device moves nothing", async ({ page, request }) => {
             await page.getByRole("button", { name: `Edit ${pencil}`, exact: true }).click()
             const input = page.getByRole("textbox", { name: field, exact: true })
             await expect(input).toBeFocused()
-            await expect(pencils).toHaveCount(3)
+            await expect(pencils).toHaveCount(4)
+            await expect(page.getByRole("button", { name: `Save ${pencil}`, exact: true })).toBeVisible()
             await page.evaluate(() => { scrollTo({ top: 0, behavior: "instant" }) })
             expect(await places(), `${pencil} at ${String(width)}`).toEqual(before)
             await page.keyboard.type("!")

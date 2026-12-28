@@ -134,7 +134,7 @@ function onPointerMove(event: PointerEvent): void {
 }
 
 function onFocus(event: FocusEvent): void {
-    const element = event.target instanceof Element && event.target.matches(":focus-visible") ? tippedAt(event.target) : undefined
+    const element = event.target instanceof Element && event.target.matches(":focus-visible:not(.unmarked)") ? tippedAt(event.target) : undefined
     if (element) {
         hide()
         owner = element

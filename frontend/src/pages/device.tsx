@@ -86,7 +86,8 @@ function AddressFact(props: PartProps): JSX.Element {
         <div>
             <dt class="address-label">
                 <span>IP address</span>
-                <Show when={!editing()} fallback={<Show when={!named()}>{typed(true)}</Show>}><Pencil label="Edit DNS name" field={field} /></Show>
+                <Show when={editing() && !named()}>{typed(true)}</Show>
+                <Pencil of="DNS name" field={field} />
             </dt>
             <dd class="address-lines">
                 <Show when={editing()} fallback={<Show when={linkedDnsName(props.device) !== ""} fallback={ip(false)}><NamedAddress ip={props.device.ip} name={linkedDnsName(props.device)} /></Show>}>
@@ -106,7 +107,7 @@ function VendorFact(props: PartProps): JSX.Element {
     const line = (text: string): JSX.Element => <dd><span classList={{ editable: mayEdit() }} onClick={() => { field.clicked() }}>{text}</span></dd>
     return (
         <div>
-            <dt class="with-pencil">Vendor<Show when={!field.editing()}><Pencil label="Edit vendor" field={field} /></Show></dt>
+            <dt class="with-pencil">Vendor<Pencil of="vendor" field={field} /></dt>
             <Show when={field.editing()} fallback={<For each={vendorsOf(props.device)} fallback={line("Unknown")}>{line}</For>}>
                 <dd><InPlace label="Vendor" field={field} placeholder={scanned()[0] ?? "Unknown"} /></dd>
                 <Show when={typed() === ""}><For each={scanned().slice(1)}>{vendor => <dd class="quiet">{vendor}</dd>}</For></Show>
@@ -122,8 +123,7 @@ function NameTitle(props: PartProps): JSX.Element {
         <div class="title">
             <h1 classList={{ hidden: field.editing(), editable: mayEdit() }} onClick={() => { field.clicked() }}>{displayName(props.device)}</h1>
             <Show when={field.editing()}><InPlace label="Name" field={field} placeholder={unnamedText(props.device)} /></Show>
-            {/* It keeps its place while editing, so that nothing after it moves */}
-            <Pencil label="Edit name" field={field} hidden={field.editing()} />
+            <Pencil of="name" field={field} />
         </div>
     )
 }
@@ -136,7 +136,7 @@ function Notes(props: PartProps): JSX.Element {
             <section class="panel">
                 <div class="with-pencil">
                     <h2>Notes</h2>
-                    <Show when={!field.editing()}><Pencil label="Edit notes" field={field} /></Show>
+                    <Pencil of="notes" field={field} />
                 </div>
                 <div class="notes">
                     <Show when={field.editing()} fallback={<span classList={{ editable: mayEdit(), quiet: empty() }} onClick={() => { field.clicked() }}>{empty() ? "Add notes" : props.device.notes}</span>}>
@@ -204,6 +204,7 @@ function Header(props: HeaderProps): JSX.Element {
     return (
         <section class="panel">
             <div class="device-header">
+                <Link to="/" class="back" label="Back to the devices" tip="Back to the devices"><Icon name="arrow-left" /></Link>
                 <DeviceTypeIcon deviceType={deviceTypeOf(props.device, state.deviceTypes)} />
                 <div class="grow">
                     <div class="name-line">

@@ -44,11 +44,12 @@ export function createTextField(props: PartProps, key: TextKey): TextField {
         input?.focus()
         input?.setSelectionRange(began.text.length, began.text.length)
     }
-    // The focus only goes back to the pencil if it isn't somewhere else already
+    // The focus only goes back to the pencil if it isn't somewhere else already, and without a ring or tooltip until the next key, as nobody chose it
     const stop = (): void => {
         const focused = document.activeElement === input
         setDraft(undefined)
         if (focused) {
+            pencil?.classList.add("unmarked")
             pencil?.focus()
         }
     }
@@ -91,15 +92,33 @@ export function createTextField(props: PartProps, key: TextKey): TextField {
     }
 }
 
-// Starts editing the text that it is next to.
-export function Pencil(props: { label: string, field: TextField, hidden?: boolean }): JSX.Element {
+// Starts editing the text that it is next to, and is the button to save it meanwhile.
+export function Pencil(props: { of: string, field: TextField }): JSX.Element {
+    const label = (): string => `${props.field.editing() ? "Save" : "Edit"} ${props.of}`
+    const mark = (event: Event & { currentTarget: HTMLButtonElement }): void => { event.currentTarget.classList.remove("unmarked") }
+    // The field would lose the focus and be saved, and the click would then edit it again
+    const press = (event: MouseEvent): void => {
+        if (props.field.editing()) {
+            event.preventDefault()
+        }
+    }
+    const click = (event: MouseEvent): void => {
+        if (event.detail > 1) {
+            return // a double click would undo what the first did
+        }
+        if (props.field.editing()) {
+            props.field.save()
+        } else {
+            props.field.start()
+        }
+    }
     return (
         <Show when={mayEdit()}>
             <button
-                ref={element => { props.field.pencil(element) }} type="button" class="plain pencil" classList={{ unseen: props.hidden === true }}
-                aria-label={props.label} data-tip={props.label} onClick={() => { props.field.start() }}
+                ref={element => { props.field.pencil(element) }} type="button" class="plain pencil"
+                aria-label={label()} data-tip={label()} onMouseDown={press} onClick={click} onKeyDown={mark} onBlur={mark}
             >
-                <Icon name="pencil" />
+                <Icon name={props.field.editing() ? "save" : "pencil"} />
             </button>
         </Show>
     )

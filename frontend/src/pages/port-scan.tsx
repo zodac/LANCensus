@@ -160,7 +160,7 @@ export function PortScan(props: { device: Device }): JSX.Element {
                     <div class="ports" classList={{ many: ports().length > MANY_PORTS }}><PortLinks ip={props.device.ip} ports={ports()} /></div>
                 </Show>
                 <Show when={found() === undefined && props.device.portScan}>
-                    {last => <span class="quiet last-port-scan">{last().open.length === 0 ? "No open ports. " : ""}Last scan: {rangeText(last())}, <Ago time={last().at} /></span>}
+                    {last => <span class="quiet last-port-scan">{last().open.length === 0 ? "No open ports. " : ""}Last scan: {rangeText(last())}, <Ago time={last().at} within /></span>}
                 </Show>
             </PortForm>
         </div>

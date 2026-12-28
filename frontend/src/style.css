@@ -1567,6 +1567,20 @@ td.uptime {
     gap: 12px;
 }
 
+.back {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 48px;
+    margin-inline: -6px;
+    border-radius: 6px;
+    color: var(--quiet);
+}
+
+.back:hover {
+    color: var(--text);
+}
+
 .device-header .device-icon {
     width: 48px;
     height: 48px;
@@ -1615,8 +1629,12 @@ td.uptime {
     height: 14px;
 }
 
-.pencil.unseen {
-    visibility: hidden;
+.pencil.unmarked:focus-visible {
+    outline: none;
+}
+
+.pencil[aria-label^="Save"] {
+    color: var(--accent);
 }
 
 /* Always with room for Confirm and Cancel, so that nothing moves. Cancel must cover all of Delete */
@@ -1810,6 +1828,10 @@ td.uptime {
 
 .address-label .pencil {
     margin-left: -10px; /* as near as in the other boxes */
+}
+
+.address-label .in-place + .pencil {
+    margin-left: -6px; /* clear of the field */
 }
 
 .address-label .in-place {

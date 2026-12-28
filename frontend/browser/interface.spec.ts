@@ -366,7 +366,7 @@ test("an expired session blocks everything until the next login", async ({ page,
     await pretendToBe(page, { name: "Zoë", role: "admin" })
     await page.goto(`/devices/${String(first?.id)}`)
     await page.getByRole("button", { name: "Edit notes" }).click()
-    await page.getByLabel("Notes").fill("Typed for a long time")
+    await page.getByLabel("Notes", { exact: true }).fill("Typed for a long time")
     const everything = /\/api\/(devices|status|device-types|owners|rooms)/
     await page.route(everything, route => route.fulfill({ status: 401, json: { error: "no" } }))
     await page.keyboard.press("Tab")
@@ -383,7 +383,7 @@ test("an expired session blocks everything until the next login", async ({ page,
     await page.unroute(everything)
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
     await expect(expired).toHaveCount(0)
-    await expect(page.getByLabel("Notes")).toHaveValue("Typed for a long time")
+    await expect(page.getByLabel("Notes", { exact: true })).toHaveValue("Typed for a long time")
 })
 
 test("the app has the title from its settings, and a logo", async ({ page }) => {

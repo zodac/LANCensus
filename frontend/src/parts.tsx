@@ -49,8 +49,10 @@ export function DeviceTypeIcon(props: { deviceType: DeviceType | undefined }): J
     return <span class="device-icon"><Icon name={props.deviceType?.icon ?? "cpu"} /></span>
 }
 
-export function Ago(props: { time: string | null, title?: string }): JSX.Element {
-    return <time datetime={props.time ?? undefined} data-tip={props.title ?? exact(props.time)}>{ago(props.time, state.now)}</time>
+// `within` a sentence it doesn't start with a capital letter.
+export function Ago(props: { time: string | null, title?: string, within?: boolean }): JSX.Element {
+    const text = (): string => ago(props.time, state.now)
+    return <time datetime={props.time ?? undefined} data-tip={props.title ?? exact(props.time)}>{props.within === true ? text().toLowerCase() : text()}</time>
 }
 
 // A link to a web page on a device, in a new tab.
