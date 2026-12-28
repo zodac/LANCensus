@@ -231,7 +231,7 @@ func (a *API) readItem(r *http.Request, itemID string) (store.InventoryItem, err
 		a.inventoryOutage.end()
 	}
 	now := time.Now()
-	return store.InventoryItem{Item: item, ID: itemID, FetchedAt: &now}, err
+	return store.InventoryItem{Item: item, ID: itemID, FetchedAt: &now, Fields: fields}, err
 }
 
 func (a *API) refreshItem(r *http.Request, id int64) (int, any, error) {

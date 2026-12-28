@@ -30,8 +30,9 @@ type fakeHomebox struct {
 	reads  atomic.Int32 // of the item
 	name   atomic.Value
 	down   atomic.Bool
-	status atomic.Int32 // when it is down
-	failed atomic.Int32 // requests while it was down
+	status atomic.Int32           // when it is down
+	failed atomic.Int32           // requests while it was down
+	during atomic.Pointer[func()] // runs once, while the item is read
 }
 
 func (f *fakeHomebox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +49,9 @@ func (f *fakeHomebox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `["Ports"]`)
 	case path == "/"+nasItem:
 		f.reads.Add(1)
+		if during := f.during.Swap(nil); during != nil {
+			(*during)()
+		}
 		_, _ = io.WriteString(w, `{"name":"`+f.name.Load().(string)+`","manufacturer":"Acme","serialNumber":"S1","attachments":[
 			{"id":"`+nasPhoto+`","type":"photo","title":"a.png","mimeType":"image/png","thumbnail":{"id":"`+nasThumb+`"}},
 			{"id":"`+nasReceipt+`","type":"receipt","title":"shop.pdf"}]}`)
@@ -183,6 +187,41 @@ func TestInventoryFields(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 	s.ask("PATCH", "/api/inventory/fields", `{"fields":[]}`, 204)
+}
+
+// TestFieldsChosenDuringARead is about an item that was asked for with the old fields, and is saved after others were chosen.
+func TestFieldsChosenDuringARead(t *testing.T) {
+	const path = "/api/devices/1/inventory"
+	for name, read := range map[string]func(s *site){
+		"link":    func(s *site) { s.ask("PUT", path, `{"item":"`+nasItem+`"}`, 200) },
+		"refresh": func(s *site) { s.ask("POST", path+"/refresh", "", 200) },
+		"old copy": func(s *site) {
+			s.age(8)
+			s.item()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, fake := newHomeboxSite(t)
+			s.ask("PUT", path, `{"item":"`+nasItem+`"}`, 200)
+			choose := func() {
+				if err := s.api.Store.SetInventoryFields(t.Context(), homebox.ID, []string{"serialNumber"}); err != nil {
+					t.Error(err)
+				}
+			}
+			fake.during.Store(&choose)
+			read(s)
+			var kept string
+			if err := s.pool.QueryRow(t.Context(), "SELECT content->>'values' FROM inventory_item").Scan(&kept); err != nil {
+				t.Fatal(err)
+			}
+			if kept != "[]" {
+				t.Errorf("kept the values of the old fields: %s", kept)
+			}
+			if got := s.item(); len(got.Values) != 1 || got.Values[0].Value != "S1" {
+				t.Errorf("got %+v, want only the serial number", got.Values)
+			}
+		})
+	}
 }
 
 func TestInventoryIsOff(t *testing.T) {

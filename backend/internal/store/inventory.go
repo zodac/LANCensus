@@ -19,12 +19,17 @@ type InventoryItem struct {
 
 	ID        string
 	FetchedAt *time.Time // nil: it has to be read again
+	Fields    []string   // those that were asked for. Only to save it
 }
 
 // InventoryFields returns the keys of the fields to show, or nil if nobody chose any yet.
 func (s *Store) InventoryFields(ctx context.Context, tool string) ([]string, error) {
+	return inventoryFields(ctx, s.pool, tool)
+}
+
+func inventoryFields(ctx context.Context, db querier, tool string) ([]string, error) {
 	var fields []string
-	err := s.pool.QueryRow(ctx, "SELECT fields FROM inventory_fields WHERE tool = $1", tool).Scan(&fields)
+	err := db.QueryRow(ctx, "SELECT fields FROM inventory_fields WHERE tool = $1", tool).Scan(&fields)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("read the inventory's fields: %w", err)
 	}
@@ -105,6 +110,9 @@ func (s *Store) RefreshInventory(ctx context.Context, tool string, device int64,
 
 func (s *Store) saveInventory(ctx context.Context, tool string, device int64, item InventoryItem, query string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := forgetOldFields(ctx, tx, tool, &item); err != nil {
+			return err
+		}
 		result, err := tx.Exec(ctx, query, device, tool, item.ID, item.Item, item.FetchedAt)
 		if isCode(err, foreignKeyViolation) {
 			return ErrNotFound
@@ -123,6 +131,19 @@ func (s *Store) saveInventory(ctx context.Context, tool string, device int64, it
 		}
 		return nil
 	})
+}
+
+// forgetOldFields removes the values of an item if other fields were chosen while it was read, so that it is read again when it is next shown.
+// Nobody can choose until the transaction ends, and SetInventoryFields then sees the saved item.
+func forgetOldFields(ctx context.Context, tx pgx.Tx, tool string, item *InventoryItem) error {
+	if _, err := tx.Exec(ctx, "LOCK TABLE inventory_fields IN SHARE MODE"); err != nil {
+		return fmt.Errorf("lock the inventory's fields: %w", err)
+	}
+	chosen, err := inventoryFields(ctx, tx, tool)
+	if err == nil && chosen != nil && !slices.Equal(chosen, item.Fields) {
+		item.Values, item.FetchedAt = []inventory.Value{}, nil
+	}
+	return err
 }
 
 // UnlinkInventory forgets the item of a device.
