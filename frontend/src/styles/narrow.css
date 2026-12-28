@@ -12,7 +12,7 @@
 
     .sidebar {
         position: fixed;
-        z-index: 2;
+        z-index: 3;
         width: 260px;
         height: 100dvh;
         visibility: hidden;
@@ -25,9 +25,10 @@
         translate: 0;
     }
 
+    /* Above the table's header too */
     .backdrop {
         position: fixed;
-        z-index: 1;
+        z-index: 2;
         inset: 0;
         background: rgb(0 0 0 / 55%);
     }
@@ -36,9 +37,26 @@
         max-width: 120px;
     }
 
+    /* Above the open sidebar, to close it again. A phone's browser would draw its own highlight over everything */
     .menu-button {
+        position: relative;
+        z-index: 4;
         display: grid;
         padding: 6px;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .menu-button .icon {
+        transition: rotate 0.25s;
+    }
+
+    .menu-button[aria-expanded="true"] .icon {
+        rotate: 90deg;
+    }
+
+    /* Beside that button, and as high as the top bar */
+    .sidebar .brand {
+        padding: 11px 16px 11px 60px;
     }
 
     .wide {
@@ -212,6 +230,7 @@
     .network .split .word,
     .splitter::after,
     .collapse-button .icon,
+    .menu-button .icon,
     .collapsible summary .icon,
     .collapsible::details-content,
     .collapsible[open] > div {

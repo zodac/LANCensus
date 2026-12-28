@@ -8,7 +8,9 @@
   one. The sidebar is at first as narrow as it can be (Decided). Its edge can be dragged, or moved with the arrow keys, to make it wider. A small tab
   on that edge, halfway down, collapses it to its icons, and its arrow turns around (Decided): the names are then tooltips, the network is only the
   count above its bar, and the arrow of a newer release is still beside GitHub's logo. Nothing in it moves up or down (Decided), so a long title is
-  cut short. Its width changes gradually (Decided). The browser remembers both. On a phone it is hidden behind a menu button instead.
+  cut short. Its width changes gradually (Decided). The browser remembers both. On a phone it is hidden behind a menu button instead, which stays
+  above the open sidebar, beside the logo, to close it again. Its icon turns by a quarter, clockwise to open and back to close (Decided), except where
+  the browser asks for reduced motion.
 - **Top bar:** devices online out of the total, a "new" count, **Scan now**, a button for dark or light mode, and the signed-in user with a
   sign-out menu. On a narrow phone **Scan now** is only its icon. A failed scan shows below it on every page. So does a server that can't be
   reached, with a countdown to the next try: the request of every minute, or 5 seconds later while the app is starting (Decided). It scrolls

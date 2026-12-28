@@ -28,7 +28,21 @@ test("a phone never scrolls sideways, and has a menu", async ({ page, request })
 
     const link = page.getByRole("link", { name: "Labels" })
     await expect(link).toBeHidden()
-    await page.getByRole("button", { name: "Menu" }).click()
+    const button = page.getByRole("button", { name: "Menu" })
+    const turned = async (): Promise<string> => await button.locator(".icon").evaluate(icon => getComputedStyle(icon).rotate)
+    await expect(button).toHaveCSS("-webkit-tap-highlight-color", "rgba(0, 0, 0, 0)") // the browser would draw it over the open menu
+    expect(await turned()).toBe("none")
+    await button.click()
+    await expect(link).toBeVisible()
+    await expect.poll(turned).toBe("90deg")
+    // It stays above the open menu, beside the logo, and closes it again
+    const logo = await page.getByRole("navigation").locator("img").boundingBox()
+    const box = await button.boundingBox()
+    expect(logo?.x).toBeGreaterThan((box?.x ?? 0) + (box?.width ?? 0))
+    await button.click()
+    await expect(link).toBeHidden()
+    await expect.poll(turned).toMatch(/^(none|0deg)$/)
+    await button.click()
     await link.click()
     await expect(page.locator("h1")).toHaveText("Labels")
     await expect(link).toBeHidden()
@@ -68,6 +82,14 @@ test("a phone hides the search and menus behind a button, and has every column",
     await page.locator(".table").evaluate(table => { table.scrollLeft = table.scrollWidth })
     await expect(page.locator("tbody tr:visible td.uptime")).toBeInViewport({ ratio: 1 })
     expect(await button.boundingBox()).toEqual(before)
+    // The open sidebar's backdrop covers the table's header too
+    await page.getByRole("button", { name: "Menu" }).click()
+    await expect(page.locator(".backdrop")).toBeVisible()
+    expect(await button.evaluate(covered => {
+        const { x, y, width, height } = covered.getBoundingClientRect()
+        return document.elementFromPoint(x + width / 2, y + height / 2)?.className
+    })).toBe("backdrop")
+    await page.getByRole("button", { name: "Menu" }).click()
     await button.click()
     const menu = page.getByRole("group", { name: "Columns" })
     await expect(menu).toBeInViewport({ ratio: 1 })
