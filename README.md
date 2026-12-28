@@ -73,7 +73,8 @@ Clicking a label in the list also filters by it, and **Clear filters** removes t
 ### Device Page
 
 Each device has its own page, showing details like its MAC/IP addresses, device vendor, notes, uptime, a button to wake it up, and a scan for open
-ports. Click a name, vendor, label or note to change it, or the pencil beside it. Each change is saved as soon as you leave the field.
+ports. Click a name, vendor, label or note to change it, or the pencil beside it. Each change is saved when you click the save icon
+or leave the field.
 
 A device without a name is shown by its DNS name, such as `laptop.lan`, if your DNS server has one. A name that you enter is always used instead.
 
@@ -95,24 +96,28 @@ soon as it responds. However, since some requests might be missed intermittently
 only mark a device as 'offline' after it misses 3 scans in a row (`OFFLINE_AFTER_MISSED_SCANS`).
 
 For a device, its uptime is a visualisation of how frequently the device was online. Since a scan is only one moment in time, we assume that a
-device that responds stays 'online' until the next scan is due (for an hour at most). Time when LANCensus wasn't running, or failed to scan, isn't counted.
+device that responds stays 'online' until the next scan is due (for an hour at most). Time when LANCensus wasn't running, or failed to scan, isn't
+counted.
 
 #### Randomised MAC Addresses
 
-Many smartphones and laptops use a randomised MAC address for privacy, which a scan can recognise. The vendor of such a device isn't known, and if its
-address changes, the next scan lists it again as a new device.
+Many smartphones and laptops use a randomised MAC address for privacy. The vendor of such a device isn't known, and if its address changes, the
+next scan lists it as a new device.
 
-New devices with a randomised MAC address have a violet bar and icon in the device list, and an explanation on their own page. Notifications for new
-devices mention it too. If it's a device that you already have, click **Merge with…** on its page and choose the other one. Otherwise, mark it as known
-to remove the highlight.
+New devices with a randomised MAC address have a violet bar and icon in the device list, and an explanation on their own page. LANCensus can't tell
+which device it is, so check whether it's one that you already have:
 
-If the same device keeps coming back as new, turn off the randomised (or "private") address for your home network in that device's Wi-Fi settings.
+- If it is, click **Merge with…** on its page, search for the other device, and choose which entry should be the 'master'. The device you keep now
+  lists all MAC addresses and merges the uptime, and the other is deleted.
+- If it isn't, mark it as `Known` to remove the highlight.
+
+If the same device keeps coming back as new, you may turn off the randomised (or "private") address for your home network in that device's Wi-Fi
+settings.
 
 ### Port Scans
 
-For each device, you may scan it for open TCP ports from its page (or scan all online devices in the **Settings** page). Port scans are not scheduled, and
-must be run manually. The results are saved, and shown for each device. After a scan, the device's page briefly shows which ports opened or closed since
-the last one.
+For each device, you may scan it for open TCP ports from its page (or scan all online devices in the **Settings** page). Port scans are not scheduled,
+and must be run manually. After a scan, the device's page briefly shows which ports opened or closed since the last one.
 
 ### Labels
 
