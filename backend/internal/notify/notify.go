@@ -50,8 +50,10 @@ func send(ctx context.Context, to config.Notifications, m Message, appURL string
 	case http.StatusOK:
 		slog.Debug("Sent a notification", "title", m.Title)
 		return nil
-	case http.StatusNoContent:
+	case http.StatusNoContent: // before Apprise API 2
 		return errors.New("apprise has no services saved under the key in its address")
+	case http.StatusNotFound: // since Apprise API 2, but also any wrong path
+		return errors.New("apprise found nothing at this address: check it, and that services are saved under its key")
 	case http.StatusFailedDependency:
 		return errors.New("apprise couldn't pass the message on: check its services, and that the tag matches one")
 	default:

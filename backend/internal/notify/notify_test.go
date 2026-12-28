@@ -65,9 +65,11 @@ func TestTest(t *testing.T) {
 	if err := newNotifier(t.Context(), config.Notifications{}).Test(t.Context(), settings); err != nil || apprise.got[1]["tag"] != "home" {
 		t.Errorf("sent %v, error %v", apprise.got, err)
 	}
-	for _, apprise.status = range []int{204, 404, 424, 500} {
-		if err := newNotifier(t.Context(), config.Notifications{}).Test(t.Context(), settings); err == nil {
-			t.Errorf("status %d counted as accepted", apprise.status)
+	// Without services under the key, Apprise API 1 answers 204 and 2 answers 404
+	for status, want := range map[int]string{204: "saved under the key", 404: "saved under its key", 424: "the tag matches", 500: "500"} {
+		apprise.status = status
+		if err := newNotifier(t.Context(), config.Notifications{}).Test(t.Context(), settings); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("status %d: got %v, want %q", status, err, want)
 		}
 	}
 	if err := newNotifier(t.Context(), settings).Test(t.Context(), config.Notifications{}); !errors.Is(err, ErrOff) {
