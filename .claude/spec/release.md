@@ -5,6 +5,8 @@
 - **Releases:** a push to `main` that changes the app is a release. The gate runs, `THIRD_PARTY_NOTICES.txt` is regenerated, the image is built for
   `amd64` and `arm64`, the commit is tagged, a GitHub release is created, and `VERSION` moves to the next patch. A minor or major release is a hand
   edit of `VERSION`.
+- **The example Compose files name the released version** (Decided), not `latest`. The release moves both with `.github/scripts/pin_example_version.sh`,
+  in a commit before the tag, so they never name an image that isn't published. Don't change it by hand with `VERSION`.
 - **Before 1.0.0**, which the owner calls after a review, the GitHub release is a pre-release, and no image is published. From 1.0.0,
   `zodac/lancensus:<version>` and `latest` go to Docker Hub.
 - The publish workflow can also be started by hand. It is then a dry run unless told otherwise: it releases nothing, but logs in to Docker Hub and
@@ -18,7 +20,7 @@
 - Independent gate steps run at the same time. Tests that need PostgreSQL start a throwaway container.
 - `.github/scripts/benchmark.sh` measures the speed, memory and processor time with a large home, or compares versions: `HEAD .` shows what uncommitted
   changes do. Run it for a change to a query, the device list, the limits or PostgreSQL's settings. It isn't in the gate, as its numbers depend on the
-  machine. It uses the limits and settings of `doc/docker-compose-example.yml`.
+  machine. It uses the limits and settings of `doc/docker-compose-example-full.yml`.
 - Scripts remove their containers with `docker rm -fv`, as PostgreSQL's image otherwise leaves a volume behind each time.
 - The scanner sits behind an interface so that its rules are tested without a network. Its packets are tested for real between network namespaces
   or containers.

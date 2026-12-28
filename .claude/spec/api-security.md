@@ -57,10 +57,12 @@ There is no list of the routes here. Read the one you need, such as with
 10. No setting reaches a command line, as the app runs no commands. Every setting is parsed strictly.
 11. The image is `FROM scratch`: the program, time zones and certificates. It runs as a non-root user with a read-only filesystem and every capability
     dropped but `NET_RAW`, which the program also needs as a file capability. `no-new-privileges` is on: scanning was tested with it on Docker 29.
-12. In `doc/docker-compose-example.yml` the database is hardened the same way, runs as its own user, with no capabilities, and keeps its data
+12. In `doc/docker-compose-example-full.yml` the database is hardened the same way, runs as its own user, with no capabilities, and keeps its data
     in a named volume. It is on an internal network with a fixed address (Decided), so it has no published port and no internet access. A user whose
     network clashes with the subnet changes it. Both have limits on processors, memory and processes. With 250 devices the app takes about 40 MB.
     The rest of its 256 MB is for the largest backup (32 MB), which takes about 180 MB to restore. The file's format and hardening follow diurnal's.
+    `doc/docker-compose-example.yml` is the short version for beginners (Decided): the same volume, without the limits and hardening. Its database
+    has a port published on `127.0.0.1` alone instead of the fixed address (Decided), as that needs no network settings.
 13. Strangers can't use up the memory or the log: at most 512 connections are open at once and further ones wait, a connection that takes nothing
     of an answer for a minute is closed, 4 codes at once are exchanged with the OIDC provider, and texts from outside are cut short in the log of a
     sign-in. Limits for each address are left to the reverse proxy, as the app sees only the proxy's own.
@@ -78,7 +80,7 @@ There is no list of the routes here. Read the one you need, such as with
 Accepted risks (Decided), after a review in December 2026:
 
 - Whoever takes over the container has Homebox's key, and so can change what is in Homebox. The README says so. This ends with a read-only key.
-- `doc/docker-compose-example.yml` has no sign-in turned on, and no default password. The README and each startup warn of it.
+- The example Compose files have no sign-in turned on, and no default password. The README and each startup warn of it.
 - The release pipeline pins GitHub Actions by tag, and the monthly update takes new versions at once.
 - Wrong passwords from one machine make everybody wait.
 - A session can't be ended by an administrator, and lasts after a change of `OIDC_ADMIN_GROUP` or `OIDC_USER_GROUP`.

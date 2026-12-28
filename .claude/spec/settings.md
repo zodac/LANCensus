@@ -4,7 +4,8 @@ Startup checks all of them and stops with one clear message that lists everythin
 file, and setting both is an error. Unquoted numbers and booleans in a Compose file must work.
 
 The [README](../../README.md#environment-variables) lists the variables with their purpose and default: add a new one there and in
-`doc/docker-compose-example.yml`. The root `docker-compose.yml` is somebody's own copy, and isn't in git.
+`doc/docker-compose-example-full.yml`. `doc/docker-compose-example.yml` has only what is mandatory (Decided), and uses the
+same volume, so that people can change from one to the other. The root `docker-compose.yml` is somebody's own copy, and isn't in git.
 What is secret or personal (passwords, owners and rooms) comes from `.env`, whose template is `doc/.env.template` (Decided). It isn't an `env_file`,
 which would give each container all of it.
 

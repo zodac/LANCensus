@@ -18,12 +18,14 @@ git submodule update --init
 
 ## Trying Out a Change
 
-To try your changes, build the image under the name that the example Compose file uses, and copy that file and the template for
-`.env` to the root, where git ignores them. Set `POSTGRES_PASSWORD` in `.env` before you start it:
+To try your changes, build the image under a name of its own, and copy the example Compose file and the template for `.env` to the
+root, where git ignores them. The `sed` makes your copy use that image instead of the released one. Set
+`POSTGRES_PASSWORD` in `.env` before you start it:
 
 ```sh
-docker build -t zodac/lancensus .
+docker build -t lancensus:dev .
 cp --no-clobber doc/docker-compose-example.yml docker-compose.yml
+sed -i "s|image: zodac/lancensus.*|image: lancensus:dev|" docker-compose.yml
 cp --no-clobber doc/.env.template .env
 docker compose up -d
 ```
@@ -63,7 +65,7 @@ removed. Tools that can write, several tools at once, and plugins that are loade
 The README's screenshots aren't in this repository, but in its `readme-assets` release. To see what a change makes of them:
 
 ```sh
-.github/scripts/generate_screenshots.sh zodac/lancensus readme-assets
+.github/scripts/generate_screenshots.sh lancensus:dev readme-assets
 ```
 
 ## Performance

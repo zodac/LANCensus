@@ -9,7 +9,7 @@
 #                 workflows  actionlint
 #                 shell      ShellCheck
 #                 markdown   markdownlint, and the README has what the Docker Hub overview takes from it
-#                 compose    doc/docker-compose-example.yml is valid, with doc/.env.template
+#                 compose    the example Compose files in doc/ are valid, with doc/.env.template
 #                 go         gofmt, go vet, go test -race with a real PostgreSQL, golangci-lint
 #                            with the rules of code-quality-config
 #                 frontend   types, ESLint, stylelint and unit tests
@@ -142,7 +142,10 @@ step_image() {
 }
 
 step_compose() {
-    POSTGRES_PASSWORD=gate docker compose --file doc/docker-compose-example.yml --env-file doc/.env.template config --quiet
+    local file
+    for file in doc/docker-compose-example.yml doc/docker-compose-example-full.yml; do
+        POSTGRES_PASSWORD=gate docker compose --file "${file}" --env-file doc/.env.template config --quiet || return 1
+    done
 }
 
 step_shell() {

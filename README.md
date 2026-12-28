@@ -18,6 +18,7 @@
     - [Integrations](#integrations)
     - [API](#api)
 - [Quick Start](#quick-start)
+    - [The Full Compose File](#the-full-compose-file)
 - [Environment Variables](#environment-variables)
     - [Database](#database)
     - [Application](#application)
@@ -278,6 +279,11 @@ docker compose up -d
 
 **3. Open port 8282 of that machine,** such as <http://127.0.0.1:8282>. The first scan takes a few seconds.
 
+### The Full Compose File
+
+The example above has only what LANCensus needs to run. The [full example](doc/docker-compose-example-full.yml) also has every setting, limits on
+memory and processors, a hardened setup (such as read-only containers with few privileges), and a setup for a reverse proxy.
+
 ## Environment Variables
 
 - **†** can come from a file instead, such as a Docker secret: add `_FILE` to its name, and give the path.
@@ -295,7 +301,10 @@ docker compose up -d
 | `DB_USER`       | `lancensus` | The user that owns the database                            |
 
 LANCensus is on the host's network, so it reaches another container at a fixed IP address, or at `127.0.0.1` and a published port, and never by its
-container name. The example Compose file gives the database the address `172.16.82.10`, on an internal network. If `docker compose up` says
+container name. The short example Compose file publishes the database's port on `127.0.0.1`, for that machine alone. If port `5432` is
+already in use, publish another, such as `127.0.0.1:5433:5432`, and set `DB_PORT` to it.
+
+The full example publishes no port, and gives the database the address `172.16.82.10` on an internal network. If `docker compose up` says
 `Pool overlaps`, or your LAN or VPN uses that subnet, change the subnet, gateway, `ipv4_address` and `DB_HOST` there.
 
 ### Application
@@ -331,6 +340,8 @@ sidebar.
 
 It is off by default to avoid unnecessary connections, as it sends `User-Agent: lancensus-update-check` to GitHub as part of this request. No
 additional information is sent, and the app is not updated by itself even with this setting enabled.
+
+The example Compose files name a fixed version. To update, change it in the `image` line of `lancensus`, and run `docker compose up -d`.
 
 ### Scanning
 
@@ -405,7 +416,7 @@ Set all of them, or none.
 
 ### Sign-in
 
-There are two ways to log in, and you can enable either or both. Both are off in the example Compose file. In this default state, administrator
+There are two ways to log in, and you can enable either or both. Both are off in the example Compose files. In this default state, administrator
 permissions are exposed.
 
 | Variable                | Default | Description                                   |
@@ -477,7 +488,7 @@ This can be used as a backup to OIDC if your IdP/reverse proxy is down.
 
 ### Reverse Proxy
 
-The example Compose file has the settings for Traefik in Docker, commented out, which are also a guide for other proxies.
+The [full example Compose file](doc/docker-compose-example-full.yml) has the settings for Traefik in Docker, commented out, which are also a guide for other proxies.
 
 If this application is behind a reverse proxy, set `APP_URL` to its address for LANCensus, and `HOST` so that LANCensus listens for the proxy alone:
 
@@ -502,7 +513,8 @@ This is no substitute for a [sign-in](#sign-in): other containers, and a device 
 
 ## Performance Tuning
 
-The example Compose file suits a home network on a small machine, such as a Raspberry Pi, and most people need to change nothing.
+The [full example Compose file](doc/docker-compose-example-full.yml) suits a home network on a small machine, such as a Raspberry Pi, and most people
+need to change nothing. The short one sets none of these.
 
 | Setting                                     | Default  | When to change it                                   |
 |---------------------------------------------|----------|-----------------------------------------------------|

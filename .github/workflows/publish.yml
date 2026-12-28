@@ -3,7 +3,7 @@ name: Gate and Release
 # Every push to main runs the gate. If the push changes something that reaches the image, or VERSION was edited by hand,
 # it is also a release (.github/scripts/plan_release.sh decides):
 #
-#   1. THIRD_PARTY_NOTICES.txt is regenerated, and committed if it changed
+#   1. THIRD_PARTY_NOTICES.txt is regenerated, and committed if it changed. The example Compose files are pinned to the version
 #   2. the image is built for every platform. From 1.0.0 it is pushed to Docker Hub; before that it is only a check
 #   3. the commit is tagged, VERSION is bumped to the next patch and RELEASE_NOTES.md is emptied
 #   4. a GitHub release is created, starting with RELEASE_NOTES.md if it has anything in it. Before 1.0.0 it is a
@@ -120,13 +120,17 @@ jobs:
           git config user.name "publisher"
           git config user.email "github-actions@github.com"
 
-      # Before the build, as the image carries the file, and before the tag, so that the tag has it too
-      - name: Update the third-party notices
+      # Before the build, as the image carries the notices and the revision, and before the tag, so that the tag has both too.
+      # Nobody sees the new version in the examples before its image exists, as the commits are only pushed at the end
+      - name: Update the third-party notices, and the version in the example Compose files
         id: source
         run: |
           .github/scripts/generate_notices.sh
           git add THIRD_PARTY_NOTICES.txt
           git diff --cached --quiet || git commit -m "[CI] Update the third-party notices"
+          .github/scripts/pin_example_version.sh "${VERSION}"
+          git add doc/docker-compose-example.yml doc/docker-compose-example-full.yml
+          git diff --cached --quiet || git commit -m "[CI] Pin version ${VERSION} in the example Compose files"
           {
             echo "revision=$(git rev-parse HEAD)"
             echo "build_date=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"

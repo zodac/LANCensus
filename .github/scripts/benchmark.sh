@@ -4,7 +4,7 @@
 #
 # Description:  Measures the app with a large home (frontend/benchmark/): how long requests and the home page take, and how
 #               much memory and processor time the app and its database use. It takes the limits and PostgreSQL's settings from
-#               doc/docker-compose-example.yml, so it measures what people run. With several versions it compares them.
+#               doc/docker-compose-example-full.yml, so it measures what people run. With several versions it compares them.
 #
 #               It isn't part of the gate, as the numbers depend on the machine: compare only those of one run, and leave the
 #               machine alone meanwhile. A version takes about a minute, after its build.
@@ -56,7 +56,7 @@ for version in "${versions[@]}"; do
     [[ "${version}" == "." ]] || git rev-parse --verify --quiet "${version}^{commit}" >/dev/null || fail "There is no version '${version}'"
 done
 
-compose="$(POSTGRES_PASSWORD=benchmark docker compose --file doc/docker-compose-example.yml config --format json)"
+compose="$(POSTGRES_PASSWORD=benchmark docker compose --file doc/docker-compose-example-full.yml config --format json)"
 from_compose() { jq -r "${1}" <<< "${compose}"; }
 
 # The options of docker run for the limits of a service
