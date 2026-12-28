@@ -1,0 +1,94 @@
+/* Controls */
+
+button,
+.button,
+input,
+select,
+textarea {
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel);
+    color: inherit;
+    font: inherit;
+}
+
+.button {
+    display: inline-flex;
+    align-items: center;
+}
+
+.button:hover {
+    border-color: var(--quiet);
+    text-decoration: none;
+}
+
+button {
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+select:enabled {
+    cursor: pointer;
+}
+
+button:hover {
+    border-color: var(--quiet);
+}
+
+button:disabled,
+fieldset:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+button.main,
+.button.main {
+    border-color: var(--button);
+    background: var(--button);
+    color: var(--button-text);
+    font-weight: 600;
+}
+
+button.danger {
+    color: var(--problem);
+}
+
+button.plain {
+    border-color: transparent;
+    background: none;
+}
+
+input::placeholder {
+    color: var(--quiet);
+    opacity: 1;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+    width: 16px;
+    min-height: 16px;
+    height: 16px;
+    margin: 0;
+    flex: none;
+    accent-color: var(--accent);
+}
+
+input[type="number"] {
+    width: 92px;
+}
+
+/* Five digits beside the arrows */
+input[type="number"].port {
+    width: 112px;
+}
+
+.icon {
+    display: inline-block;
+    width: 20px;
+    height: 20px;
+    flex: none;
+    background: currentcolor;
+    mask: center / contain no-repeat;
+}

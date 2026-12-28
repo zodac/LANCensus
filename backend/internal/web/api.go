@@ -88,7 +88,7 @@ func (a *API) register(mux *routes) {
 		},
 		"POST /api/device-types":        a.addDeviceType,
 		"PATCH /api/device-types/{id}":  withID(a.editDeviceType),
-		"DELETE /api/device-types/{id}": withID(a.deleteLabel("device type")),
+		"DELETE /api/device-types/{id}": withID(a.deleteLabel(store.DeviceTypeKind)),
 
 		"GET /api/owners":         a.listLabels(store.Owner),
 		"POST /api/owners":        a.addLabel(store.Owner),

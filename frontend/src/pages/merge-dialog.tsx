@@ -1,9 +1,9 @@
 import { createMemo, createSignal, For, Show, type JSX } from "solid-js"
-import { change, type Device } from "../api"
+import { change, deviceApi, type Device } from "../api"
 import { displayName, pageOf, search, shortMacs, sortDevices } from "../devices"
 import { count } from "../format"
 import { FormDialog, Pager } from "../parts"
-import { navigate } from "../router"
+import { devicePage, navigate } from "../router"
 import { anyFilters, refresh, state } from "../state"
 import { describe } from "./delete-dialog"
 
@@ -15,7 +15,9 @@ function usualOf(devices: Device[]): number | undefined {
 }
 
 async function merge(devices: Device[], kept: number | undefined): Promise<void> {
-    await change("POST", `/api/devices/${String(kept)}/merge`, { ids: devices.map(device => device.id).filter(id => id !== kept) })
+    if (kept !== undefined) {
+        await change("POST", `${deviceApi(kept)}/merge`, { ids: devices.map(device => device.id).filter(id => id !== kept) })
+    }
 }
 
 function KeepChoice(props: { devices: Device[], kept: number | undefined, onKeep(id: number): void }): JSX.Element {
@@ -78,8 +80,8 @@ export function MergeWithDialog(props: { device: Device, onClose(): void }): JSX
     const submit = async (): Promise<void> => {
         const id = kept()
         await merge(both(), id)
-        if (id !== props.device.id) {
-            navigate(`/devices/${String(id)}`)
+        if (id !== undefined && id !== props.device.id) {
+            navigate(devicePage(id))
         }
         await refresh("devices")
     }

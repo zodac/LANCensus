@@ -165,7 +165,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		OIDC:                    r.oidc(),
 		Password:                r.password(),
 		SessionLength:           r.length("SESSION_LENGTH", "7d"),
-		AppURL:                  strings.TrimRight(r.address("APP_URL", r.text("APP_URL", "")), "/"),
+		AppURL:                  strings.TrimRight(r.webAddress("APP_URL"), "/"),
 		MDNSNames:               r.boolean("ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES"),
 		NamesAtOnce:             r.number("MDNS_SCAN_DEVICES_AT_ONCE", 8, 256),
 		UpdateCheck:             r.boolean("APP_UPDATE_CHECK_ENABLED"),
@@ -309,6 +309,9 @@ func (r *reader) address(name, value string) string {
 	}
 	return value
 }
+
+// webAddress returns a setting that is a web address, and no secret.
+func (r *reader) webAddress(name string) string { return r.address(name, r.text(name, "")) }
 
 func (r *reader) image(name string) *Image {
 	path := r.text(name, "")
@@ -455,7 +458,7 @@ func (r *reader) inventory() Inventory {
 	before := len(r.problems)
 	i := Inventory{
 		Tool: strings.ToLower(r.text("INVENTORY_TOOL", "")), Key: r.secret("INVENTORY_API_KEY"),
-		URL: strings.TrimRight(r.address("INVENTORY_URL", r.text("INVENTORY_URL", "")), "/"),
+		URL: strings.TrimRight(r.webAddress("INVENTORY_URL"), "/"),
 	}
 	if address, err := url.Parse(i.URL); err == nil && (address.User != nil || address.RawQuery != "" || address.Fragment != "") {
 		r.problemf("INVENTORY_URL", "must be an address alone, as everybody who may see the devices sees it")
@@ -485,7 +488,7 @@ func (r *reader) password() Password {
 func (r *reader) oidc() OIDC {
 	o := OIDC{
 		Enabled:      r.boolean("OIDC_ENABLED"),
-		IssuerURL:    r.address("OIDC_ISSUER_URL", r.text("OIDC_ISSUER_URL", "")),
+		IssuerURL:    r.webAddress("OIDC_ISSUER_URL"),
 		ClientID:     r.text("OIDC_CLIENT_ID", ""),
 		ClientSecret: r.secret("OIDC_CLIENT_SECRET"),
 		UserGroup:    r.text("OIDC_USER_GROUP", ""),
@@ -493,7 +496,7 @@ func (r *reader) oidc() OIDC {
 		Scopes:       r.list("OIDC_SCOPES", "email,groups,profile"),
 		GroupsClaim:  r.text("OIDC_GROUPS_CLAIM", "groups"),
 		ProviderName: r.text("OIDC_PROVIDER_NAME", ""),
-		LogoutURL:    r.address("OIDC_LOGOUT_URL", r.text("OIDC_LOGOUT_URL", "")),
+		LogoutURL:    r.webAddress("OIDC_LOGOUT_URL"),
 	}
 	if !slices.Contains(o.Scopes, "openid") {
 		o.Scopes = append([]string{"openid"}, o.Scopes...)

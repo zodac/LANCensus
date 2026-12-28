@@ -38,7 +38,7 @@ of the notifications sent, archived devices, writing to an inventory, several in
 | Unicode | `golang.org/x/text`, only to join letters with their accents. `pgx` needs it anyway |
 | Scanner | ARP over a raw `AF_PACKET` socket. Written from the protocol, not from `arp-scan`'s code, which is GPL |
 | Frontend | SolidJS 1.9 and TypeScript 6 (see [Held back](#held-back)) and Vite, built in the Dockerfile and embedded in the program, with scripts and styles compressed. The build output is never committed |
-| Styling | One small stylesheet of our own (see [Interface](interface.md)) |
+| Styling | Plain CSS of our own, in `frontend/src/styles/`, which the build joins into one small file (see [Interface](interface.md)) |
 | API page | [Swagger UI](https://github.com/swagger-api/swagger-ui), from its `swagger-ui-dist` package: about 0.5 MB compressed, and only the [API page](interface.md#api-page) loads it. It is by far the largest part of the interface, and worth it (Decided) |
 | Icons | [Lucide](https://lucide.dev/icons), from its `lucide-static` package: all of them, about 1 MB with their search words, or 0.2 MB as they are kept, compressed. Built in, as the app works with no internet access. The server hands out one at a time from `/icons/`, so a browser fetches only those it draws. The search words load with the device type form. GitHub's logo, which Lucide lacks, is from Simple Icons (CC0) |
 

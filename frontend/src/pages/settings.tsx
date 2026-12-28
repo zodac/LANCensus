@@ -7,7 +7,7 @@ import { Ago, Choice, createAction } from "../parts"
 import { me, refresh, state } from "../state"
 import { ApiKey } from "./api-key"
 import { Backup } from "./backup"
-import { InventorySettings } from "./inventory"
+import { InventorySettings } from "./inventory-settings"
 import { Notifications } from "./notifications"
 import { PortScanOfAll } from "./port-scan"
 

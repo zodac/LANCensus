@@ -1,0 +1,140 @@
+/* Built in, so that the app looks the same on every device. Made by .github/scripts/generate_fonts.sh */
+@font-face {
+    font-family: Chivo;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("../fonts/chivo.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Chivo Mono";
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("../fonts/chivo-mono.woff2") format("woff2");
+}
+
+/* Each colour for the light theme, and for the dark one */
+:root {
+    --page: light-dark(#f1f5f9, #0f172a);
+    --panel: light-dark(#ffffff, #1e293b);
+    --border: light-dark(#e2e8f0, #334155);
+    --scrollbar: light-dark(#94a3b8, #475569);
+    --text: light-dark(#0f172a, #f1f5f9);
+    --quiet: light-dark(#475569, #94a3b8);
+    --accent: light-dark(#0369a1, #38bdf8);
+    --button: light-dark(#0369a1, #38bdf8);
+    --button-text: light-dark(#ffffff, #0f172a);
+    --online: light-dark(#166534, #4ade80);
+    --new: light-dark(#92400e, #fbbf24);
+    --partial: light-dark(#c08400, #fbbf24);
+    --failed: light-dark(#dc2626, #f87171);
+    --problem: light-dark(#b91c1c, #fca5a5);
+    --sky: light-dark(#075985, #38bdf8);
+    --violet: light-dark(#5b21b6, #c4b5fd);
+    --amber: light-dark(#92400e, #fbbf24);
+    --green: light-dark(#166534, #4ade80);
+    --pink: light-dark(#9d174d, #f9a8d4);
+    --teal: light-dark(#115e59, #2dd4bf);
+    --orange: light-dark(#9a3412, #fdba74);
+    --indigo: light-dark(#3730a3, #a5b4fc);
+    --lime: light-dark(#3f6212, #a3e635);
+    --red: light-dark(#991b1b, #fca5a5);
+
+    color-scheme: light dark;
+}
+
+/* Chosen with the button in the top bar (theme.ts) */
+:root[data-theme="light"] {
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+}
+
+/* Registered, so that it can change gradually */
+@property --sidebar-shown {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 180px;
+}
+
+/* Clicks reach the page while it fades to the other theme */
+::view-transition {
+    pointer-events: none;
+}
+
+* {
+    box-sizing: border-box;
+    scrollbar-width: thin;
+}
+
+/* Only where there is something to scroll */
+html {
+    overflow-y: auto; /* so that the body can clip for itself */
+    scroll-padding-top: 64px; /* or a table's header would cover what the keyboard reaches */
+    scrollbar-color: var(--scrollbar) var(--page);
+}
+
+body {
+    margin: 0;
+    overflow-x: clip;
+    scrollbar-color: var(--scrollbar) transparent;
+    background: var(--page);
+    color: var(--text);
+
+    /* Not the `font` shorthand: the build puts it last, where it would reset the slashed zero */
+    font-family: Chivo, system-ui, sans-serif;
+    font-size: 14px;
+    font-variant-numeric: slashed-zero;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+dl,
+dd,
+fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+h1 {
+    font-size: 22px;
+}
+
+h2 {
+    font-size: 15px;
+}
+
+h3 {
+    font-size: 13px;
+}
+
+ul {
+    list-style: none;
+}
+
+a {
+    color: var(--accent);
+    text-decoration: none;
+}
+
+p a,
+a:hover {
+    text-decoration: underline;
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+main:focus {
+    outline: none;
+}

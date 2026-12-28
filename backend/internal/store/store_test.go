@@ -497,7 +497,7 @@ func TestLabels(t *testing.T) {
 	if err := f.UpdateDevice(t.Context(), id, Changes{DeviceTypeID: to(&tv.ID), OwnerID: to(&owners[0].ID), RoomID: to(&rooms[0].ID)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.DeleteLabel(t.Context(), "device type", tv.ID); err != nil {
+	if _, err := f.DeleteLabel(t.Context(), DeviceTypeKind, tv.ID); err != nil {
 		t.Fatal(err)
 	}
 	if d := f.deviceOf(0, macA); d.DeviceTypeID != nil || d.OwnerID == nil || d.RoomID == nil {

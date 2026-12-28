@@ -1,6 +1,7 @@
 // The sidebar's edge, which can be dragged, and the button that leaves only its icons. The browser remembers both.
 import { createSignal, type JSX } from "solid-js"
 import { Icon } from "./icons"
+import { remember, remembered } from "./storage"
 
 const KEY = "lancensus.sidebar"
 const COLLAPSED_KEY = "lancensus.sidebar-collapsed"
@@ -13,44 +14,20 @@ function clamp(width: number): number {
     return Math.round(Math.min(Math.max(width, NARROWEST), WIDEST))
 }
 
-function rememberedWidth(): number {
-    try {
-        return clamp(Number(localStorage.getItem(KEY) ?? USUAL) || USUAL)
-    } catch {
-        return USUAL // storage can be blocked
-    }
-}
-
-const [sidebarWidth, setWidth] = createSignal(rememberedWidth())
+const [sidebarWidth, setWidth] = createSignal(clamp(Number(remembered(KEY) ?? USUAL) || USUAL))
 export { sidebarWidth }
 
-function remember(): void {
-    try {
-        localStorage.setItem(KEY, String(sidebarWidth()))
-    } catch {
-        // Then it is only remembered until the page closes
-    }
+function rememberWidth(): void {
+    remember(KEY, String(sidebarWidth()))
 }
 
-function rememberedCollapse(): boolean {
-    try {
-        return localStorage.getItem(COLLAPSED_KEY) === "true"
-    } catch {
-        return false // storage can be blocked
-    }
-}
-
-export const [sidebarCollapsed, setCollapsed] = createSignal(rememberedCollapse())
+export const [sidebarCollapsed, setCollapsed] = createSignal(remembered(COLLAPSED_KEY) === "true")
 
 export function CollapseButton(): JSX.Element {
     const label = (): string => sidebarCollapsed() ? "Expand the sidebar" : "Collapse the sidebar"
     const toggle = (): void => {
         setCollapsed(!sidebarCollapsed())
-        try {
-            localStorage.setItem(COLLAPSED_KEY, String(sidebarCollapsed()))
-        } catch {
-            // Then it is only remembered until the page closes
-        }
+        remember(COLLAPSED_KEY, String(sidebarCollapsed()))
     }
     return (
         <button type="button" class="plain collapse-button" data-tip={label()} onClick={toggle}>
@@ -62,7 +39,7 @@ export function CollapseButton(): JSX.Element {
 export function Splitter(): JSX.Element {
     const change = (width: number): void => {
         setWidth(clamp(width))
-        remember()
+        rememberWidth()
     }
     const press = (event: KeyboardEvent): void => {
         const width = { ArrowLeft: sidebarWidth() - STEP, ArrowRight: sidebarWidth() + STEP, Home: NARROWEST, End: WIDEST }[event.key]
@@ -89,7 +66,7 @@ export function Splitter(): JSX.Element {
                     setWidth(clamp(event.clientX))
                 }
             }}
-            onLostPointerCapture={remember}
+            onLostPointerCapture={rememberWidth}
         />
     )
 }

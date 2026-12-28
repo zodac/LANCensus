@@ -1,8 +1,7 @@
 // The notification settings: where they go, and what they are about.
-import { createSignal, For, onMount, Show, type JSX } from "solid-js"
-import { change, get, patch, type NotificationEvent, type NotificationSettings } from "../api"
-import { messageOf } from "../format"
-import { Collapsible, createAction, Field, Problem } from "../parts"
+import { createSignal, For, Show, type JSX } from "solid-js"
+import { change, patch, type NotificationEvent, type NotificationSettings } from "../api"
+import { Collapsible, createAction, Field, LoadedPanel } from "../parts"
 import { refresh } from "../state"
 
 const events: Array<{ event: NotificationEvent, label: string }> = [
@@ -95,16 +94,5 @@ function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
 }
 
 export function Notifications(): JSX.Element {
-    const [settings, setSettings] = createSignal<NotificationSettings>()
-    const [problem, setProblem] = createSignal("")
-    onMount(() => {
-        get<NotificationSettings>(path).then(setSettings, (error: unknown) => setProblem(messageOf(error)))
-    })
-    return (
-        <section class="panel">
-            <h2>Notifications</h2>
-            <Problem text={problem()} />
-            <Show when={settings()}>{found => <SettingsForm initial={found()} />}</Show>
-        </section>
-    )
+    return <LoadedPanel<NotificationSettings> title="Notifications" path={path}>{found => <SettingsForm initial={found} />}</LoadedPanel>
 }

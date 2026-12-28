@@ -1,4 +1,4 @@
-/* The app's own page and panel colours (style.css), as Swagger UI has others. The app sets the class dark-mode */
+/* The app's own page and panel colours (styles/base.css), as Swagger UI has others. The app sets the class dark-mode */
 body {
     margin: 0;
 }

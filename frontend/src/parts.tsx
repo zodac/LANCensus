@@ -1,7 +1,7 @@
 // The small pieces that several pages use.
 import { createSignal, createUniqueId, For, onCleanup, onMount, Show, type JSX, type ParentProps } from "solid-js"
 import { Dynamic } from "solid-js/web"
-import type { DeviceType, Status } from "./api"
+import { get, type DeviceType, type Status } from "./api"
 import { isCustom } from "./colour"
 import type { Option, Page } from "./devices"
 import { ago, exact, messageOf } from "./format"
@@ -91,6 +91,22 @@ export function Problem(props: { text: string }): JSX.Element {
     return <Show when={props.text !== ""}><p class="problem" role="alert">{props.text}</p></Show>
 }
 
+// A section of the Settings page, whose content waits for the server's answer. "initial" in it: a later answer never replaces what is being typed.
+export function LoadedPanel<T extends object>(props: { title: string, path: string, children(found: T): JSX.Element }): JSX.Element {
+    const [found, setFound] = createSignal<T>()
+    const [problem, setProblem] = createSignal("")
+    onMount(() => {
+        get<T>(props.path).then(answer => setFound(() => answer), (error: unknown) => setProblem(messageOf(error)))
+    })
+    return (
+        <section class="panel">
+            <h2>{props.title}</h2>
+            <Problem text={problem()} />
+            <Show when={found()}>{answer => props.children(answer())}</Show>
+        </section>
+    )
+}
+
 export interface Action {
     busy(): boolean
     run(action: () => Promise<string>): Promise<void>
@@ -100,7 +116,7 @@ export interface Action {
 }
 
 const FADE_AFTER = 10_000
-const FADE_TIME = 500 // as .fading in style.css
+const FADE_TIME = 500 // as .fading in styles/text.css
 
 // For a form that stays on the page: runs what its buttons do, and shows the text that this returns or why it failed. That
 // text goes away after a while, and a failure stays.

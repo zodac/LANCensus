@@ -1,8 +1,7 @@
 // The key that scripts use the API with. There is one, and only administrators see it.
-import { createSignal, onMount, Show, type JSX } from "solid-js"
-import { get, post } from "../api"
-import { messageOf } from "../format"
-import { createAction, FormDialog, Problem } from "../parts"
+import { createSignal, Show, type JSX } from "solid-js"
+import { post } from "../api"
+import { createAction, FormDialog, LoadedPanel } from "../parts"
 
 const path = "/api/api-key"
 
@@ -71,16 +70,5 @@ function KeyForm(props: { initial: string }): JSX.Element {
 }
 
 export function ApiKey(): JSX.Element {
-    const [found, setFound] = createSignal<Key>()
-    const [problem, setProblem] = createSignal("")
-    onMount(() => {
-        get<Key>(path).then(setFound, (error: unknown) => setProblem(messageOf(error)))
-    })
-    return (
-        <section class="panel">
-            <h2>API Key</h2>
-            <Problem text={problem()} />
-            <Show when={found()}>{one => <KeyForm initial={one().key} />}</Show>
-        </section>
-    )
+    return <LoadedPanel<Key> title="API Key" path={path}>{found => <KeyForm initial={found.key} />}</LoadedPanel>
 }

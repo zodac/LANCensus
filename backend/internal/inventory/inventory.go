@@ -23,11 +23,16 @@ const (
 	mostPhotos       = 50
 	mostDocuments    = 100
 	mostFound        = 25
-	mostFields       = 100 // values of an item
 	mostNames        = 500 // custom fields to choose from
 	longestText      = 10_000
 	sniffed          = 512 // what http.DetectContentType looks at
-	customPrefix     = "custom:"
+)
+
+const (
+	// MostFields is how many fields can be chosen, and how many values of an item are kept.
+	MostFields = 100
+	// CustomPrefix is what the key of a custom field starts with, before its name.
+	CustomPrefix = "custom:"
 )
 
 var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
@@ -105,7 +110,7 @@ func (i *Inventory) DocumentLink(item, id string) string {
 func (i *Inventory) Fields(custom []string) []Field {
 	fields := slices.Clone(i.tool.Fields())
 	for _, name := range custom {
-		fields = append(fields, Field{Key: customPrefix + name, Name: name})
+		fields = append(fields, Field{Key: CustomPrefix + name, Name: name})
 	}
 	return fields
 }
@@ -123,7 +128,7 @@ func (i *Inventory) UsualFields() []string {
 
 // CustomName returns the name of a custom field from its key, or nothing.
 func CustomName(key string) string {
-	name, custom := strings.CutPrefix(key, customPrefix)
+	name, custom := strings.CutPrefix(key, CustomPrefix)
 	if !custom {
 		return ""
 	}
@@ -238,7 +243,7 @@ func (i *Inventory) chosen(details []Detail, keys []string) []Value {
 		value := Value{Key: detail.Key, Name: names[detail.Key], Value: detail.Value.Lines(longestText)}
 		if detail.Key == "" {
 			value.Name = detail.Name.Line()
-			value.Key = customPrefix + value.Name
+			value.Key = CustomPrefix + value.Name
 		}
 		if code := strings.ToUpper(detail.Currency.Line()); currencyCode.MatchString(code) {
 			value.Currency = code
@@ -251,7 +256,7 @@ func (i *Inventory) chosen(details []Detail, keys []string) []Value {
 	for _, key := range keys {
 		values = append(values, found[key]...)
 	}
-	return values[:min(len(values), mostFields)]
+	return values[:min(len(values), MostFields)]
 }
 
 func (i *Item) addDocument(a Attachment) {

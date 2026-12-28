@@ -1,0 +1,129 @@
+/* Inventory */
+
+.inventory h3 {
+    margin-top: 16px;
+}
+
+.inventory-values .whole-row {
+    grid-column: 1 / -1;
+}
+
+.inventory-values dd {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+/* The links are beside the photos and documents, or below them if there is no room */
+.inventory-parts {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 16px;
+}
+
+.inventory-parts > div {
+    flex: 3 1 260px;
+    min-width: 0;
+}
+
+.inventory-parts > div + div {
+    flex: 1 1 190px;
+}
+
+/* Scrolls if there are many. The padding is for the rings of what has the focus, which it would cut off */
+.inventory-fields {
+    max-height: min(480px, 60vh);
+    margin-inline: -4px;
+    padding-inline: 4px;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    column-gap: 16px;
+}
+
+.inventory-fields .chosen {
+    grid-column: 1 / -1;
+    max-width: 300px;
+}
+
+.photos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.photos button {
+    display: block;
+    padding: 0;
+    overflow: hidden;
+}
+
+.no-photo {
+    display: grid;
+    place-items: center;
+}
+
+.photos img,
+.photos .no-photo {
+    width: 120px;
+    height: 120px;
+}
+
+.photos img {
+    display: block;
+    object-fit: cover;
+}
+
+.inventory-links li {
+    margin-top: 6px;
+    overflow-wrap: anywhere;
+}
+
+/* As large for every photo, so that the buttons beside it stay where they are */
+.photo-dialog {
+    width: min(1200px, calc(100vw - 32px));
+}
+
+.photo-title {
+    display: flex;
+    gap: 6px;
+}
+
+.photo-title [data-cut] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.photo-title .quiet,
+.photo-title + .quiet {
+    flex: none;
+}
+
+.photo-stage:focus {
+    outline: none;
+}
+
+.photo-stage {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: calc(100dvh - 140px);
+    margin-top: 12px;
+}
+
+.photo-stage button {
+    flex: none;
+    align-self: stretch;
+}
+
+.photo-stage .no-photo {
+    flex: 1;
+}
+
+.photo-stage img {
+    flex: 1;
+    min-width: 0;
+    max-height: 100%;
+    object-fit: scale-down;
+}

@@ -1,0 +1,467 @@
+/* Device page */
+
+/* It grows a little as it opens. Growing from smaller never makes the page scroll */
+.device-page {
+    display: grid;
+    gap: inherit;
+    min-width: 0;
+    transform-origin: top;
+    animation: open 0.22s ease-out;
+}
+
+@keyframes open {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+}
+
+.device-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.back {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 48px;
+    margin-inline: -6px;
+    border-radius: 6px;
+    color: var(--quiet);
+}
+
+.back:hover {
+    color: var(--text);
+}
+
+.device-header .device-icon {
+    width: 48px;
+    height: 48px;
+}
+
+/* In the middle of the icon's height, as the buttons are */
+.device-header .name-line {
+    align-content: center;
+    gap: 6px 12px;
+    min-height: 48px;
+}
+
+.title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.with-pencil {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* No higher than the smallest text beside it, so that nothing moves when it goes */
+.pencil {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    min-height: 24px;
+    height: 24px;
+    margin-block: -3px;
+    padding: 0;
+    border-radius: 6px;
+    color: var(--quiet);
+}
+
+.pencil:hover {
+    color: var(--text);
+}
+
+.pencil .icon {
+    width: 14px;
+    height: 14px;
+}
+
+.pencil.unmarked:focus-visible {
+    outline: none;
+}
+
+.pencil[aria-label^="Save"] {
+    color: var(--accent);
+}
+
+/* Always with room for Confirm and Cancel, so that nothing moves. Cancel must cover all of Delete */
+.device-buttons {
+    justify-content: flex-end;
+    min-width: 168px;
+    margin: 6px 0 6px auto;
+}
+
+.device-buttons,
+.label-buttons {
+    display: flex;
+    gap: 8px;
+}
+
+.device-buttons button,
+.label-buttons button {
+    min-width: 78px;
+}
+
+.device-buttons .delete {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    width: 36px;
+    padding: 0;
+}
+
+.device-buttons .saved {
+    align-self: center;
+    text-align: right;
+}
+
+/* Text that becomes a field when it is clicked. */
+.editable {
+    border-radius: 4px;
+    cursor: text;
+}
+
+.editable:hover {
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+/* Typed where the text was, on a faint ground with a dashed line below. The invisible text gives the size, and the field's padding goes around it */
+.in-place {
+    position: relative;
+    display: block;
+    min-width: 0;
+}
+
+.in-place span {
+    visibility: hidden;
+    white-space: pre-wrap;
+}
+
+.in-place input,
+.in-place textarea {
+    position: absolute;
+    inset: -1px -6px;
+    width: calc(100% + 12px);
+    min-height: 0;
+    padding: 1px 5px 0 6px; /* a pixel for the cursor after the last letter */
+    border: 0;
+    border-bottom: 1px dashed var(--quiet);
+    border-radius: 4px 4px 0 0;
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+    font-weight: inherit;
+}
+
+.in-place textarea {
+    height: calc(100% + 2px);
+    padding-right: 6px; /* so that lines break where they do without editing */
+    overflow: hidden;
+    line-height: inherit;
+    resize: none;
+}
+
+.in-place input:hover,
+.in-place textarea:hover {
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+/* The line shows the focus, as an outline would cover what is beside it */
+.in-place input:focus,
+.in-place textarea:focus {
+    border-bottom: 2px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    outline: 0 solid transparent;
+    outline-offset: 0;
+}
+
+.in-place input:focus {
+    padding-top: 2px;
+}
+
+.name-line .in-place {
+    font-size: 22px;
+    font-weight: 700;
+}
+
+/* Only its label shows, which so looks as it does without editing */
+.label-choice {
+    display: inline-flex;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+}
+
+.label-choice:hover .pill {
+    border-color: currentcolor;
+}
+
+.facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    grid-auto-rows: 1fr; /* one with a second line makes them all as high */
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.facts > div {
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.facts dd {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.randomised-hint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 16px;
+    padding: 8px 12px;
+    border-left: 4px solid var(--border);
+}
+
+.randomised-hint:not(.text-randomised) p {
+    color: var(--quiet);
+}
+
+.randomised-hint.text-randomised {
+    border-color: var(--violet);
+}
+
+.randomised-hint p {
+    flex: 1 1 200px;
+    margin: 0;
+}
+
+.address-lines {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 21px;
+    align-content: start;
+}
+
+.address-lines a {
+    justify-self: start;
+}
+
+/* On one line, with all of it in the tooltip */
+.address-lines .dns,
+.address-label .in-place span,
+.address-lines .in-place span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.in-place.small {
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.address-label {
+    display: flex;
+    gap: 14px;
+}
+
+.address-label > span:first-child {
+    flex: none;
+}
+
+.address-label .pencil {
+    margin-left: -10px; /* as near as in the other boxes */
+}
+
+.address-label .in-place + .pencil {
+    margin-left: -6px; /* clear of the field */
+}
+
+.address-label .in-place {
+    flex: 1;
+    color: var(--text);
+}
+
+/* All the width for typing */
+.address-label:has(input:focus) > span:first-child {
+    display: none;
+}
+
+.facts dt {
+    margin-bottom: 2px;
+}
+
+/* Clear of the field above it while editing */
+.facts dd + dd {
+    margin-top: 5px;
+}
+
+.facts .scanned {
+    color: var(--quiet);
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.3;
+}
+
+dt {
+    color: var(--quiet);
+    font-size: 12px;
+}
+
+.address {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.details {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 10px 16px;
+    margin-top: 8px;
+}
+
+.notes {
+    margin-top: 8px;
+    white-space: pre-wrap;
+}
+
+.port-progress {
+    font-variant-numeric: tabular-nums;
+}
+
+.tool {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 8px;
+}
+
+/* Side by side, with a line between them, if there is room */
+.network-tools {
+    container-type: inline-size;
+}
+
+.tools {
+    display: grid;
+    gap: 20px;
+    margin-top: 12px;
+}
+
+@container (width >= 680px) {
+    .tools {
+        grid-template-columns: 1fr 2fr;
+    }
+
+    .tools > div + div {
+        padding-left: 20px;
+        border-left: 1px solid var(--border);
+    }
+}
+
+.ports {
+    width: 100%;
+    line-height: 1.8;
+    word-spacing: 4px;
+}
+
+.ports.many {
+    max-height: 200px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow-y: auto;
+}
+
+.last-port-scan {
+    width: 100%;
+}
+
+.uptimes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.uptimes button {
+    display: grid;
+    text-align: left;
+}
+
+.uptimes button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.timeline {
+    display: block;
+    width: 100%;
+    height: 28px;
+}
+
+.timeline.hours {
+    min-width: 72px;
+    height: 20px;
+}
+
+.timeline .online,
+.swatch-online {
+    fill: var(--online);
+    background: var(--online);
+}
+
+.timeline .partial,
+.swatch-partial {
+    fill: var(--partial);
+    background: var(--partial);
+}
+
+.timeline .offline,
+.swatch-offline {
+    fill: var(--quiet);
+    background: var(--quiet);
+}
+
+.timeline .failed,
+.swatch-failed {
+    fill: var(--failed);
+    background: var(--failed);
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 8px;
+}
+
+.legend li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.legend span {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+}
+
+summary {
+    cursor: pointer;
+}

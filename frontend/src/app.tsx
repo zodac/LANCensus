@@ -197,7 +197,7 @@ function Pages(): JSX.Element {
     })
     // Otherwise the focus stays on a link that is gone, and a screen reader says nothing
     createEffect(on(path, () => main?.focus({ preventScroll: true }), { defer: true }))
-    // A device's page has a longer animation of its own (style.css)
+    // A device's page has a longer animation of its own (styles/device-page.css)
     createEffect(on(path, to => {
         if (deviceId(to) === undefined && !lessMotion.matches) {
             main?.animate([{ opacity: 0, transform: "scale(0.98)" }, {}], { duration: 120, easing: "ease-out" })

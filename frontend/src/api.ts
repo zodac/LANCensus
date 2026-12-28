@@ -195,6 +195,11 @@ async function problemIn(response: Response): Promise<string> {
     return `The server answered ${String(response.status)} ${response.statusText}`.trimEnd()
 }
 
+// Where the API has a device.
+export function deviceApi(id: number): string {
+    return `/api/devices/${String(id)}`
+}
+
 export async function get<T>(path: string): Promise<T> {
     return await (await send("GET", path)).json() as T
 }
@@ -224,7 +229,7 @@ interface PortScanEvents {
 
 // Tells of each open port as it is found, and of how far the scan is. The result of a scan that got to its end is saved if the device is online.
 export async function scanPorts(id: number, range: PortRange, signal: AbortSignal, on: PortScanEvents): Promise<"saved" | "not saved" | "cut off"> {
-    const response = await send("POST", `/api/devices/${String(id)}/port-scan`, range, signal)
+    const response = await send("POST", `${deviceApi(id)}/port-scan`, range, signal)
     let result: "saved" | "not saved" | "cut off" = "cut off"
     for await (const line of lines(response)) {
         const { port, checked, done, saved } = JSON.parse(line) as { port?: number, checked?: number, done?: boolean, saved?: boolean }

@@ -14,6 +14,11 @@ export function navigate(to: string): void {
     window.scrollTo(0, 0)
 }
 
+// The address of a device's page.
+export function devicePage(id: number): string {
+    return `/devices/${String(id)}`
+}
+
 export function deviceId(address: string): number | undefined {
     const id = /^\/devices\/(\d+)$/.exec(address)?.[1]
     return id === undefined ? undefined : Number(id)

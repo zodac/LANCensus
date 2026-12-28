@@ -1,0 +1,714 @@
+/* Device list */
+
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.tile {
+    position: relative;
+    display: grid;
+}
+
+.tile .number {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.tile .hint {
+    position: absolute;
+    right: 16px;
+    bottom: 18px;
+    font-size: 12px;
+}
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.tabs {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel);
+}
+
+.tabs button {
+    position: relative;
+    z-index: 0;
+    min-height: 30px;
+    padding-block: 3px;
+    border-color: transparent;
+    border-radius: 6px;
+    background: none;
+    color: var(--quiet);
+}
+
+.tabs button[aria-pressed="true"] {
+    z-index: -1; /* what slides is below the other words */
+    color: var(--text);
+}
+
+/* A part of its own, as it slides to another tab (device-list.tsx) */
+.tabs button[aria-pressed="true"]::before {
+    position: absolute;
+    z-index: -1;
+    top: -1px;
+    bottom: -1px;
+    left: -1px;
+    width: calc(100% + 2px);
+    border-radius: inherit;
+    background: var(--border);
+    content: "";
+}
+
+.search {
+    position: relative;
+    flex: 1 1 200px;
+}
+
+.search .icon {
+    position: absolute;
+    top: 9px;
+    left: 10px;
+    width: 18px;
+    height: 18px;
+    color: var(--quiet);
+}
+
+.search input {
+    width: 100%;
+    padding-left: 36px;
+    text-overflow: ellipsis;
+}
+
+.pick {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    max-width: 200px;
+    padding-right: 8px;
+}
+
+.pick > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pick .icon {
+    width: 16px;
+    height: 16px;
+    color: var(--quiet);
+}
+
+.pick.active {
+    border-color: var(--accent);
+}
+
+/* Placed by pick.tsx */
+.pick-list {
+    position: absolute;
+    inset: auto;
+    max-width: 300px;
+    margin: 0;
+    padding: 4px;
+    border-radius: 8px;
+    color: var(--text);
+    overflow-y: auto;
+}
+
+.pick-list [role="option"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 4px 8px 4px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+/* Not every focus: a clicked row keeps that, and would look chosen */
+.pick-list [role="option"]:focus-visible {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    outline-offset: -2px;
+}
+
+.pick-list [role="option"]:focus:not(:focus-visible) {
+    outline: none;
+}
+
+/* A finger's last tap stays a hover */
+@media (hover: hover) {
+    .pick-list [role="option"]:hover {
+        background: color-mix(in srgb, var(--text) 7%, transparent);
+    }
+}
+
+.pick-mark {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    color: var(--accent);
+}
+
+.pick-mark .icon {
+    display: block;
+    width: 16px;
+    height: 16px;
+}
+
+.pill.label .icon {
+    margin-right: 6px;
+    vertical-align: -2px;
+}
+
+/* Only a phone hides the search and menus, behind this button */
+.filter-button {
+    display: none;
+}
+
+.clear-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border-color: currentcolor;
+    color: var(--new);
+}
+
+.clear-button:hover {
+    border-color: currentcolor;
+    background: color-mix(in srgb, currentcolor 10%, var(--panel));
+}
+
+.clear-button .icon {
+    width: 16px;
+    height: 16px;
+}
+
+.add-button .icon {
+    display: none;
+}
+
+.filter-button.active {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.filters {
+    display: contents;
+}
+
+.selection {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+}
+
+/* In a window too narrow for every column it scrolls, and not the page */
+.table {
+    position: relative; /* or what is positioned inside would widen the page */
+    padding: 0;
+    overflow-x: auto;
+    container-type: inline-size;
+}
+
+/* Then its header can stay at the top of the window (pinned-header.ts) */
+.table.fits {
+    overflow: clip;
+}
+
+thead {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    background: var(--panel);
+}
+
+/* Over the first row's line, which scrolls away */
+thead::after {
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 1px;
+    background: var(--border);
+    content: "";
+}
+
+/* A grid, as a table can't give all the space that is left to one column. The widths are in columns.ts */
+table {
+    --vendor: 80px; /* at least */
+
+    display: grid;
+    width: 100%;
+    min-width: min-content;
+}
+
+thead,
+tbody,
+tr {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+}
+
+tr {
+    align-items: center;
+}
+
+th {
+    text-align: left;
+}
+
+th button {
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: var(--quiet);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+th button:hover,
+th[aria-sort] button {
+    color: var(--text);
+}
+
+.column {
+    position: relative;
+    user-select: none;
+}
+
+.resize-handle {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    right: -5px;
+    bottom: 0;
+    width: 9px;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.resize-handle::after {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 3px;
+    width: 3px;
+    background: var(--accent);
+    content: "";
+    opacity: 0;
+}
+
+.resize-handle:hover::after,
+.resize-handle:active::after {
+    opacity: 1;
+}
+
+/* A finger scrolls the table instead */
+@media (pointer: coarse) {
+    .resize-handle {
+        display: none;
+    }
+}
+
+.column.dragged {
+    opacity: 0.5;
+}
+
+/* Where a dragged column would go */
+.drop-before::before,
+.drop-after::after {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 0;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--accent);
+    content: "";
+}
+
+.drop-after::after {
+    right: 0;
+    left: auto;
+}
+
+/* Always at the table's right edge, however far that is scrolled */
+.columns-cell {
+    position: sticky;
+    right: 0;
+    background: var(--panel);
+}
+
+.columns-button {
+    display: grid;
+    margin-left: auto;
+}
+
+.column-menu {
+    position: absolute;
+    inset: auto;
+    width: 260px;
+    margin: 0;
+    color: var(--text);
+    font-weight: 400;
+}
+
+.column-menu li,
+.inventory-fields li {
+    display: flex;
+    align-items: center;
+}
+
+.column-menu li button,
+.inventory-fields button {
+    padding: 6px;
+}
+
+.column-menu [aria-disabled="true"],
+.inventory-fields [aria-disabled="true"] {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.column-menu .reset {
+    margin-top: 6px;
+    color: var(--accent);
+}
+
+.arrow {
+    display: inline-block;
+    width: 16px;
+    padding-left: 4px;
+    font-size: 9px;
+}
+
+th,
+td {
+    display: block;
+    min-width: 0;
+    padding: 9px 10px;
+}
+
+tbody tr {
+    border-top: 1px solid var(--border);
+    cursor: pointer;
+}
+
+tbody tr:hover,
+tbody tr.ticked {
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+/* A new device with a randomised MAC */
+tbody tr.randomised {
+    box-shadow: inset 4px 0 0 var(--violet);
+}
+
+.randomised-icon {
+    display: inline-block;
+    margin-left: 6px;
+    vertical-align: -2px;
+}
+
+.randomised-icon .icon {
+    display: block;
+    width: 14px;
+    height: 14px;
+}
+
+.tick {
+    padding: 0;
+}
+
+/* Large enough for a finger */
+.tick label {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    cursor: pointer;
+}
+
+.ip,
+.pill.online,
+.pill.offline,
+.pill.unknown {
+    white-space: nowrap;
+}
+
+td.device {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+/* Only the hidden row and the headers make a column wider, so that no page, filter or refresh does. What got longer meanwhile is cut short */
+tbody:not(.hidden-row) td {
+    contain: inline-size;
+}
+
+tbody:not(.hidden-row) td .pill.label {
+    max-width: 100%;
+}
+
+/* Above the IP */
+.dns {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+}
+
+td.ip .dns {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Can be cut short in a small window, unlike the IP */
+.hidden-row td.ip .dns {
+    white-space: normal;
+}
+
+td.ip .mono {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+}
+
+/* The widest of all devices */
+.hidden-row {
+    visibility: hidden;
+}
+
+.hidden-row tr {
+    border: 0;
+}
+
+.hidden-row td {
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.hidden-row td > div {
+    height: 0;
+    overflow: hidden;
+}
+
+.hidden-row td.device {
+    display: block;
+}
+
+.hidden-row td.device > div {
+    display: flex;
+    gap: 12px;
+}
+
+.pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* Each stays on one line, also where a phone has no room for both */
+.pager label,
+.pager-turn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.pager button {
+    display: grid;
+    place-items: center;
+}
+
+.pager [aria-disabled="true"] {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.device-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--quiet);
+}
+
+.name-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+}
+
+/* As high with the "New" badge as without */
+td.device .name-line {
+    min-height: 22px;
+}
+
+/* The badge stays beside a name that can be cut short for it. The column has room for "Unnamed device" and the badge */
+tbody:not(.hidden-row) .name-line:has(.found),
+.hidden-row .name-line:has(.name.quiet) {
+    flex-wrap: nowrap;
+}
+
+td.device .name:has(.found) {
+    min-width: 0;
+}
+
+.name {
+    color: var(--text);
+    font-weight: 600;
+}
+
+/* A device can give itself a name of any length. It must not take the room of the other columns */
+.name .found {
+    display: block;
+    overflow: hidden;
+    max-width: 220px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Can be cut shorter in a small window, but "Unnamed device" can't */
+.hidden-row .name:not(.quiet) .found {
+    white-space: normal;
+}
+
+.name.quiet {
+    color: var(--quiet);
+    font-weight: 400;
+}
+
+.empty {
+    padding: 32px 16px;
+    border-top: 1px solid var(--border);
+    text-align: center;
+}
+
+td.vendor {
+    overflow-wrap: break-word;
+}
+
+td .mono {
+    white-space: nowrap;
+}
+
+/* On one line, however many there are */
+.open-ports {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* A device with many must not take the room of the other columns. Dragging the header still makes it wider */
+.hidden-row .open-ports {
+    max-width: 220px;
+}
+
+td.uptime {
+    min-width: 110px;
+}
+
+/* So that every column fits in a window of 1280 pixels. The vendor can be cut short. A phone scrolls */
+@media (width > 800px) {
+    td.vendor span {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    @container (width < 1400px) {
+        th,
+        td {
+            padding-inline: 6px;
+        }
+
+        .tick {
+            padding: 0;
+        }
+
+        /* An IP alone is then as small as one below a DNS name */
+        td .mono {
+            font-size: 12px;
+        }
+
+        td.uptime {
+            min-width: 84px;
+        }
+
+        /* At most two lines, such as "10 minutes" and "ago" */
+        td[class="lastSeen"] {
+            min-width: 86px;
+        }
+
+        td .pill.label {
+            max-width: clamp(92px, 27.4cqi - 184px, 220px);
+        }
+
+        /* Room for one more column */
+        table:has(td[class="openPorts"]) {
+            --vendor: 72px;
+        }
+
+        /* On the corner of the device type's icon, as there is no room beside the MAC */
+        table:has(td[class="openPorts"]) td.device {
+            position: relative;
+        }
+
+        table:has(td[class="openPorts"]) .randomised-icon {
+            position: absolute;
+            top: calc(50% + 6px);
+            left: 28px;
+            margin: 0;
+            padding: 1px;
+            border-radius: 4px;
+            background: var(--panel);
+        }
+
+        /* "Unnamed device" is then cut short beside its badge */
+        table:has(td[class="openPorts"]) .hidden-row .name-line {
+            flex-wrap: wrap;
+        }
+
+        table:has(td[class="openPorts"]) .hidden-row .name .found {
+            white-space: normal;
+        }
+
+        table:has(td[class="openPorts"]) td .pill.label {
+            max-width: clamp(75px, 27.4cqi - 201px, 220px);
+        }
+
+        /* Over the space between the columns */
+        .arrow {
+            width: 12px;
+            margin-right: -12px;
+            padding-left: 2px;
+        }
+    }
+}

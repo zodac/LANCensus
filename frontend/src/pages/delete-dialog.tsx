@@ -1,5 +1,5 @@
 import { For, type JSX } from "solid-js"
-import { change, type Device } from "../api"
+import { change, deviceApi, type Device } from "../api"
 import { displayName, mainMac } from "../devices"
 import { count, macText } from "../format"
 import { FormDialog } from "../parts"
@@ -13,7 +13,7 @@ export function DeleteDialog(props: { devices: Device[], onDone(): void, onClose
     const remove = async (): Promise<void> => {
         try {
             for (const id of props.devices.map(device => device.id)) {
-                await change("DELETE", `/api/devices/${String(id)}`)
+                await change("DELETE", deviceApi(id))
             }
             props.onDone()
         } finally {

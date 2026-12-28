@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -32,12 +33,19 @@ type LabelKind string
 
 // The kinds. An owner is a person whom devices belong to, and a room is where they are.
 const (
-	Owner LabelKind = "owner"
-	Room  LabelKind = "room"
+	DeviceTypeKind LabelKind = "device type"
+	Owner          LabelKind = "owner"
+	Room           LabelKind = "room"
 )
 
 // DefaultIcon is what a device type without an icon gets.
 const DefaultIcon = "cpu"
+
+// colours are the names of the preset colours of device types, owners and rooms. The interface gives each a shade for its dark and light
+// themes. Any other colour is a code, such as #1e90ff.
+var colours = []string{"sky", "violet", "amber", "green", "pink", "teal", "orange", "indigo", "lime", "red"}
+
+var customColour = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
 // Seed fills a new database with the device types, owners and rooms from the settings, and tells whether it did. It does so only once:
 // from then on they are edited in the app, and one that was deleted there doesn't come back.
@@ -118,11 +126,6 @@ func validColour(colour string) error {
 	return nil
 }
 
-// querier is a transaction, or the pool.
-type querier interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}
-
 // nextColour returns the preset for a label that comes without a colour: each in turn.
 func nextColour(ctx context.Context, db querier, kind LabelKind) (string, error) {
 	var count int
@@ -142,7 +145,7 @@ func (s *Store) AddDeviceType(ctx context.Context, name, icon, colour string) (D
 		icon = DefaultIcon
 	}
 	if colour == "" {
-		if colour, err = nextColour(ctx, s.pool, "device type"); err != nil {
+		if colour, err = nextColour(ctx, s.pool, DeviceTypeKind); err != nil {
 			return DeviceType{}, err
 		}
 	}

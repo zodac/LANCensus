@@ -5,7 +5,7 @@ import { Icon } from "../icons"
 import { LabelPill } from "../parts"
 
 const HIGHEST = 320
-const WIDEST = 300 // as in style.css
+const WIDEST = 300 // as in styles/device-list.css
 const GAP = 4
 const EDGE = 8
 const TYPING = 700 // milliseconds between two letters of a name. A space is one of them then, and otherwise chooses

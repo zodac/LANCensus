@@ -1,5 +1,6 @@
 // The dark or light theme. It is the browser's, until the button in the top bar chooses the other one.
 import { createSignal } from "solid-js"
+import { remember, remembered } from "./storage"
 
 type Theme = "dark" | "light"
 
@@ -9,12 +10,8 @@ const light = matchMedia("(prefers-color-scheme: light)")
 const themeOf = (query: { matches: boolean }): Theme => query.matches ? "light" : "dark"
 
 function rememberedTheme(): Theme | undefined {
-    try {
-        const saved = localStorage.getItem(KEY)
-        return saved === "dark" || saved === "light" ? saved : undefined
-    } catch {
-        return undefined // storage can be blocked
-    }
+    const saved = remembered(KEY)
+    return saved === "dark" || saved === "light" ? saved : undefined
 }
 
 const [browsers, setBrowsers] = createSignal(themeOf(light))
@@ -58,13 +55,5 @@ function chooseOther(): void {
     const choice = other === browsers() ? undefined : other
     setChosen(choice)
     apply(choice)
-    try {
-        if (choice) {
-            localStorage.setItem(KEY, choice)
-        } else {
-            localStorage.removeItem(KEY)
-        }
-    } catch {
-        // Then it is only remembered until the page closes
-    }
+    remember(KEY, choice)
 }

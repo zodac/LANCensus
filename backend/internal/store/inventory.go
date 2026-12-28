@@ -12,8 +12,6 @@ import (
 	"github.com/zodac/LANCensus/internal/inventory"
 )
 
-const mostInventoryFields = 100
-
 // InventoryItem is the item that a device is linked to, as it was when it was last read. Each function here is for the items of one tool, and
 // those of another are as if there were none.
 type InventoryItem struct {
@@ -36,11 +34,11 @@ func (s *Store) InventoryFields(ctx context.Context, tool string) ([]string, err
 // SetInventoryFields chooses the fields to show, in this order. The values of the old ones are forgotten at once, and every item is read again when
 // it is next shown.
 func (s *Store) SetInventoryFields(ctx context.Context, tool string, fields []string) error {
-	if len(fields) > mostInventoryFields {
-		return InvalidError(fmt.Sprintf("choose at most %d fields", mostInventoryFields))
+	if len(fields) > inventory.MostFields {
+		return InvalidError(fmt.Sprintf("choose at most %d fields", inventory.MostFields))
 	}
 	for i, field := range fields {
-		if err := validText("field", field, longestName+len("custom:")); err != nil {
+		if err := validText("field", field, longestName+len(inventory.CustomPrefix)); err != nil {
 			return err
 		}
 		if slices.Contains(fields[:i], field) {
@@ -131,32 +129,4 @@ func (s *Store) saveInventory(ctx context.Context, tool string, device int64, it
 func (s *Store) UnlinkInventory(ctx context.Context, tool string, device int64) error {
 	result, err := s.pool.Exec(ctx, "DELETE FROM inventory_item WHERE device_id = $1 AND tool = $2", device, tool)
 	return changed(result.RowsAffected(), err, "unlink an inventory item")
-}
-
-// BackupItem is the item that a device is linked to, in a backup.
-type BackupItem struct {
-	Tool string `json:"tool"`
-	Item string `json:"item"`
-}
-
-func (b *BackupItem) check() error {
-	if b != nil && (!inventory.ValidID(b.Tool) || !inventory.ValidID(b.Item)) {
-		return InvalidError(fmt.Sprintf("its inventory item %q in %q isn't an ID", b.Item, b.Tool))
-	}
-	return nil
-}
-
-// restoreInventory links a device to an item, or to none. A copy of the same item stays.
-func restoreInventory(ctx context.Context, tx pgx.Tx, device int64, item *BackupItem) error {
-	if item == nil {
-		_, err := tx.Exec(ctx, "DELETE FROM inventory_item WHERE device_id = $1", device)
-		return err
-	}
-	if _, err := tx.Exec(ctx, "DELETE FROM inventory_item WHERE device_id = $1 AND (tool, item) <> ($2, $3)",
-		device, item.Tool, item.Item); err != nil {
-		return err
-	}
-	_, err := tx.Exec(ctx, "INSERT INTO inventory_item (device_id, tool, item) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
-		device, item.Tool, item.Item)
-	return err
 }

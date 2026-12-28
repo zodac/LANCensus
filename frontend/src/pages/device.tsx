@@ -1,10 +1,10 @@
 import { createEffect, createMemo, createSignal, For, on, Show, type JSX } from "solid-js"
-import { change, get, post, type Device, type Label, type Mac, type Uptime } from "../api"
+import { change, deviceApi, get, post, type Device, type Label, type Mac, type Uptime } from "../api"
 import { deviceTypeOf, displayName, hasSeveralAddresses, labelOptions, linkedDnsName, ownerOf, randomisedText, roomOf, scannedDnsName, scannedVendors, shortMacs, unnamedText, vendorsOf } from "../devices"
 import { exact, lasting, macText, messageOf } from "../format"
 import { Icon } from "../icons"
 import { AddressLink, Ago, createAction, DeviceTypeIcon, FormDialog, LabelPill, NamedAddress, Problem, StatusPill, type Action } from "../parts"
-import { Link, navigate } from "../router"
+import { devicePage, Link, navigate } from "../router"
 import { mayEdit, refresh, state } from "../state"
 import { percentText } from "../uptime"
 import { InventoryPanel, isLinked } from "./inventory"
@@ -194,7 +194,7 @@ function Header(props: HeaderProps): JSX.Element {
         setBusy(true)
         setProblem("")
         try {
-            await change("DELETE", `/api/devices/${String(props.device.id)}`)
+            await change("DELETE", deviceApi(props.device.id))
             navigate("/")
         } catch (error) {
             setProblem(messageOf(error))
@@ -292,7 +292,7 @@ function Wake(props: { device: Device }): JSX.Element {
         setSent(false)
         setProblem("")
         try {
-            await change("POST", `/api/devices/${String(props.device.id)}/wake`)
+            await change("POST", `${deviceApi(props.device.id)}/wake`)
             setSent(true)
         } catch (error) {
             setProblem(messageOf(error))
@@ -313,9 +313,9 @@ function Wake(props: { device: Device }): JSX.Element {
 
 function SplitDialog(props: { device: Device, mac: Mac, onClose(): void }): JSX.Element {
     const split = async (): Promise<void> => {
-        const created = await post<Device>(`/api/devices/${String(props.device.id)}/split`, { mac: props.mac.mac })
+        const created = await post<Device>(`${deviceApi(props.device.id)}/split`, { mac: props.mac.mac })
         await refresh("devices")
-        navigate(`/devices/${String(created.id)}`)
+        navigate(devicePage(created.id))
     }
     return (
         <FormDialog title="Split off a MAC address?" submit="Split" onSubmit={split} onClose={props.onClose}>
@@ -334,13 +334,13 @@ export function DevicePage(props: { id: number }): JSX.Element {
     const refreshed = (): { id: number | undefined, at: Date } => ({ id: device()?.id, at: state.devicesAt })
     createEffect(on(refreshed, ({ id }) => {
         if (id !== undefined) {
-            get<{ uptime: Uptime }>(`/api/devices/${String(id)}`).then(found => setUptime({ id, value: found.uptime }), () => undefined)
+            get<{ uptime: Uptime }>(deviceApi(id)).then(found => setUptime({ id, value: found.uptime }), () => undefined)
         }
     }))
     const save: Save = async (id, changed) => {
         let saved = false
         await saving.run(async () => {
-            await change("PATCH", `/api/devices/${String(id)}`, changed)
+            await change("PATCH", deviceApi(id), changed)
             await refresh("devices")
             saved = true
             return "Saved"

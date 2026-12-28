@@ -1,37 +1,26 @@
 // What an inventory of things at home, such as Homebox, has about a device. It is only read. Nothing here is about one tool: the server names it.
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js"
-import { change, get, post, type Device, type InventoryFields, type InventoryFound, type InventoryItem, type InventoryPhoto } from "../api"
+import { change, deviceApi, get, post, type Device, type InventoryFound, type InventoryItem, type InventoryPhoto } from "../api"
 import { displayName, UNNAMED } from "../devices"
 import { linkOf, messageOf, price, shorten } from "../format"
 import { Icon } from "../icons"
-import { Ago, CloseButton, Collapsible, createAction, FormDialog, Problem } from "../parts"
+import { Ago, CloseButton, createAction, FormDialog, Problem } from "../parts"
 import { mayEdit, refresh as refreshApp, state } from "../state"
+import { remember, remembered } from "../storage"
 
 const SEARCH_AFTER = 300
 const COLLAPSED_KEY = "lancensus.inventory-collapsed"
 
-function rememberedCollapse(): boolean {
-    try {
-        return localStorage.getItem(COLLAPSED_KEY) === "true"
-    } catch {
-        return false // storage can be blocked
-    }
-}
-
 // On the page of every device
-const [collapsed, setCollapsed] = createSignal(rememberedCollapse())
+const [collapsed, setCollapsed] = createSignal(remembered(COLLAPSED_KEY) === "true")
 
 function collapse(wanted: boolean): void {
     setCollapsed(wanted)
-    try {
-        localStorage.setItem(COLLAPSED_KEY, String(wanted))
-    } catch {
-        // Then it is only remembered until the page closes
-    }
+    remember(COLLAPSED_KEY, String(wanted))
 }
 
 // The name of the tool, as in "Open in Homebox"
-const tool = (): string => state.status?.inventory?.name ?? ""
+export const tool = (): string => state.status?.inventory?.name ?? ""
 
 // Only an item of the tool that is set up counts.
 export function isLinked(device: Device): boolean {
@@ -43,7 +32,7 @@ interface Answer {
 }
 
 function photoAddress(device: number, photo: InventoryPhoto, small: boolean): string {
-    const address = `/api/devices/${String(device)}/inventory/photos/${photo.id}`
+    const address = `${deviceApi(device)}/inventory/photos/${photo.id}`
     // Each photo has at least one of the two
     return (small ? photo.thumbnail : !photo.original) ? `${address}/thumbnail` : address
 }
@@ -88,7 +77,7 @@ function LinkDialog(props: { device: Device, initialQuery: string, onLinked(item
         timer = setTimeout(() => void look(), SEARCH_AFTER)
     }
     const link = async (): Promise<void> => {
-        props.onLinked((await post<Answer>(`/api/devices/${String(props.device.id)}/inventory`, { item: chosen() })).item)
+        props.onLinked((await post<Answer>(`${deviceApi(props.device.id)}/inventory`, { item: chosen() })).item)
     }
     // Enter would link, and not search
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -180,7 +169,7 @@ function Photos(props: { device: number, photos: InventoryPhoto[] }): JSX.Elemen
 }
 
 // The description is always the first, with a row of its own
-const WIDE = "description"
+export const WIDE = "description"
 
 const LONGEST = 64
 const LONGEST_PROSE = 255 // of the description and the notes
@@ -244,7 +233,7 @@ export function InventoryPanel(props: { device: Device }): JSX.Element {
     const [problem, setProblem] = createSignal("")
     const [linking, setLinking] = createSignal(false)
     const { busy, run, Outcome } = createAction()
-    const path = (): string => `/api/devices/${String(props.device.id)}/inventory`
+    const path = (): string => `${deviceApi(props.device.id)}/inventory`
     let shown = ""
     // Also if somebody else links or unlinks the device meanwhile
     createEffect(on([path, (): boolean => isLinked(props.device)], ([address, linked]): void => {
@@ -316,97 +305,6 @@ export function InventoryPanel(props: { device: Device }): JSX.Element {
                 </div>
             </details>
             <Show when={linking()}><LinkDialog device={props.device} initialQuery={nameToFind()} onLinked={showLinked} onClose={() => setLinking(false)} /></Show>
-        </section>
-    )
-}
-
-function wideFirst(keys: string[]): string[] {
-    return keys.includes(WIDE) ? [WIDE, ...keys.filter(key => key !== WIDE)] : keys
-}
-
-function FieldsForm(props: { initial: InventoryFields }): JSX.Element {
-    const [saved, setSaved] = createSignal(wideFirst(props.initial.fields))
-    const [chosen, setChosen] = createSignal(wideFirst(props.initial.fields))
-    const changed = (): boolean => chosen().join("\n") !== saved().join("\n")
-    // Those that are shown come first, in their order
-    const order = (): InventoryFields["available"] => [
-        ...chosen().flatMap(key => props.initial.available.filter(field => field.key === key)),
-        ...props.initial.available.filter(({ key }) => !chosen().includes(key)),
-    ]
-    const { busy, run, Outcome } = createAction()
-    const choose = (box: HTMLInputElement, key: string): void => {
-        setChosen(box.checked ? wideFirst([...chosen(), key]) : chosen().filter(one => one !== key))
-        box.focus() // which moving it took away
-    }
-    const step = (button: HTMLElement, key: string, by: -1 | 1): void => {
-        const from = chosen().indexOf(key)
-        const other = chosen()[from + by]
-        if (other !== undefined && other !== WIDE) {
-            setChosen(chosen().with(from, other).with(from + by, key))
-            button.focus()
-        }
-    }
-    const movable = (): string[] => chosen().filter(key => key !== WIDE)
-    const save = (event: SubmitEvent): void => {
-        event.preventDefault()
-        const fields = chosen()
-        void run(async () => {
-            await change("PATCH", "/api/inventory", { fields })
-            setSaved(fields)
-            return "Saved"
-        })
-    }
-    return (
-        <form onSubmit={save}>
-            <Problem text={props.initial.problem} />
-            <Collapsible title="Fields" chosen={chosen().length} total={props.initial.available.length}>
-                <p class="quiet">Shown on a device's page, in this order</p>
-                <ul class="inventory-fields" aria-label="Fields to show">
-                    <For each={order()}>
-                        {({ key, name }) => (
-                            <li classList={{ chosen: chosen().includes(key) }}>
-                                <label class="option grow">
-                                    <input type="checkbox" checked={chosen().includes(key)} onChange={event => { choose(event.currentTarget, key) }} />{name}
-                                </label>
-                                <Show when={movable().includes(key)}>
-                                    <button
-                                        type="button" aria-label={`Move ${name} up`} aria-disabled={movable()[0] === key}
-                                        onClick={event => { step(event.currentTarget, key, -1) }}
-                                    >
-                                        <Icon name="chevron-up" />
-                                    </button>
-                                    <button
-                                        type="button" aria-label={`Move ${name} down`} aria-disabled={movable().at(-1) === key}
-                                        onClick={event => { step(event.currentTarget, key, 1) }}
-                                    >
-                                        <Icon name="chevron-down" />
-                                    </button>
-                                </Show>
-                            </li>
-                        )}
-                    </For>
-                </ul>
-            </Collapsible>
-            <div class="tool">
-                <button type="submit" class="main" disabled={busy() || !changed()}>Save</button>
-                <Outcome />
-            </div>
-        </form>
-    )
-}
-
-// Which fields everybody sees on the page of a device that is linked to an item.
-export function InventorySettings(): JSX.Element {
-    const [settings, setSettings] = createSignal<InventoryFields>()
-    const [problem, setProblem] = createSignal("")
-    onMount(() => {
-        get<InventoryFields>("/api/inventory").then(setSettings, (error: unknown) => setProblem(messageOf(error)))
-    })
-    return (
-        <section class="panel">
-            <h2>{tool()}</h2>
-            <Problem text={problem()} />
-            <Show when={settings()}>{found => <FieldsForm initial={found()} />}</Show>
         </section>
     )
 }

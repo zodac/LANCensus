@@ -1,0 +1,123 @@
+/* Labels and Settings */
+
+.columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    align-items: start;
+    gap: 16px;
+}
+
+.labels li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+}
+
+.columns .search {
+    display: block;
+    margin-top: 12px;
+}
+
+.columns .pager {
+    margin-top: 12px;
+}
+
+/* The states line up beside the longest target */
+.targets {
+    display: grid;
+    grid-template-columns: fit-content(60%) 1fr;
+    column-gap: 24px;
+}
+
+.targets li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: inherit;
+    overflow-wrap: anywhere;
+}
+
+.targets li.quiet {
+    display: block;
+}
+
+.target-state {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+}
+
+/* Both words are in the same place, so that the button is always as wide as the longer one */
+.either {
+    display: inline-grid;
+}
+
+.either > span {
+    grid-area: 1 / 1;
+}
+
+.unseen {
+    visibility: hidden;
+}
+
+.panel p {
+    margin-top: 6px;
+}
+
+/* A section that opens and closes as smoothly as the sidebar. All below its summary is in one element. A browser that can't animate it just shows it */
+.collapsible summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    cursor: pointer;
+    list-style: none;
+}
+
+.collapsible summary::-webkit-details-marker {
+    display: none;
+}
+
+.collapsible summary .icon {
+    color: var(--quiet);
+    transition: rotate 0.2s ease-out;
+}
+
+.collapsible[open] summary .icon {
+    rotate: 90deg;
+}
+
+.collapsible::details-content {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.2s ease-out, content-visibility 0.2s allow-discrete;
+}
+
+.collapsible[open]::details-content {
+    grid-template-rows: 1fr;
+}
+
+.collapsible > div {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* Only once it is open, as the ring of what has the focus reaches over the edge */
+.collapsible[open] > div {
+    overflow: visible;
+    transition: overflow 0s 0.2s allow-discrete;
+}
+
+.collapsible .count {
+    font-size: 13px;
+}
+
+/* In a form, where it is as far from what is below it as a field */
+form .collapsible > div {
+    padding-top: 8px;
+}

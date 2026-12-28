@@ -17,7 +17,7 @@ func (a *API) addDeviceType(r *http.Request) (int, any, error) {
 	}
 	deviceType, err := a.Store.AddDeviceType(r.Context(), body.Name, body.Icon, body.Colour)
 	if err == nil {
-		logAction(r, "Added a label", "kind", "device type", "id", deviceType.ID, "name", deviceType.Name)
+		logAction(r, "Added a label", "kind", store.DeviceTypeKind, "id", deviceType.ID, "name", deviceType.Name)
 	}
 	return http.StatusCreated, deviceType, err
 }
@@ -33,7 +33,7 @@ func (a *API) editDeviceType(r *http.Request, id int64) (int, any, error) {
 	}
 	deviceType, err := a.Store.UpdateDeviceType(r.Context(), id, body.Name, body.Icon, body.Colour)
 	if err == nil {
-		logAction(r, "Edited a label", "kind", "device type", "id", id, "name", deviceType.Name)
+		logAction(r, "Edited a label", "kind", store.DeviceTypeKind, "id", id, "name", deviceType.Name)
 	}
 	return http.StatusOK, deviceType, err
 }

@@ -1,13 +1,13 @@
 import { batch, createEffect, createMemo, createSignal, createUniqueId, For, Match, on, onMount, Show, Switch, type JSX } from "solid-js"
 import { unwrap } from "solid-js/store"
-import { change, post, type Device, type Label } from "../api"
+import { change, deviceApi, post, type Device, type Label } from "../api"
 import { tracks } from "../columns"
 import { countDevices, deviceTypeOf, displayName, linkedDnsName, mainMac, menuChoices, narrow, ownerOf, pageOf, pageSizes, randomisedText, roomOf, search, shortMacs, sortDevices, UNNAMED, usableFilters, usualPageSize, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
 import { exact } from "../format"
 import { Icon } from "../icons"
 import { Ago, Choice, DeviceTypeIcon, Field, FormDialog, LabelPill, NamedAddress, NewBadge, Pager, StatusPill } from "../parts"
 import { pinHeader } from "../pinned-header"
-import { Link, navigate } from "../router"
+import { devicePage, Link, navigate } from "../router"
 import { act, anyFilters, changeView, columns, filters, mayEdit, page, pageSize, query, refresh, setPage, setQuery, shownColumns, sort, state } from "../state"
 import { textWidth } from "../text-width"
 import { lessMotion } from "../theme"
@@ -139,8 +139,6 @@ function Controls(props: { active: number, choices: Record<Menu, Option[]>, onAd
     )
 }
 
-const addressOf = (device: Device): string => `/devices/${String(device.id)}`
-
 type OnFilter = (menu: Menu, id: number) => void
 
 function LabelCell(props: { label: Label | undefined, menu: Menu, onFilter: OnFilter | undefined }): JSX.Element {
@@ -152,7 +150,7 @@ function LabelCell(props: { label: Label | undefined, menu: Menu, onFilter: OnFi
 function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?: OnFilter }): JSX.Element {
     const deviceType = (): ReturnType<typeof deviceTypeOf> => deviceTypeOf(props.device, props.labels.deviceTypes)
     const markKnown = (): void => {
-        const path = `/api/devices/${String(props.device.id)}`
+        const path = deviceApi(props.device.id)
         void act(() => change("PATCH", path, { known: true }), "devices")
     }
     const randomised = (): string => randomisedText(props.device, mayEdit() && !props.device.known)
@@ -165,7 +163,7 @@ function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?
                 <DeviceTypeIcon deviceType={deviceType()} />
                 <div>
                     <div class="name-line">
-                        <Link to={addressOf(props.device)} class={displayName(props.device) === UNNAMED ? "name quiet" : "name"}>
+                        <Link to={devicePage(props.device.id)} class={displayName(props.device) === UNNAMED ? "name quiet" : "name"}>
                             <span data-cut classList={{ found: props.device.name.trim() === "" }}>{displayName(props.device)}</span>
                         </Link>
                         <Show when={!props.device.known}>
@@ -207,7 +205,7 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): 
     const open = (event: MouseEvent): void => {
         const onControl = (event.target as Element).closest("a, button, input, label") !== null
         if (!onControl && getSelection()?.isCollapsed !== false) {
-            navigate(addressOf(props.device))
+            navigate(devicePage(props.device.id))
         }
     }
     return (
@@ -241,7 +239,7 @@ function createSnapshot(): () => Snapshot | undefined {
 const [fontsLoaded, setFontsLoaded] = createSignal(false)
 const fontOf = (column: Column): string => `${column === "device" ? "600" : "500"} 14px Chivo, system-ui, sans-serif`
 
-// One row without any height, which alone decides the columns' widths (style.css), so that they are the same on every page and with every filter,
+// One row without any height, which alone decides the columns' widths (styles/device-list.css), so that they are the same on every page and with every filter,
 // and only change when the table opens again. Each cell has the widest of all devices. A status or time changes while the table is open, so those
 // have the widest that there can be. `visibility: collapse` is meant for this, but Firefox leaves such a row out of the widths.
 function SizingRow(): JSX.Element {
@@ -305,7 +303,7 @@ function AddDialog(props: { onClose(): void }): JSX.Element {
     const add = async (): Promise<void> => {
         const device = await post<Device>("/api/devices", { mac: mac(), name: name() })
         await refresh("devices")
-        navigate(`/devices/${String(device.id)}`)
+        navigate(devicePage(device.id))
     }
     return (
         <FormDialog title="Add a device" submit="Add" onSubmit={add} onClose={props.onClose}>

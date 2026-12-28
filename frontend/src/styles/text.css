@@ -1,0 +1,170 @@
+/* Text */
+
+.mono {
+    font-family: "Chivo Mono", ui-monospace, monospace;
+    font-size: 13px;
+}
+
+.capitals {
+    text-transform: uppercase;
+}
+
+.small {
+    font-size: 12px;
+}
+
+.quiet {
+    color: var(--quiet);
+}
+
+.text-online {
+    color: var(--online);
+}
+
+.text-randomised {
+    color: var(--violet);
+}
+
+.fading {
+    opacity: 0;
+    transition: opacity 0.5s;
+}
+
+.text-new {
+    color: var(--new);
+}
+
+.problem {
+    color: var(--problem);
+}
+
+.hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.split {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.grow {
+    flex: 1;
+    min-width: 0;
+}
+
+/* Pills: a colour as text, on a faint tint of it */
+
+.pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 0;
+    padding: 1px 9px;
+    border: 1px solid color-mix(in srgb, currentcolor 35%, transparent);
+    border-radius: 6px;
+    background: color-mix(in srgb, currentcolor 10%, transparent);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+/* Always one line. Its tooltip has the whole name */
+.pill.label {
+    display: inline-block;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.pill.online {
+    color: var(--online);
+}
+
+.pill.offline,
+.pill.unknown {
+    color: var(--quiet);
+}
+
+.pill.unknown {
+    border-style: dashed;
+}
+
+.pill.new {
+    color: var(--new);
+}
+
+/* Not green, which is for a device that is online */
+.pill.known {
+    color: var(--accent);
+}
+
+.pill.notified {
+    color: var(--online);
+}
+
+.pill.muted {
+    color: var(--problem);
+}
+
+button.pill:hover {
+    border-color: currentcolor;
+}
+
+.pill .icon {
+    width: 13px;
+    height: 13px;
+}
+
+/* In place of a label that a device doesn't have. No real one is dashed */
+.pill.unset {
+    border-color: currentcolor;
+    border-style: dashed;
+    background: none;
+    color: var(--quiet);
+}
+
+/* In a list to choose from: every label, and a network, which has no colour */
+.pill.all {
+    border-color: var(--quiet);
+    background: color-mix(in srgb, var(--text) 14%, transparent);
+    color: var(--text);
+}
+
+.pill.plain {
+    color: var(--quiet);
+}
+
+.dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentcolor;
+}
+
+.unknown .dot {
+    border: 1px solid;
+    background: none;
+}
+
+.colour-sky { color: var(--sky); }
+.colour-violet { color: var(--violet); }
+.colour-amber { color: var(--amber); }
+.colour-green { color: var(--green); }
+.colour-pink { color: var(--pink); }
+.colour-teal { color: var(--teal); }
+.colour-orange { color: var(--orange); }
+.colour-indigo { color: var(--indigo); }
+.colour-lime { color: var(--lime); }
+.colour-red { color: var(--red); }
+
+/* A custom colour keeps its hue, and is only as light or dark as it takes to read it */
+.colour-custom {
+    color: light-dark(oklch(from var(--custom) min(l, 0.47) c h), oklch(from var(--custom) max(l, 0.78) c h));
+}

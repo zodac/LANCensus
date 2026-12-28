@@ -5,6 +5,7 @@ import { get, post, setSignedOut, signedOut, SignedOutError, type AppStatus, typ
 import { arrange, drawnColumns, usualColumns, type ColumnChoice } from "./columns"
 import { pageSizes, usualPageSize, type Column, type Filters, type Sort } from "./devices"
 import { messageOf } from "./format"
+import { remember, remembered } from "./storage"
 
 // APP_TITLE: the server puts it into the page
 export const appTitle = document.title
@@ -212,13 +213,13 @@ function rememberedFilters(saved: Partial<Record<keyof Filters, unknown>> = {}):
 function rememberedView(): View {
     const view: View = { filters: anyFilters, sort: { column: "ip", descending: false }, columns: usualColumns, pageSize: usualPageSize }
     try {
-        const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}") as Partial<View>
+        const saved = JSON.parse(remembered(VIEW_KEY) ?? "{}") as Partial<View>
         return {
             filters: rememberedFilters(saved.filters), sort: { ...view.sort, ...saved.sort }, columns: arrange(saved.columns),
             pageSize: pageSizes.find(size => size === saved.pageSize) ?? usualPageSize,
         }
     } catch {
-        return view // storage can be blocked, or hold nonsense
+        return view // it can hold nonsense
     }
 }
 
@@ -263,9 +264,5 @@ export function changeView(change: { filters?: Partial<Filters>, sort?: Sort, co
             setPage(1) // the devices are in other places now
         }
     })
-    try {
-        localStorage.setItem(VIEW_KEY, JSON.stringify(next))
-    } catch {
-        // Then it is only remembered until the page closes
-    }
+    remember(VIEW_KEY, JSON.stringify(next))
 }
