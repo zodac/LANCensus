@@ -21,7 +21,7 @@ This has only what the README leaves out.
 | `MDNS_SCAN_DEVICES_AT_ONCE` | From 1 to 256. Named after the setting above (Decided), but it limits the whole lookup of a name, so reverse DNS too, even with mDNS off |
 | `DEVICE_TYPES` | An unknown icon is drawn as a plain device, with a warning in the log. Each gets the next colour of the set |
 | `APPRISE_URL` †, `APPRISE_TAG`, `NOTIFY_EVENTS`, `NOTIFY_OFFLINE_HOURS` | Only for a new instance. The hours go up to 8760. The events are in [Notifications](notifications.md#notifications) |
-| `HOMEBOX_URL`, `HOMEBOX_API_KEY` † | Both or neither. [Never in the app](api-security.md#security). The address is also that of the links |
+| `INVENTORY_TOOL`, `INVENTORY_URL`, `INVENTORY_API_KEY` † | All or none, and not one set for each tool (Decided). An unknown tool stops startup. [Never in the app](api-security.md#security). The address is also that of the links |
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` † | The provider's exact issuer, and the client registered there. Required with OIDC |
 | `OIDC_USER_GROUP`, `OIDC_ADMIN_GROUP` | Who may view, and who may edit. The admin group is required with OIDC |
 | `OIDC_GROUPS_CLAIM` | Default `groups`. Dots reach inside another claim, as in Keycloak's `realm_access.roles` |

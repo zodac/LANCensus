@@ -75,8 +75,9 @@ services:
       NOTIFY_EVENTS: "new,deleted,offline,returned,scanning"  # or none. There is also ip-changed
       NOTIFY_OFFLINE_HOURS: "24"  # how long a device that isn't new is offline before a notification
       # Show items of your Homebox inventory. LANCensus only reads, but the key can also write: see "Homebox" in the README
-      HOMEBOX_API_KEY: "${HOMEBOX_API_KEY:-}"  # set it in .env
-      HOMEBOX_URL: ""  # as in your browser, such as http://192.168.1.5:7745. Empty, with no key, turns it off
+      INVENTORY_API_KEY: "${INVENTORY_API_KEY:-}"  # set it in .env
+      INVENTORY_TOOL: ""  # "homebox", or empty with no key and address, which turns it off
+      INVENTORY_URL: ""  # as in your browser, such as http://192.168.1.5:7745
       # Your own name and images. An image must be mounted into the container, and this is its path there
       APP_FAVICON: ""  # empty uses the logo
       APP_LOGO: ""

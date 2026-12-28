@@ -44,13 +44,13 @@ var open = map[string]bool{
 
 // adminOnly are the routes that a viewer can't even read: what the Settings and API pages show. The notification address can hold a password.
 var adminOnly = map[string]bool{
-	"GET /api/notifications": true,
-	"GET /api/backup":        true,
-	"GET /api/api-key":       true,
-	"GET /api/homebox":       true,
-	"GET /api/homebox/items": true,
-	"GET /api/openapi.json":  true,
-	"GET /swagger-ui":        true,
+	"GET /api/notifications":   true,
+	"GET /api/backup":          true,
+	"GET /api/api-key":         true,
+	"GET /api/inventory":       true,
+	"GET /api/inventory/items": true,
+	"GET /api/openapi.json":    true,
+	"GET /swagger-ui":          true,
 }
 
 // personOnly are the routes that the API key can't use. Whoever has found it could otherwise replace it, and go on with one of their own.

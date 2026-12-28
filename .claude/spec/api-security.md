@@ -29,7 +29,7 @@ There is no list of the routes here. Read the one you need, such as with
    Nothing is specific to one provider, and a real Authelia was tried. There is one provider at a time (Decided), and a second would need only its
    own settings, as sessions already name their issuer.
 3. Access comes from groups: `OIDC_USER_GROUP` may view the devices, and `OIDC_ADMIN_GROUP` may do everything. Viewers have no Labels, Settings or API
-   page (Decided), and the server refuses them the notification settings, the backup, the Homebox settings and search, and Swagger UI with the
+   page (Decided), and the server refuses them the notification settings, the backup, the inventory settings and search, and Swagger UI with the
    description of the API. Neither group means no access, and the login page says so, as it does when the provider itself answers `access_denied`.
    Groups are the only way in (Decided), so a provider without them, such as Google, can't be used. They are read from the ID token or the user info,
    in the claim `OIDC_GROUPS_CLAIM`.
@@ -70,9 +70,10 @@ There is no list of the routes here. Read the one you need, such as with
     it and still use it later. A wrong one is ignored and not refused, as a reverse proxy may use that header itself.
 15. Without a sign-in, firewall the port or keep the app behind the sign-in of a reverse proxy.
 
-16. **Homebox's key** can also write, though the app [only reads](devices.md#homebox). It is only in the environment, as is the address, so that neither
-    the database, a backup nor an administrator's stolen session gives it away. It is never logged. Redirects aren't followed, as an attachment can be
-    a link to any address. A photo is only handed on if it is one of the device's item, so no receipt or other item can be reached.
+16. **The inventory's key** can often write too, as Homebox's can, though the app [only reads](devices.md#inventory). It is only in the environment,
+    as is the address, so that neither the database, a backup nor an administrator's stolen session gives it away. It is never logged. Redirects
+    aren't followed, as an attachment can be a link to any address. A photo is only handed on if it is one of the device's item, so no receipt or
+    other item can be reached.
 
 Accepted risks (Decided), after a review in December 2026:
 
@@ -86,10 +87,10 @@ Accepted risks (Decided), after a review in December 2026:
 
 There is one way in and one way out, both in `backend/internal/untrusted` (Decided).
 
-- **In:** what reads text from the network (DNS, mDNS, the vendor of a MAC, Homebox) returns an `untrusted.Text`, never a string. It can't be stored,
-  logged or shown, as only three functions make a string of it, and they clean it: `Host` for a name, which is nothing unless it is a host's, `Line`
-  for any other text, and `Lines` for a long one, such as notes. A new source must do the same. ARP itself brings no text: its addresses are parsed as
-  numbers. The scanned names and vendors in a backup go through it again.
+- **In:** what reads text from the network (DNS, mDNS, the vendor of a MAC, an inventory) returns an `untrusted.Text`, never a string. It can't be
+  stored, logged or shown, as only three functions make a string of it, and they clean it: `Host` for a name, which is nothing unless it is a host's,
+  `Line` for any other text, and `Lines` for a long one, such as notes. A new source must do the same. ARP itself brings no text: its addresses are
+  parsed as numbers. The scanned names and vendors in a backup go through it again.
 - **Out:** `Readable` makes text fit to be seen, in the only function that writes the API's answers (`writeJSON`), for every field without exception,
   and in the one that puts text in a notification (`plain`). It repairs UTF-8 that was read as Windows-1252, joins letters with their accents, and
   removes broken, invisible and private characters, those that turn the direction of text, and accents beyond 4 on one letter. Every language, emoji

@@ -36,6 +36,28 @@ npm ci
 npm run dev
 ```
 
+## Adding an Inventory Tool
+
+LANCensus can show what an inventory tool has about a device. [Homebox](https://homebox.software) is the only one so far, and one more takes a package
+of about 250 lines. The app names the tool that is set up, so the interface, the database and the API stay as they are.
+
+Only the tool's API matters: it needs items with an ID, a search, and a key that is sent in the `Authorization` header.
+
+1. Create `backend/internal/inventory/<tool>`, with a type that implements `inventory.Tool`. The interface in
+   [tool.go](backend/internal/inventory/tool.go) describes each method, and [Homebox](backend/internal/inventory/homebox/homebox.go) is an example
+2. Ask the server only with `inventory.Client`. It can't send anything but `GET`, doesn't follow redirects, and limits the size of the answers. Read
+   texts as `untrusted.Text` and IDs as `inventory.ID`, and hand them on as they are: LANCensus cleans them, chooses the fields and finds out which
+   photos are safe to show
+3. Return the client's errors unchanged, as they decide what a user is told
+4. Add the tool to the list in [tools.go](backend/internal/inventory/tools/tools.go). Its ID is what `INVENTORY_TOOL` is set to, and can't change later
+5. Write a test that calls `inventorytest.Check` with answers from the real tool, cut down and without anything personal. It checks that the tool reads
+   an item, sends nothing but `GET`, never asks another site, and survives nonsense. Test the tool's own fields as well
+6. Add the tool to the README: under **Integrations**, with the version you tried it with and what its key may do, and to `INVENTORY_TOOL`
+
+In the pull request, say who will look after the tool. Nobody else may be able to try it, so one that is broken, and that nobody looks after, can be
+removed. Tools that can write, several tools at once, and plugins that are loaded while LANCensus runs are
+[left out on purpose](.claude/spec/devices.md#inventory).
+
 ## Screenshots
 
 The README's screenshots aren't in this repository, but in its `readme-assets` release. To see what a change makes of them:

@@ -90,10 +90,11 @@ It opens with a short animation, except where the browser asks for reduced motio
    target, DNS name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could otherwise not
    be split (Decided)), **Network Tools** (**Wake on LAN**, with only its button, and **Port Scan** beside it, or below it in a narrow window
    (Decided). It shows the saved open ports, with the range and time of the last scan), and **Notes** (with "Add notes" if there are none, which a
-   viewer doesn't see) and **Homebox** (only with `HOMEBOX_URL`, and for a viewer only if the device has an item: its name as a link, when it was
-   read, the chosen fields, the photos, which open in a dialog with arrows, and the documents. A click on its title collapses it, which the browser
-   remembers for all devices (Decided). A linked device has no **Notes** panel (Decided)). Below the boxes in the header is the hint about a
-   [randomised MAC](#randomised-macs), if it has one.
+   viewer doesn't see) and the [inventory](devices.md#inventory), titled with the tool's name (only with `INVENTORY_TOOL`, and for a viewer only if
+   the device has an item: its name as a link, when it was read, the chosen fields, the photos, which open in a dialog with arrows, and the documents.
+   A click on its title collapses it, which the browser remembers for all devices (Decided), with an animation like the sidebar's (Decided), except
+   where the browser asks for reduced motion. A linked device has no **Notes** panel (Decided)). Below
+   the boxes in the header is the hint about a [randomised MAC](#randomised-macs), if it has one.
 3. There is no edit mode (Decided): each field is edited where it is and saved by itself, without a dialog, and nothing moves meanwhile (Decided). A
    click on the name, vendor or notes, or on the pencil beside them or the IP address (for the DNS name), makes that text a field, on a faint ground
    with a line below. The pencil is then a save icon (Decided). It, **Enter** (but in the notes, where it is another line) or leaving the field saves
@@ -142,8 +143,8 @@ it would ask for the session's cookie, which no page can set, and the browser se
 
 - It has a form for the notifications, with the test; one for the scan interval, as a number with a unit or as a cron schedule, above the scan targets
   with the state of the last scan; a port scan of all devices, with its progress and **Stop**, which goes on while other pages of the app are open;
-  with `HOMEBOX_URL`, which [Homebox](devices.md#homebox) fields to show; **Export** and **Import** for a backup; and, with a sign-in, the API key:
-  masked, with **Show**, **Copy** and a red **Regenerate**, which asks first (Decided). It has no explanations, and doesn't name the environment
+  with `INVENTORY_TOOL`, which [inventory](devices.md#inventory) fields to show; **Export** and **Import** for a backup; and, with a sign-in, the API
+  key: masked, with **Show**, **Copy** and a red **Regenerate**, which asks first (Decided). It has no explanations, and doesn't name the environment
   variables (Decided). A message that something worked, such as "Saved", fades after 10 seconds, and a failure stays (Decided). Without an Apprise
   address the other notification settings are disabled. Each **Save** is disabled until something differs from what is saved (Decided). Only an
   administrator sees this page.

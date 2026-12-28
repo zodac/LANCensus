@@ -1,5 +1,5 @@
-// The Homebox panel, with answers as if there were a Homebox. The Go tests have the real ones.
-import { expect, test, type Page } from "@playwright/test"
+// The panel of an inventory, with answers as if there were a Homebox. The Go tests have the real ones.
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { devices, pretendToBe, watchForProblems } from "./app"
 
 watchForProblems()
@@ -13,21 +13,21 @@ const item = {
     documents: [{ id: "c", title: "shop.pdf", type: "receipt", link: "http://homebox.example/api/v1/entities/1/attachments/c" }],
 }
 
-async function withHomebox(page: Page, linked: boolean, theItem = item): Promise<string[]> {
+async function withInventory(page: Page, linked: boolean, theItem = item): Promise<string[]> {
     const asked: string[] = []
     let shown = linked ? theItem : null
     await page.route("**/api/status", async route => {
         const response = await route.fetch()
-        await route.fulfill({ response, json: { ...await response.json() as object, homebox: true } })
+        await route.fulfill({ response, json: { ...await response.json() as object, inventory: { id: "homebox", name: "Homebox" } } })
     })
     await page.route("**/api/devices", async route => {
         const response = await route.fetch()
-        await route.fulfill({ response, json: (await response.json() as object[]).map(device => ({ ...device, homebox: shown !== null })) })
+        await route.fulfill({ response, json: (await response.json() as object[]).map(device => ({ ...device, inventory: shown === null ? "" : "homebox" })) })
     })
-    await page.route("**/api/homebox/items?**", async route => {
+    await page.route("**/api/inventory/items?**", async route => {
         await route.fulfill({ json: [{ id: "1", name: "NAS", location: "Rack" }] })
     })
-    await page.route(/\/homebox(\/refresh)?$/, async route => {
+    await page.route(/\/inventory(\/refresh)?$/, async route => {
         const method = route.request().method()
         asked.push(method)
         if (method === "DELETE") {
@@ -38,7 +38,7 @@ async function withHomebox(page: Page, linked: boolean, theItem = item): Promise
         shown = method === "POST" ? item : shown
         await route.fulfill({ json: { item: shown } })
     })
-    await page.route("**/homebox/photos/**", async route => {
+    await page.route("**/inventory/photos/**", async route => {
         asked.push(route.request().url().replace(/.*photos/, ""))
         await route.fulfill({ contentType: "image/png", body: pixel })
     })
@@ -51,12 +51,14 @@ async function openDevice(page: Page): Promise<void> {
 }
 
 test("a device can be linked to an item in Homebox, and unlinked", async ({ page }) => {
-    await withHomebox(page, false)
+    await withInventory(page, false)
     await openDevice(page)
-    const panel = page.locator(".homebox")
+    const panel = page.locator(".inventory")
     const notes = page.getByRole("heading", { name: "Notes" })
     await expect(notes).toBeVisible()
+    await expect(panel.getByRole("heading", { name: "Homebox" })).toBeVisible()
     await panel.getByRole("button", { name: "Link to an item…" }).click()
+    await expect(page.getByRole("dialog", { name: "Link to an item in Homebox" })).toBeVisible()
     const link = page.getByRole("dialog").getByRole("button", { name: "Link" })
     await expect(link).toBeDisabled()
     await page.getByRole("radio", { name: "NAS Rack" }).check()
@@ -76,31 +78,61 @@ test("a device can be linked to an item in Homebox, and unlinked", async ({ page
 })
 
 test("the panel can be collapsed, which the browser remembers", async ({ page }) => {
-    await withHomebox(page, true)
+    await withInventory(page, true)
     await openDevice(page)
-    const link = page.locator(".homebox").getByRole("link", { name: "NAS" })
+    const link = page.locator(".inventory").getByRole("link", { name: "NAS" })
     await expect(link).toBeVisible()
-    await page.locator(".homebox summary").click()
+    await page.locator(".inventory summary").click()
     await expect(link).toBeHidden()
     await page.reload()
-    await expect(page.locator(".homebox summary")).toBeVisible()
+    await expect(page.locator(".inventory summary")).toBeVisible()
     await expect(link).toBeHidden()
-    await page.locator(".homebox summary").press("Enter")
+    await page.locator(".inventory summary").press("Enter")
     await expect(link).toBeVisible()
+})
+
+test("the panel opens and closes with a short animation, unless the browser asks for none", async ({ page }) => {
+    await withInventory(page, true)
+    await openDevice(page)
+    const section = page.locator(".inventory details")
+    await expect(section.getByRole("link", { name: "NAS" })).toBeVisible()
+    await expect(section.getByRole("button", { name: "Refresh" })).toBeVisible()
+    // Without the page's own animation, which makes everything a little smaller at first
+    const heightOf = async (place: Locator): Promise<number> => place.evaluate((element: HTMLElement) => element.offsetHeight)
+    const full = await heightOf(section)
+    const closed = await heightOf(section.locator("summary"))
+    // The section's height in each frame after a click
+    const heights = async (): Promise<number[]> => section.evaluate(async (element: HTMLElement) => {
+        element.querySelector("summary")?.click()
+        const seen: number[] = []
+        for (const start = performance.now(); performance.now() < start + 500;) {
+            await new Promise(requestAnimationFrame)
+            seen.push(element.offsetHeight)
+        }
+        return seen
+    })
+    for (const [reducedMotion, moves] of [["no-preference", true], ["reduce", false]] as const) {
+        await page.emulateMedia({ reducedMotion })
+        for (const end of [closed, full]) {
+            const seen = await heights()
+            expect(Math.abs((seen.at(-1) ?? -1) - end)).toBeLessThanOrEqual(1) // rounded
+            expect(seen.some(height => height > closed + 1 && height < full - 1)).toBe(moves)
+        }
+    }
 })
 
 test("a phone shows everything too", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 })
-    await withHomebox(page, true)
+    await withInventory(page, true)
     await openDevice(page)
-    const panel = page.locator(".homebox")
+    const panel = page.locator(".inventory")
     await expect(panel.getByText("A box of disks")).toBeVisible()
     await expect(panel.getByRole("link", { name: "Website" })).toBeVisible()
     await expect(panel.getByRole("link", { name: "shop.pdf" })).toBeVisible()
 })
 
 test("the photos of an item open in a gallery", async ({ page }) => {
-    const asked = await withHomebox(page, true)
+    const asked = await withInventory(page, true)
     await openDevice(page)
     await page.getByRole("button", { name: "Show front.png" }).click()
     const dialog = page.getByRole("dialog")
@@ -126,12 +158,12 @@ test("the photos of an item open in a gallery", async ({ page }) => {
 test("long texts are cut short, with a tooltip", async ({ page }) => {
     const long = "x".repeat(400)
     await page.setViewportSize({ width: 390, height: 800 })
-    await withHomebox(page, true, {
+    await withInventory(page, true, {
         ...item, name: long, photos: item.photos.map(photo => ({ ...photo, title: long })), documents: item.documents.map(found => ({ ...found, title: long })),
         values: [{ key: "description", name: "Description", value: long, currency: "" }, { key: "assetId", name: "Asset ID", value: long, currency: "" }],
     })
     await openDevice(page)
-    const values = page.locator(".homebox dd")
+    const values = page.locator(".inventory dd")
     await expect(values).toHaveText([`${"x".repeat(255)}…`, `${"x".repeat(64)}…`])
     await values.last().locator("span").hover()
     await expect(page.getByText(long, { exact: true }).last()).toBeVisible()
@@ -146,8 +178,8 @@ test("long texts are cut short, with a tooltip", async ({ page }) => {
 })
 
 test("a photo that can't be read says so", async ({ page }) => {
-    await withHomebox(page, true)
-    await page.route("**/homebox/photos/a**", async route => { await route.fulfill({ contentType: "image/png", body: "not a picture" }) })
+    await withInventory(page, true)
+    await page.route("**/inventory/photos/a**", async route => { await route.fulfill({ contentType: "image/png", body: "not a picture" }) })
     await openDevice(page)
     const photo = page.getByRole("button", { name: "Show front.png" })
     await expect(photo).toHaveText("Unavailable")
@@ -158,9 +190,9 @@ test("a photo that can't be read says so", async ({ page }) => {
 })
 
 test("the fields can be chosen and put in order", async ({ page }) => {
-    await withHomebox(page, true)
+    await withInventory(page, true)
     let sent: unknown
-    await page.route("**/api/homebox", async route => {
+    await page.route("**/api/inventory", async route => {
         if (route.request().method() === "PATCH") {
             sent = route.request().postDataJSON()
             await route.fulfill({ status: 204 })
@@ -192,15 +224,26 @@ test("the fields can be chosen and put in order", async ({ page }) => {
 
 test("a viewer sees an item, but can't change the link", async ({ page }) => {
     await pretendToBe(page, { name: "Zoë", role: "viewer" })
-    await withHomebox(page, true)
+    await withInventory(page, true)
     await openDevice(page)
-    const panel = page.locator(".homebox")
+    const panel = page.locator(".inventory")
     await expect(panel.getByRole("link", { name: "NAS" })).toBeVisible()
     await expect(panel.getByRole("button", { name: /Refresh|Unlink/ })).toHaveCount(0)
 })
 
-test("without Homebox there is no panel", async ({ page }) => {
+test("without an inventory there is no panel", async ({ page }) => {
     await openDevice(page)
     await expect(page.locator(".device-page")).toBeVisible()
-    await expect(page.locator(".homebox")).toHaveCount(0)
+    await expect(page.locator(".inventory")).toHaveCount(0)
+})
+
+test("an item of another tool than the one that is set up doesn't count", async ({ page }) => {
+    await withInventory(page, false)
+    await page.route("**/api/devices", async route => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: (await response.json() as object[]).map(device => ({ ...device, inventory: "other" })) })
+    })
+    await openDevice(page)
+    await expect(page.getByRole("heading", { name: "Notes" })).toBeVisible()
+    await expect(page.locator(".inventory").getByRole("button", { name: "Link to an item…" })).toBeVisible()
 })

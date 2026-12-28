@@ -1201,18 +1201,18 @@ th[aria-sort] button {
 }
 
 .column-menu li,
-.homebox-fields li {
+.inventory-fields li {
     display: flex;
     align-items: center;
 }
 
 .column-menu li button,
-.homebox-fields button {
+.inventory-fields button {
     padding: 6px;
 }
 
 .column-menu [aria-disabled="true"],
-.homebox-fields [aria-disabled="true"] {
+.inventory-fields [aria-disabled="true"] {
     opacity: 0.3;
     cursor: default;
 }
@@ -2083,9 +2083,10 @@ summary {
     margin-top: 6px;
 }
 
-/* Homebox */
+/* Inventory */
 
-.homebox summary {
+/* A section that opens and closes as smoothly as the sidebar. All below its summary is in one element. A browser that can't animate it just shows it */
+.collapsible summary {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -2094,54 +2095,77 @@ summary {
     list-style: none;
 }
 
-.homebox summary::-webkit-details-marker {
+.collapsible summary::-webkit-details-marker {
     display: none;
 }
 
-.homebox summary .icon {
+.collapsible summary .icon {
     color: var(--quiet);
+    transition: rotate 0.2s ease-out;
 }
 
-.homebox details[open] summary .icon {
-    transform: rotate(90deg);
+.collapsible[open] summary .icon {
+    rotate: 90deg;
 }
 
-.homebox h3 {
+.collapsible::details-content {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.2s ease-out, content-visibility 0.2s allow-discrete;
+}
+
+.collapsible[open]::details-content {
+    grid-template-rows: 1fr;
+}
+
+.collapsible > div {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* Only once it is open, as the ring of what has the focus reaches over the edge */
+.collapsible[open] > div {
+    overflow: visible;
+    transition: overflow 0s 0.2s allow-discrete;
+}
+
+.inventory h3 {
     margin-top: 16px;
 }
 
-.homebox-values .whole-row {
+.inventory-values .whole-row {
     grid-column: 1 / -1;
 }
 
-.homebox-values dd {
+.inventory-values dd {
     overflow-wrap: anywhere;
     white-space: pre-wrap;
 }
 
 /* The links are beside the photos and documents, or below them if there is no room */
-.homebox-parts {
+.inventory-parts {
     display: flex;
     flex-wrap: wrap;
     column-gap: 16px;
 }
 
-.homebox-parts > div {
+.inventory-parts > div {
     flex: 3 1 260px;
     min-width: 0;
 }
 
-.homebox-parts > div + div {
+.inventory-parts > div + div {
     flex: 1 1 190px;
 }
 
-.homebox-fields {
+.inventory-fields {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
     column-gap: 16px;
 }
 
-.homebox-fields .chosen {
+.inventory-fields .chosen {
     grid-column: 1 / -1;
     max-width: 300px;
 }
@@ -2175,7 +2199,7 @@ summary {
     object-fit: cover;
 }
 
-.homebox-links li {
+.inventory-links li {
     margin-top: 6px;
     overflow-wrap: anywhere;
 }
@@ -2674,7 +2698,10 @@ input[type="range"] {
     .network,
     .network .split .word,
     .splitter::after,
-    .collapse-button .icon {
+    .collapse-button .icon,
+    .collapsible summary .icon,
+    .collapsible::details-content,
+    .collapsible[open] > div {
         transition: none;
     }
 

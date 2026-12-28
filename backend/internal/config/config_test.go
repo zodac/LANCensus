@@ -330,18 +330,22 @@ func TestPassword(t *testing.T) {
 	}
 }
 
-func TestHomebox(t *testing.T) {
-	c, err := loadWith("HOMEBOX_URL", "http://box.lan:7745/", "HOMEBOX_API_KEY_FILE", write(t, "key\n"))
-	if err != nil || c.Homebox != (Homebox{URL: "http://box.lan:7745", Key: "key"}) {
-		t.Errorf("got %+v, error %v", c.Homebox, err)
+func TestInventory(t *testing.T) {
+	c, err := loadWith("INVENTORY_TOOL", "Homebox", "INVENTORY_URL", "http://box.lan:7745/", "INVENTORY_API_KEY_FILE", write(t, "key\n"))
+	if err != nil || c.Inventory != (Inventory{Tool: "homebox", URL: "http://box.lan:7745", Key: "key"}) {
+		t.Errorf("got %+v, error %v", c.Inventory, err)
 	}
 	for _, pairs := range [][]string{
-		{"HOMEBOX_URL", "http://box.lan"},
-		{"HOMEBOX_API_KEY", "hunter3"},
-		{"HOMEBOX_URL", "box.lan", "HOMEBOX_API_KEY", "hunter3"},
-		{"HOMEBOX_URL", "http://me:hunter3@box.lan", "HOMEBOX_API_KEY", "hunter3"},
+		{"INVENTORY_TOOL", "homebox"},
+		{"INVENTORY_URL", "http://box.lan"},
+		{"INVENTORY_API_KEY", "hunter3"},
+		{"INVENTORY_URL", "http://box.lan", "INVENTORY_API_KEY", "hunter3"},
+		{"INVENTORY_TOOL", "homebox", "INVENTORY_URL", "http://box.lan"},
+		{"INVENTORY_TOOL", "homebox", "INVENTORY_API_KEY", "hunter3"},
+		{"INVENTORY_TOOL", "homebox", "INVENTORY_URL", "box.lan", "INVENTORY_API_KEY", "hunter3"},
+		{"INVENTORY_TOOL", "homebox", "INVENTORY_URL", "http://me:hunter3@box.lan", "INVENTORY_API_KEY", "hunter3"},
 	} {
-		if _, err := loadWith(pairs...); err == nil || !strings.Contains(err.Error(), "HOMEBOX_URL") || strings.Contains(err.Error(), "hunter3") {
+		if _, err := loadWith(pairs...); err == nil || !strings.Contains(err.Error(), "INVENTORY_") || strings.Contains(err.Error(), "hunter3") {
 			t.Errorf("%v gave %v", pairs, err)
 		}
 	}

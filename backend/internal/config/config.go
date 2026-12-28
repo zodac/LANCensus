@@ -45,7 +45,7 @@ type Config struct {
 
 	Notifications Notifications // of a new instance
 
-	Homebox Homebox
+	Inventory Inventory
 
 	OIDC          OIDC
 	Password      Password
@@ -84,10 +84,11 @@ type Password struct {
 	Password string
 }
 
-// Homebox is where the inventory is whose items devices can be linked to. The key can also write, though the app only reads.
-type Homebox struct {
-	URL string // empty: there is none
-	Key string
+// Inventory is where the items are that devices can be linked to. The key can often write too, though the app only reads.
+type Inventory struct {
+	Tool string // the ID of a supported one, or empty: there is none
+	URL  string
+	Key  string
 }
 
 // OIDC holds the sign-in settings.
@@ -160,7 +161,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		Owners:                  r.labels("OWNERS", r.list("OWNERS", "")),
 		Rooms:                   r.labels("ROOMS", r.list("ROOMS", "")),
 		Notifications:           r.notifications(),
-		Homebox:                 r.homebox(),
+		Inventory:               r.inventory(),
 		OIDC:                    r.oidc(),
 		Password:                r.password(),
 		SessionLength:           r.length("SESSION_LENGTH", "7d"),
@@ -450,16 +451,19 @@ func (r *reader) deviceTypes() []DeviceType {
 	return deviceTypes
 }
 
-func (r *reader) homebox() Homebox {
+func (r *reader) inventory() Inventory {
 	before := len(r.problems)
-	h := Homebox{URL: strings.TrimRight(r.address("HOMEBOX_URL", r.text("HOMEBOX_URL", "")), "/"), Key: r.secret("HOMEBOX_API_KEY")}
-	if address, err := url.Parse(h.URL); err == nil && (address.User != nil || address.RawQuery != "" || address.Fragment != "") {
-		r.problemf("HOMEBOX_URL", "must be an address alone, as everybody who may see the devices sees it")
+	i := Inventory{
+		Tool: strings.ToLower(r.text("INVENTORY_TOOL", "")), Key: r.secret("INVENTORY_API_KEY"),
+		URL: strings.TrimRight(r.address("INVENTORY_URL", r.text("INVENTORY_URL", "")), "/"),
 	}
-	if len(r.problems) == before && (h.URL == "") != (h.Key == "") {
-		r.problemf("HOMEBOX_URL", "and HOMEBOX_API_KEY need each other: set both, or neither")
+	if address, err := url.Parse(i.URL); err == nil && (address.User != nil || address.RawQuery != "" || address.Fragment != "") {
+		r.problemf("INVENTORY_URL", "must be an address alone, as everybody who may see the devices sees it")
 	}
-	return h
+	if none := i.Tool == ""; len(r.problems) == before && ((i.URL == "") != none || (i.Key == "") != none) {
+		r.problemf("INVENTORY_TOOL", "and INVENTORY_URL and INVENTORY_API_KEY need each other: set all of them, or none")
+	}
+	return i
 }
 
 func (r *reader) password() Password {

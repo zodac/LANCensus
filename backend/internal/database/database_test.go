@@ -1,6 +1,7 @@
 package database
 
 import (
+	"io/fs"
 	"strings"
 	"sync"
 	"testing"
@@ -152,5 +153,45 @@ func TestOpenGivesUp(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "hunter2") {
 		t.Errorf("the password is in the error: %v", err)
+	}
+}
+
+// TestInventoryKeepsWhatHomeboxHad is about databases from before an item could be in another tool.
+func TestInventoryKeepsWhatHomeboxHad(t *testing.T) {
+	pool := testdb.Empty(t)
+	files := fstest.MapFS{}
+	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names[:5] {
+		content, readErr := migrationFiles.ReadFile(name)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		files[strings.TrimPrefix(name, "migrations/")] = &fstest.MapFile{Data: content}
+	}
+	if err = migrate(t.Context(), pool, files); err != nil {
+		t.Fatal(err)
+	}
+	const item, photo = "aaaaaaaa-0000-0000-0000-000000000001", "bbbbbbbb-0000-0000-0000-000000000001"
+	if _, err = pool.Exec(t.Context(), `
+		UPDATE homebox SET fields = '{notes,custom:Ports}';
+		INSERT INTO device (name) VALUES ('NAS');
+		INSERT INTO homebox_item (device_id, item, content, fetched_at) SELECT id, '`+item+`', '{"name":"NAS"}', now() FROM device;
+		INSERT INTO homebox_thumbnail (device_id, photo, content) SELECT id, '`+photo+`', 'x' FROM device`); err != nil {
+		t.Fatal(err)
+	}
+	if err = Migrate(t.Context(), pool); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err = pool.QueryRow(t.Context(), `
+		SELECT concat_ws(' ', i.tool, i.item, i.content->>'name', i.fetched_at IS NOT NULL, t.photo, f.fields::text)
+		FROM inventory_item i JOIN inventory_thumbnail t USING (device_id) JOIN inventory_fields f USING (tool)`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "homebox " + item + " NAS t " + photo + " {notes,custom:Ports}"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

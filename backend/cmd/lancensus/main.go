@@ -20,7 +20,8 @@ import (
 	"github.com/zodac/LANCensus/internal/auth"
 	"github.com/zodac/LANCensus/internal/config"
 	"github.com/zodac/LANCensus/internal/database"
-	"github.com/zodac/LANCensus/internal/homebox"
+	"github.com/zodac/LANCensus/internal/inventory"
+	"github.com/zodac/LANCensus/internal/inventory/tools"
 	"github.com/zodac/LANCensus/internal/monitor"
 	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/portscan"
@@ -62,17 +63,10 @@ func command(ctx context.Context, args []string) error {
 }
 
 func run(ctx context.Context, started time.Time) error {
-	settings, err := config.Load()
+	settings, items, err := configure()
 	if err != nil {
-		return fmt.Errorf("LANCensus can't start, as these settings are wrong:\n  - %s", strings.ReplaceAll(err.Error(), "\n", "\n  - "))
+		return err
 	}
-	time.Local = settings.Location
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: settings.LogLevel})))
-	slog.Info("Starting LANCensus", "version", version, "oidc", settings.OIDC.Enabled, "password", settings.Password.Enabled)
-	if !settings.OIDC.Enabled && !settings.Password.Enabled {
-		slog.Warn("There is no sign-in: everybody who can reach this address is an administrator", "address", settings.Listen)
-	}
-
 	pool, err := openDatabase(ctx, settings.Database)
 	if err != nil {
 		return err
@@ -108,6 +102,7 @@ func run(ctx context.Context, started time.Time) error {
 	options.Interval, options.Vendor, options.Notifier = interval, makers.Name, notifier
 	updates := update.New()
 	api := newAPI(settings, devices)
+	api.Inventory = items
 	api.Newer, api.Icons, api.Ports, api.Vendor, api.Notifier = updates.Newer, icons, portscan.New(ctx), makers.Name, notifier
 	if settings.OIDC.Enabled {
 		go api.Auth.Check(ctx)
@@ -135,15 +130,34 @@ func scanOptions(settings config.Config) monitor.Options {
 	return options
 }
 
+// configure reads the settings, and returns the inventory that they name, which is nil if there is none.
+func configure() (config.Config, *inventory.Inventory, error) {
+	settings, err := config.Load()
+	if err != nil {
+		return config.Config{}, nil, fmt.Errorf("LANCensus can't start, as these settings are wrong:\n  - %s",
+			strings.ReplaceAll(err.Error(), "\n", "\n  - "))
+	}
+	time.Local = settings.Location
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: settings.LogLevel})))
+	slog.Info("Starting LANCensus", "version", version, "oidc", settings.OIDC.Enabled, "password", settings.Password.Enabled)
+	if !settings.OIDC.Enabled && !settings.Password.Enabled {
+		slog.Warn("There is no sign-in: everybody who can reach this address is an administrator", "address", settings.Listen)
+	}
+	var items *inventory.Inventory
+	if from := settings.Inventory; from.Tool != "" {
+		if items, err = tools.New(from.Tool, from.URL, from.Key); err != nil {
+			return config.Config{}, nil, fmt.Errorf("LANCensus can't start, as this setting is wrong:\n  - %w", err)
+		}
+		slog.Info("Devices can be linked to items in an inventory, which is only read", "tool", items.Name(), "address", from.URL)
+	}
+	return settings, items, nil
+}
+
 // newAPI returns the part of the API that only needs the settings and the database.
 func newAPI(settings config.Config, devices *store.Store) *web.API {
 	api := &web.API{
 		Version: version, AppURL: settings.AppURL, Store: devices, Wake: arp.Wake,
 		Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon},
-	}
-	if settings.Homebox.URL != "" {
-		api.Homebox = homebox.New(settings.Homebox.URL, settings.Homebox.Key)
-		slog.Info("Devices can be linked to items in Homebox, which is only read", "address", settings.Homebox.URL)
 	}
 	if !settings.OIDC.Enabled && !settings.Password.Enabled {
 		return api

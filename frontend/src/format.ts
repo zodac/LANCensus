@@ -65,7 +65,7 @@ export function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error)
 }
 
-// A price as the browser's language writes it, such as $1,299.00. It is never NZ$, as all prices are in the one currency of a Homebox.
+// A price as the browser's language writes it, such as $1,299.00. It is never NZ$, as all prices are in the one currency of an inventory.
 export function price(value: string, currency: string): string {
     return currency === "" ? value : new Intl.NumberFormat(undefined, { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Number(value))
 }

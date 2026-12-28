@@ -39,7 +39,7 @@ export interface Device {
     notes: string
     known: boolean
     muted: boolean // no notifications about it
-    homebox: boolean // it is linked to an item there
+    inventory: string // the ID of the tool with the item that it is linked to, or empty
     createdAt: string
     status: Status
     ip: string
@@ -100,37 +100,37 @@ export interface AppStatus {
     newerVersion: string // of a newer release, for administrators, or ""
     scanInterval: string // a time such as 5m, or a cron schedule
     notifications: boolean // there is an address to send them to
-    homebox: boolean // devices can be linked to its items
+    inventory: { id: string, name: string } | null // the tool with items that devices can be linked to
     scanning: boolean
     lastScan: string | null
     targets: Target[]
 }
 
-export interface HomeboxPhoto {
+export interface InventoryPhoto {
     id: string
     title: string
     thumbnail: boolean // it has one
     original: boolean // a browser can show it as it was uploaded
-    primary: boolean // the one that Homebox shows for the item, and the first here
+    primary: boolean // the one that the tool shows for the item, and the first here
 }
 
-export interface HomeboxItem {
+export interface InventoryItem {
     name: string // empty: it was never read
     values: Array<{ key: string, name: string, value: string, currency: string }> // the currency's code for a price, or empty
-    photos: HomeboxPhoto[]
+    photos: InventoryPhoto[]
     documents: Array<{ id: string, title: string, type: string, link: string }> // none for a viewer
     link: string
     fetchedAt: string | null
     problem: string // why this is an old copy, or empty
 }
 
-export interface HomeboxFound {
+export interface InventoryFound {
     id: string
     name: string
     location: string
 }
 
-export interface HomeboxFields {
+export interface InventoryFields {
     available: Array<{ key: string, name: string }>
     fields: string[] // the keys of those that are shown, in their order
     problem: string // why some custom fields may be missing, or empty

@@ -53,32 +53,38 @@ the settings, gets the next preset.
   online, so closing the app's tab ends it. What was scanned until then is saved. There are no automatic port scans (Decided).
 - **Wake-on-LAN:** a magic packet for a device's MAC, broadcast on the interface that last saw it. It also takes a device ID.
 
-## Homebox
+## Inventory
 
-A device can be linked to an item in [Homebox](https://github.com/sysadminsmedia/homebox), v0.26 or later, whose fields, photos and documents its page
-then shows. Written for v0.27.1, and tried with it.
+A device can be linked to an item in an inventory tool, whose fields, photos and documents its page then shows. The only tool so far is
+[Homebox](https://github.com/sysadminsmedia/homebox), v0.26 or later. It was written for v0.27.1, and tried with it.
 
-- **Read only** (Decided). `backend/internal/homebox` sends nothing but `GET`, from one function, and a test fails on anything else. Homebox has no
+- **Other tools** (Decided) can be added by contributors, as `CONTRIBUTING.md` describes. Each is a package below `backend/internal/inventory` that
+  implements `inventory.Tool`, and only knows how to ask its server. All else is shared: the client, choosing, cleaning and limiting what comes back,
+  the storage, the API and the interface, which takes the tool's name from the server. Every tool must pass `inventorytest.Check`.
+- **One tool at a time** (Decided), which `INVENTORY_TOOL` names. A link and the chosen fields belong to a tool, so those of another one are kept, but
+  count as none until it is set up again. Left out: a choice in the app, plugins that are loaded while it runs, and adapters outside of it.
+- **IDs** can be any letters, digits, `-` and `_`, as they become part of an address. A tool can be stricter: Homebox's must be UUIDs.
+- **Read only** (Decided). `inventory.Client` sends nothing but `GET`, from one function, and a test fails on anything else. Homebox has no
   read-only keys or roles yet, so the key could also write. That is an [accepted risk](api-security.md#security) for now (Decided). **Move to a
   read-only key once Homebox has them.**
-- **Linking** is done by an administrator, who searches Homebox from the device's page. The app never links or suggests by itself. Merging keeps the
+- **Linking** is done by an administrator, who searches the tool from the device's page. The app never links or suggests by itself. Merging keeps the
   link of the device that is kept, and a device that is split off starts without one.
 - **Fields:** an administrator chooses them and their order (Decided) in the settings, custom ones included, and everybody sees them. Only these are
   stored. Choosing others forgets the old values at once. Empty ones aren't shown. Homebox doesn't answer with the value of a custom field that is
   a time. The purchase price has the currency of the Homebox collection (`GET /groups`), and is written as the browser's language does, but
   with the short symbol: `$`, not `NZ$` (Decided). The description is always first, on a row of its own (Decided).
-- **Notes:** the page of a linked device has no panel for LANCensus's own notes (Decided). They are kept, and are back once it is unlinked or Homebox
-  is turned off. So Homebox's notes are among the fields that are shown from the start.
+- **Notes:** the page of a linked device has no panel for LANCensus's own notes (Decided). They are kept, and are back once it is unlinked or the
+  inventory is turned off. So Homebox's notes are among the fields that are shown from the start.
 - **Long texts** (Decided): the description and the notes show 255 characters, and everything else 64, with the rest in a tooltip. A photo's title is
   cut where its line ends.
-- **Untrusted:** Homebox can be taken over, so its texts and IDs are read as types that must be cleaned or checked before use, and the number and size
+- **Untrusted:** a tool can be taken over, so its texts and IDs are read as types that must be cleaned or checked before use, and the number and size
   of everything is limited.
 - **The copy** is kept in the database for 7 days (Decided), with the thumbnails. It is read again when somebody opens the page after that, or with
-  **Refresh**. There is no job for it. If Homebox fails, the old copy stays, with the reason.
-- **Failures** (Decided): users read "Homebox is unavailable" if it doesn't answer, or with a 3xx or 4xx, and "Homebox response cannot be parsed" for
-  a 5xx or an answer that isn't Homebox's. The log has the request, the status, where a redirect goes and the start of the answer. A proxy can
-  redirect to a status page while Homebox is down, so a redirect is never followed. After such a failure, or a 502 to 504, photos aren't asked for
-  during a minute, so that a page with many of them asks and logs once. Reading an item always asks, and ends that when it works.
+  **Refresh**. There is no job for it. If the tool fails, the old copy stays, with the reason.
+- **Failures** (Decided): users read, with the tool's name, "Homebox is unavailable" if it doesn't answer, or with a 3xx or 4xx, and "Homebox response
+  cannot be parsed" for a 5xx or an answer that isn't Homebox's. The log has the request, the status, where a redirect goes and the start of the
+  answer. A proxy can redirect to a status page while Homebox is down, so a redirect is never followed. After such a failure, or a 502 to 504, photos
+  aren't asked for during a minute, so that a page with many of them asks and logs once. Reading an item always asks, and ends that when it works.
 - **Photos** are a gallery, with Homebox's primary photo first (Decided). The original is fetched from Homebox when it is opened, and not kept. Only
   PNG, JPEG, GIF, WebP and BMP are handed on, by what they hold and not by what Homebox calls them. Of others, such as HEIC, only the thumbnail shows,
   and without one they are listed with the documents. Homebox calls photos from before its v0.20 `application/octet-stream`, so the start of those is
@@ -91,10 +97,10 @@ then shows. Written for v0.27.1, and tried with it.
 ## Backup and restore
 
 - **Backup** is one JSON file, exported on the Settings page: device types, owners, rooms, and devices with every detail that a person entered (name,
-  device type, owner, room, vendor, DNS name, notes, known, muted, the ID of its Homebox item) and each MAC with its vendor, DNS name, first and last
+  device type, owner, room, vendor, DNS name, notes, known, muted, its inventory item) and each MAC with its vendor, DNS name, first and last
   seen, and last IP on each target. A detail that becomes editable later goes in it too.
 - The IPs are there because after a loss, not every device may be back yet. A restored device is "Unknown" until its target is scanned.
-- It leaves out presence, coverage, port scans, the scan interval, the notification settings, the chosen Homebox fields and
+- It leaves out presence, coverage, port scans, the scan interval, the notification settings, the chosen inventory fields and
   the copies of its items. PostgreSQL's own `pg_dump` keeps everything.
 - **Restore** works on a system that has scanned already. Devices are matched by MAC, and the backup wins: its details, and which MACs are one
   device. Devices that it doesn't hold stay, and so does whatever a scan saw more recently.

@@ -18,7 +18,7 @@
       "name": "Network Tools"
     },
     {
-      "name": "Homebox"
+      "name": "Inventory"
     },
     {
       "name": "Labels"
@@ -40,12 +40,12 @@
     }
   ],
   "paths": {
-    "/api/homebox": {
+    "/api/inventory": {
       "get": {
         "tags": [
-          "Homebox"
+          "Inventory"
         ],
-        "summary": "Get the fields of Homebox items that can be shown",
+        "summary": "Get the fields of inventory items that can be shown",
         "description": "Only for administrators.",
         "responses": {
           "200": {
@@ -87,7 +87,7 @@
                     },
                     "problem": {
                       "type": "string",
-                      "description": "Why Homebox couldn't be asked for its custom fields, or empty"
+                      "description": "Why the inventory tool couldn't be asked for its custom fields, or empty"
                     }
                   }
                 }
@@ -101,7 +101,7 @@
       },
       "patch": {
         "tags": [
-          "Homebox"
+          "Inventory"
         ],
         "summary": "Choose the fields to show",
         "requestBody": {
@@ -142,18 +142,18 @@
         }
       }
     },
-    "/api/homebox/items": {
+    "/api/inventory/items": {
       "get": {
         "tags": [
-          "Homebox"
+          "Inventory"
         ],
-        "summary": "Search the items in Homebox",
+        "summary": "Search the items in the inventory tool",
         "description": "Only for administrators.",
         "parameters": [
           {
             "name": "q",
             "in": "query",
-            "description": "As in Homebox's own search",
+            "description": "As in the tool's own search",
             "schema": {
               "type": "string"
             }
@@ -175,8 +175,7 @@
                     ],
                     "properties": {
                       "id": {
-                        "type": "string",
-                        "format": "uuid"
+                        "type": "string"
                       },
                       "name": {
                         "type": "string"
@@ -199,7 +198,7 @@
         }
       }
     },
-    "/api/devices/{id}/homebox": {
+    "/api/devices/{id}/inventory": {
       "parameters": [
         {
           "$ref": "#/components/parameters/id"
@@ -207,9 +206,9 @@
       ],
       "get": {
         "tags": [
-          "Homebox"
+          "Inventory"
         ],
-        "summary": "Get the Homebox item of a device",
+        "summary": "Get the inventory item of a device",
         "description": "A copy, which is read again if it is more than 7 days old.",
         "responses": {
           "200": {
@@ -223,7 +222,7 @@
                   ],
                   "properties": {
                     "item": {
-                      "$ref": "#/components/schemas/HomeboxItem"
+                      "$ref": "#/components/schemas/InventoryItem"
                     }
                   }
                 }
@@ -237,10 +236,10 @@
       },
       "post": {
         "tags": [
-          "Homebox"
+          "Inventory"
         ],
-        "summary": "Link a device to a Homebox item",
-        "description": "Nothing is changed in Homebox.",
+        "summary": "Link a device to an inventory item",
+        "description": "Nothing is changed in the inventory tool.",
         "requestBody": {
           "required": true,
           "content": {
@@ -252,8 +251,7 @@
                 ],
                 "properties": {
                   "item": {
-                    "type": "string",
-                    "format": "uuid"
+                    "type": "string"
                   }
                 }
               }
@@ -272,7 +270,7 @@
                   ],
                   "properties": {
                     "item": {
-                      "$ref": "#/components/schemas/HomeboxItem"
+                      "$ref": "#/components/schemas/InventoryItem"
                     }
                   }
                 }
@@ -289,10 +287,10 @@
       },
       "delete": {
         "tags": [
-          "Homebox"
+          "Inventory"
         ],
-        "summary": "Unlink a device from its Homebox item",
-        "description": "Nothing is changed in Homebox.",
+        "summary": "Unlink a device from its inventory item",
+        "description": "Nothing is changed in the inventory tool.",
         "responses": {
           "204": {
             "description": "Unlinked"
@@ -303,7 +301,7 @@
         }
       }
     },
-    "/api/devices/{id}/homebox/refresh": {
+    "/api/devices/{id}/inventory/refresh": {
       "parameters": [
         {
           "$ref": "#/components/parameters/id"
@@ -311,9 +309,9 @@
       ],
       "post": {
         "tags": [
-          "Homebox"
+          "Inventory"
         ],
-        "summary": "Read the Homebox item of a device again",
+        "summary": "Read the inventory item of a device again",
         "responses": {
           "200": {
             "description": "The item",
@@ -326,7 +324,7 @@
                   ],
                   "properties": {
                     "item": {
-                      "$ref": "#/components/schemas/HomeboxItem"
+                      "$ref": "#/components/schemas/InventoryItem"
                     }
                   }
                 }
@@ -342,7 +340,7 @@
         }
       }
     },
-    "/api/devices/{id}/homebox/photos/{photo}": {
+    "/api/devices/{id}/inventory/photos/{photo}": {
       "parameters": [
         {
           "$ref": "#/components/parameters/id"
@@ -353,9 +351,9 @@
       ],
       "get": {
         "tags": [
-          "Homebox"
+          "Inventory"
         ],
-        "summary": "Get a photo of the Homebox item as it was uploaded",
+        "summary": "Get a photo of the inventory item as it was uploaded",
         "responses": {
           "200": {
             "description": "The photo",
@@ -401,7 +399,7 @@
         }
       }
     },
-    "/api/devices/{id}/homebox/photos/{photo}/thumbnail": {
+    "/api/devices/{id}/inventory/photos/{photo}/thumbnail": {
       "parameters": [
         {
           "$ref": "#/components/parameters/id"
@@ -412,9 +410,9 @@
       ],
       "get": {
         "tags": [
-          "Homebox"
+          "Inventory"
         ],
-        "summary": "Get the thumbnail of a photo of the Homebox item",
+        "summary": "Get the thumbnail of a photo of the inventory item",
         "responses": {
           "200": {
             "description": "The thumbnail",
@@ -1949,8 +1947,7 @@
         "in": "path",
         "required": true,
         "schema": {
-          "type": "string",
-          "format": "uuid"
+          "type": "string"
         }
       },
       "id": {
@@ -1975,7 +1972,7 @@
       }
     },
     "schemas": {
-      "HomeboxItem": {
+      "InventoryItem": {
         "type": [
           "object",
           "null"
@@ -2036,8 +2033,7 @@
               ],
               "properties": {
                 "id": {
-                  "type": "string",
-                  "format": "uuid"
+                  "type": "string"
                 },
                 "title": {
                   "type": "string"
@@ -2052,7 +2048,7 @@
                 },
                 "primary": {
                   "type": "boolean",
-                  "description": "The item's primary photo in Homebox, which is the first"
+                  "description": "The item's primary photo in the tool, which is the first"
                 }
               }
             }
@@ -2071,11 +2067,11 @@
               "properties": {
                 "id": {
                   "type": "string",
-                  "description": "Its ID in Homebox"
+                  "description": "Its ID in the tool"
                 },
                 "link": {
                   "type": "string",
-                  "description": "The file in Homebox, for whoever is signed in there"
+                  "description": "The file in the tool, for whoever is signed in there"
                 },
                 "title": {
                   "type": "string"
@@ -2089,7 +2085,7 @@
           },
           "link": {
             "type": "string",
-            "description": "Its page in Homebox"
+            "description": "Its page in the tool"
           },
           "fetchedAt": {
             "type": [
@@ -2118,7 +2114,7 @@
           "notes",
           "known",
           "muted",
-          "homebox",
+          "inventory",
           "createdAt",
           "status",
           "ip",
@@ -2174,9 +2170,9 @@
             "type": "boolean",
             "description": "No notifications are sent about it"
           },
-          "homebox": {
-            "type": "boolean",
-            "description": "It is linked to an item in Homebox"
+          "inventory": {
+            "type": "string",
+            "description": "The ID of the inventory tool with the item that it is linked to, such as `homebox`, or empty"
           },
           "createdAt": {
             "type": "string",
@@ -2502,7 +2498,7 @@
           "newerVersion",
           "scanInterval",
           "notifications",
-          "homebox",
+          "inventory",
           "scanning",
           "lastScan",
           "targets"
@@ -2523,9 +2519,26 @@
             "type": "boolean",
             "description": "There is an Apprise address to send notifications to"
           },
-          "homebox": {
-            "type": "boolean",
-            "description": "Devices can be linked to items in Homebox"
+          "inventory": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The inventory tool with items that devices can be linked to. Null: there is none",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Such as `homebox`"
+              },
+              "name": {
+                "type": "string",
+                "description": "Such as `Homebox`"
+              }
+            }
           },
           "scanning": {
             "type": "boolean",
@@ -2736,9 +2749,26 @@
                 "muted": {
                   "type": "boolean"
                 },
-                "homebox": {
-                  "type": "string",
-                  "description": "The ID of its item in Homebox, or empty"
+                "inventory": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "The item that it is linked to. Null: none",
+                  "required": [
+                    "tool",
+                    "item"
+                  ],
+                  "properties": {
+                    "tool": {
+                      "type": "string",
+                      "description": "Such as `homebox`"
+                    },
+                    "item": {
+                      "type": "string",
+                      "description": "Its ID in the tool"
+                    }
+                  }
                 },
                 "macs": {
                   "type": "array",

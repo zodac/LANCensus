@@ -8,7 +8,7 @@ import (
 
 	"github.com/zodac/LANCensus/internal/auth"
 	"github.com/zodac/LANCensus/internal/config"
-	"github.com/zodac/LANCensus/internal/homebox"
+	"github.com/zodac/LANCensus/internal/inventory"
 	"github.com/zodac/LANCensus/internal/monitor"
 	"github.com/zodac/LANCensus/internal/notify"
 	"github.com/zodac/LANCensus/internal/portscan"
@@ -34,21 +34,21 @@ type Notifier interface {
 
 // API answers the requests under /api.
 type API struct {
-	Version  string
-	Newer    func() string // the version of a newer release, or nothing
-	AppURL   string        // APP_URL
-	Brand    Brand
-	Icons    Icons
-	Store    *store.Store
-	Scans    Scans
-	Ports    *portscan.Scanner
-	Vendor   func(mac net.HardwareAddr) untrusted.Text
-	Wake     func(interfaceName string, mac net.HardwareAddr) error
-	Auth     *auth.Auth // nil: there is no sign-in, and everybody is an administrator
-	Notifier Notifier
-	Homebox  *homebox.Client // nil: there is none
+	Version   string
+	Newer     func() string // the version of a newer release, or nothing
+	AppURL    string        // APP_URL
+	Brand     Brand
+	Icons     Icons
+	Store     *store.Store
+	Scans     Scans
+	Ports     *portscan.Scanner
+	Vendor    func(mac net.HardwareAddr) untrusted.Text
+	Wake      func(interfaceName string, mac net.HardwareAddr) error
+	Auth      *auth.Auth // nil: there is no sign-in, and everybody is an administrator
+	Notifier  Notifier
+	Inventory *inventory.Inventory // nil: there is none
 
-	homeboxOutage outage
+	inventoryOutage outage
 }
 
 // problem is an error with its own status, whose text is for the user.
@@ -111,20 +111,20 @@ func (a *API) register(mux *routes) {
 		"PATCH /api/notifications":     a.editNotifications,
 		"POST /api/notifications/test": a.testNotification,
 
-		"GET /api/homebox":                       a.withHomebox(a.getHomebox),
-		"PATCH /api/homebox":                     a.withHomebox(a.editHomebox),
-		"GET /api/homebox/items":                 a.withHomebox(a.searchHomebox),
-		"GET /api/devices/{id}/homebox":          a.withHomebox(withID(a.getItem)),
-		"POST /api/devices/{id}/homebox":         a.withHomebox(withID(a.linkItem)),
-		"DELETE /api/devices/{id}/homebox":       a.withHomebox(withID(a.unlinkItem)),
-		"POST /api/devices/{id}/homebox/refresh": a.withHomebox(withID(a.refreshItem)),
+		"GET /api/inventory":                       a.withInventory(a.getInventory),
+		"PATCH /api/inventory":                     a.withInventory(a.editInventory),
+		"GET /api/inventory/items":                 a.withInventory(a.searchInventory),
+		"GET /api/devices/{id}/inventory":          a.withInventory(withID(a.getItem)),
+		"POST /api/devices/{id}/inventory":         a.withInventory(withID(a.linkItem)),
+		"DELETE /api/devices/{id}/inventory":       a.withInventory(withID(a.unlinkItem)),
+		"POST /api/devices/{id}/inventory/refresh": a.withInventory(withID(a.refreshItem)),
 
 		"GET /api/openapi.json": a.describe,
 	} {
 		mux.HandleFunc(pattern, e.answer)
 	}
-	mux.HandleFunc("GET /api/devices/{id}/homebox/photos/{photo}", a.photo)
-	mux.HandleFunc("GET /api/devices/{id}/homebox/photos/{photo}/thumbnail", a.thumbnail)
+	mux.HandleFunc("GET /api/devices/{id}/inventory/photos/{photo}", a.photo)
+	mux.HandleFunc("GET /api/devices/{id}/inventory/photos/{photo}/thumbnail", a.thumbnail)
 	mux.HandleFunc("GET /api/backup", a.backup)
 	mux.HandleFunc("POST /api/devices/{id}/port-scan", a.scanPorts)
 }

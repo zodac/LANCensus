@@ -11,13 +11,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/zodac/LANCensus/internal/homebox"
 	"github.com/zodac/LANCensus/internal/untrusted"
 )
 
 const (
 	backupFormat  = "lancensus-backup"
-	backupVersion = 9 // since 9, a device can have an item in Homebox
+	backupVersion = 9 // since 9, a device can have an item in an inventory
 )
 
 // Backup is everything about the devices except when each was online. It has their last addresses too, as after a loss not every
@@ -59,7 +58,7 @@ type BackupDevice struct {
 	Notes      string      `json:"notes"`
 	Known      bool        `json:"known"`
 	Muted      bool        `json:"muted"`
-	Homebox    string      `json:"homebox"` // the ID of its item there, or empty
+	Inventory  *BackupItem `json:"inventory"` // nil: it has none
 	MACs       []BackupMAC `json:"macs"`
 }
 
@@ -160,10 +159,10 @@ func backupDevices(ctx context.Context, tx pgx.Tx) ([]BackupDevice, error) {
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT d.id, d.name, coalesce(c.name, ''), coalesce(o.name, ''), coalesce(r.name, ''), d.vendor_name, d.dns_name, d.notes, d.known, d.muted,
-			coalesce(h.item::text, ''), m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
+			coalesce(i.tool, ''), coalesce(i.item, ''), m.mac::text, m.vendor, m.dns_name, m.first_seen, m.last_seen
 		FROM device d JOIN device_mac m ON m.device_id = d.id
 		LEFT JOIN device_type c ON c.id = d.device_type_id LEFT JOIN owner o ON o.id = d.owner_id
-		LEFT JOIN room r ON r.id = d.room_id LEFT JOIN homebox_item h ON h.device_id = d.id
+		LEFT JOIN room r ON r.id = d.room_id LEFT JOIN inventory_item i ON i.device_id = d.id
 		ORDER BY d.id, m.mac`)
 	if err != nil {
 		return nil, err
@@ -173,15 +172,20 @@ func backupDevices(ctx context.Context, tx pgx.Tx) ([]BackupDevice, error) {
 		id, before int64
 		d          BackupDevice
 		m          BackupMAC
+		item       BackupItem
 	)
 	into := []any{
 		&id, &d.Name, &d.DeviceType, &d.Owner, &d.Room, &d.VendorName, &d.DNSName, &d.Notes, &d.Known, &d.Muted,
-		&d.Homebox, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen,
+		&item.Tool, &item.Item, &m.MAC, &m.Vendor, &m.DNSName, &m.FirstSeen, &m.LastSeen,
 	}
 	_, err = pgx.ForEachRow(rows, into, func() error {
 		if id != before {
 			before = id
-			devices = append(devices, d)
+			one := d
+			if item.Tool != "" {
+				one.Inventory = &BackupItem{Tool: item.Tool, Item: item.Item}
+			}
+			devices = append(devices, one)
 		}
 		last := &devices[len(devices)-1]
 		one := m
@@ -252,8 +256,8 @@ func (d *BackupDevice) check(deviceTypes, owners, rooms, macs map[string]bool) e
 	); err != nil {
 		return err
 	}
-	if d.Homebox != "" && !homebox.ValidID(d.Homebox) {
-		return InvalidError(fmt.Sprintf("its Homebox item %q isn't an ID", d.Homebox))
+	if err := d.Inventory.check(); err != nil {
+		return err
 	}
 	if !deviceTypes[d.DeviceType] {
 		return InvalidError(fmt.Sprintf("its device type %q isn't in the backup", d.DeviceType))
@@ -444,5 +448,5 @@ func restoreDetails(ctx context.Context, tx pgx.Tx, id int64, d BackupDevice, la
 		labels.rooms[d.Room], d.VendorName, d.DNSName); err != nil {
 		return err
 	}
-	return restoreHomebox(ctx, tx, id, d.Homebox)
+	return restoreInventory(ctx, tx, id, d.Inventory)
 }
