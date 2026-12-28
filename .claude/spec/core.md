@@ -22,9 +22,27 @@ Decided.
 
 The gate enforces these. They are guidelines: raise one when a feature is worth it.
 
-**Left out:** agents on other networks, VLAN tags, `nmap`, IPv6 discovery, Home Assistant packaging, merge suggestions, bulk edit, importing from
-WatchYourLAN, CSV files, IP history, more than one API key, Linux packages, 32-bit builds, selectable themes, translations, a topology map, a list
-of the notifications sent, archived devices, writing to an inventory, several inventories at once.
+**Left out:** agents on other networks, VLAN tags, `nmap`, IPv6 discovery (for now), Home Assistant packaging, merge suggestions, bulk edit,
+importing from WatchYourLAN, CSV files, IP history, more than one API key, Linux packages, 32-bit builds, selectable themes, translations, a topology
+map, a list of the notifications sent, archived devices, writing to an inventory, several inventories at once.
+
+### Future options
+
+Not planned: don't build them without asking.
+
+- **IPv6 discovery.** A `/64` is too large to ask each address. Ping `ff02::1` once, match the answers by MAC, then confirm each known address with a
+  Neighbour Solicitation, and perhaps listen for the devices that ignore the ping, as Windows normally does. It could be one more scan target, such
+  as `eth0` with `fe80::/64`, with a fixed limit on false answers, and at first store only the link-local address. It would mostly add addresses to
+  known devices. So first compare it with ARP on the owner's network with a script, such as `scripts/lan_names.py`, and build it only if it finds
+  devices or answers that ARP misses.
+- **Latency and packet loss.** Ping the known address of a device a few times per scan. Chosen for each device, as a phone's power saving makes it
+  look bad. Most of the work is to store and chart the results.
+- **AdGuard Home.** The owner means to add this eventually. A device's page would show its DNS queries, how many were blocked and its top domains.
+  Like the [inventory](devices.md#inventory): optional, on the local network, and read only. Proposed: only administrators see it, and nothing is
+  stored, as it is browsing history. Domains are untrusted text. First check in its `openapi/openapi.yaml` what it can answer for one client, and how
+  that matches a device with several addresses.
+
+ICMP pings to find IPv4 devices or tell whether they are online add nothing to ARP: a ping needs ARP first, and many devices drop it.
 
 ## Technology
 
