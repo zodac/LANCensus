@@ -3,10 +3,10 @@ import { createSignal, createUniqueId, For, onCleanup, Show, type JSX } from "so
 import { alwaysShown, move, resize, RESIZE_STEP, usualColumns } from "../columns"
 import type { Column } from "../devices"
 import { Icon } from "../icons"
-import { changeView, columns, shownColumns, sort } from "../state"
+import { changeView, columns, shownColumns, sort, usableColumns } from "../state"
 
 export const columnLabels: Record<Column, string> = {
-    device: "Device Name", deviceType: "Device type", owner: "Owner", room: "Room", ip: "IP address", vendor: "Vendor", openPorts: "Open ports", status: "Status", uptime: "Uptime (24h)", lastSeen: "Last seen",
+    device: "Device Name", deviceType: "Device type", owner: "Owner", room: "Room", ip: "IP address", vendor: "Vendor", openPorts: "Open ports", inventory: "Inventory", status: "Status", uptime: "Uptime (24h)", lastSeen: "Last seen",
 }
 
 const DRAG_FROM = 5 // pixels. Less is a click
@@ -134,7 +134,7 @@ export function ColumnMenu(): JSX.Element {
     let menu: HTMLDivElement | undefined
     const id = createUniqueId()
     const [open, setOpen] = createSignal(false)
-    const order = (): Column[] => columns().map(one => one.column)
+    const order = (): Column[] => usableColumns().map(one => one.column)
     const isShown = (column: Column): boolean => shownColumns().includes(column)
 
     const toggle = (event: ToggleEvent): void => {

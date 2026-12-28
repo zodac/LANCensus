@@ -264,10 +264,14 @@ test("every column fits in a window of 1280 pixels, and the vendor is cut short 
     const portScan = { at: "2026-01-01T00:00:00Z", from: 1, to: 65535, open: Array.from({ length: 60 }, (_, index) => 8000 + index) }
     await page.route("**/api/devices", async route => {
         const response = await route.fetch()
-        await route.fulfill({ response, json: (await response.json() as object[]).map(one => ({ ...one, portScan })) })
+        await route.fulfill({ response, json: (await response.json() as object[]).map(one => ({ ...one, portScan, inventory: "homebox", inventoryItem: { name: long, link: "http://homebox.example/item/1" } })) })
+    })
+    await page.route("**/api/status", async route => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...await response.json() as object, inventory: { id: "homebox", name: "Homebox" } } })
     })
     await page.goto("/")
-    await expect(page.locator("th.column")).toHaveCount(10)
+    await expect(page.locator("th.column")).toHaveCount(11)
     const vendor = page.locator("tbody tr:visible").filter({ hasText: "and then some more" }).locator("td.vendor")
     await expect(vendor).toBeVisible()
     for (const width of [1280, 1366, 1440, 1600, 1920]) {

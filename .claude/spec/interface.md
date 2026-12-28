@@ -69,6 +69,11 @@ are (Decided), with the range and time of the last scan. The device page puts mo
 As a device can have thousands, a cell draws only 20 links and the device page 1000, with the others as text. It sorts by how many there are. While it
 shows, long labels and vendors are cut a little shorter in a window of 1280 pixels, so that every column still fits.
 
+The **Inventory** column (Decided) has the name of each device's [inventory](devices.md#inventory) item, as a link to it in the tool, or "Open in
+Homebox" if the item was never read, as after a restore. It is hidden in the same way until a device has an item, and isn't in the menu without
+`INVENTORY_TOOL`. It is on one line, which is cut short. The search doesn't look in it. With both this and the open ports, labels are cut shorter
+still at 1280 pixels.
+
 "New" means that nobody has confirmed the device yet. Clicking the badge does, and removes it. Ticking rows shows a bar with **Merge** and **Delete**,
 which only ever act on ticked rows that the filters show. These can be on other pages too, which the bar counts. The box in the header ticks one page.
 The table takes the whole width of the window. No column is wider than its longest text, and the uptime gets all that is left (Decided). All columns

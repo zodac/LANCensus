@@ -109,6 +109,12 @@ func TestInventoryItem(t *testing.T) {
 	if !s.linked() {
 		t.Error("the list of devices doesn't say that it is linked")
 	}
+	for _, path := range []string{"/api/devices", "/api/devices/1"} {
+		got := s.ask("GET", path, "", 200)
+		if !strings.Contains(got, `"inventoryItem":{"name":"NAS","link":"http`) || !strings.Contains(got, "/item/"+nasItem+`"}`) {
+			t.Errorf("%s gave %s", path, got)
+		}
+	}
 	got := s.item()
 	if got.Name != "NAS" || len(got.Values) != 1 || got.Values[0].Value != "Acme" || len(got.Photos) != 1 || len(got.Documents) != 1 ||
 		!strings.HasSuffix(got.Link, "/item/"+nasItem) ||
@@ -246,6 +252,10 @@ func TestInventoryLinkIsInABackup(t *testing.T) {
 		t.Errorf("the restored device still has %s", got)
 	}
 	s.ask("POST", "/api/restore", backup, 200)
+	// The item is only read again when the device's page opens
+	if got := s.ask("GET", "/api/devices", "", 200); !strings.Contains(got, `"inventoryItem":{"name":"","link":"http`) {
+		t.Errorf("the restored list has %s", got)
+	}
 	if got := s.item(); got.Name != "NAS" {
 		t.Errorf("got %+v", got)
 	}
@@ -324,6 +334,9 @@ func TestAnotherToolStartsWithoutLinks(t *testing.T) {
 	s.ask("PATCH", "/api/inventory/fields", `{"fields":["serialNumber"]}`, 204)
 	first := s.api.Inventory
 	s.api.Inventory = inventory.New(otherTool{homebox.New("http://127.0.0.1:1", "key")})
+	if got := s.ask("GET", "/api/devices", "", 200); !strings.Contains(got, `"inventoryItem":null`) {
+		t.Errorf("the list has the item of the first tool: %s", got)
+	}
 	if got := s.ask("GET", "/api/status", "", 200); !strings.Contains(got, `"inventory":{"id":"other","name":"Other"}`) {
 		t.Errorf("got the status %s", got)
 	}

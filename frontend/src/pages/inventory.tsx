@@ -27,6 +27,11 @@ export function isLinked(device: Device): boolean {
     return device.inventory !== "" && device.inventory === state.status?.inventory?.id
 }
 
+// In the list of devices
+export function ItemLink(props: { item: NonNullable<Device["inventoryItem"]> }): JSX.Element {
+    return <a class="inventory-item" data-cut href={props.item.link} target="_blank" rel="noreferrer">{props.item.name === "" ? `Open in ${tool()}` : props.item.name}</a>
+}
+
 interface Answer {
     item: InventoryItem | null
 }

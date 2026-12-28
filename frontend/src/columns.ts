@@ -9,7 +9,7 @@ export interface ColumnChoice {
     evenEmpty?: boolean // somebody ticked it, so it is also shown if no device has anything in it
 }
 
-export const usualColumns: ColumnChoice[] = (["device", "deviceType", "owner", "room", "ip", "vendor", "openPorts", "status", "lastSeen", "uptime"] as const)
+export const usualColumns: ColumnChoice[] = (["device", "deviceType", "owner", "room", "ip", "vendor", "openPorts", "inventory", "status", "lastSeen", "uptime"] as const)
     .map(column => ({ column, shown: true }))
 
 // It has the device's name and the link to its page
@@ -59,16 +59,17 @@ export function arrange(saved: unknown): ColumnChoice[] {
     return arranged
 }
 
-type Contents = Pick<Device, "deviceTypeId" | "ownerId" | "roomId" | "portScan">
+type Contents = Pick<Device, "deviceTypeId" | "ownerId" | "roomId" | "portScan" | "inventoryItem">
 
 const hasContent: Partial<Record<Column, (device: Contents) => boolean>> = {
     deviceType: device => device.deviceTypeId !== null,
     owner: device => device.ownerId !== null,
     room: device => device.roomId !== null,
     openPorts: device => device.portScan !== null && device.portScan.open.length > 0,
+    inventory: device => device.inventoryItem !== null,
 }
 
-// The columns to draw. The device type, owner, room and open ports are left out while no device at all has one, unless somebody ticked them. That
+// The columns to draw. The device type, owner, room, open ports and inventory are left out while no device at all has one, unless somebody ticked them. That
 // needs every device, and not only those that the filters show, which should change no columns.
 export function drawnColumns(columns: ColumnChoice[], devices: Contents[]): Column[] {
     const isEmpty = (column: Column): boolean => {
@@ -78,8 +79,10 @@ export function drawnColumns(columns: ColumnChoice[], devices: Contents[]): Colu
     return columns.filter(one => one.shown && (one.evenEmpty === true || !isEmpty(one.column))).map(one => one.column)
 }
 
-// The widths, for the style sheet's grid. Each column is as wide as its longest text if there is room, and the uptime gets all that is left. The vendor
-// and the open ports can be cut short. One that somebody resized keeps that width. The first and last are the box to tick and the menu.
+// The widths, for the style sheet's grid. Each column is as wide as its longest text if there is room, and the uptime gets all that is left. The vendor,
+// the open ports and the inventory can be cut short. One that somebody resized keeps that width. The first and last are the box to tick and the menu.
+const canBeCut: Column[] = ["vendor", "openPorts", "inventory"]
+
 export function tracks(shown: Column[], columns: ColumnChoice[] = []): string {
     const chosen = (column: Column): number | undefined => columns.find(one => one.column === column)?.width
     const widths = shown.map(column => {
@@ -87,7 +90,7 @@ export function tracks(shown: Column[], columns: ColumnChoice[] = []): string {
         if (width !== undefined) {
             return `${String(width)}px`
         }
-        const least = column === "vendor" || column === "openPorts" ? "var(--vendor)" : "min-content"
+        const least = canBeCut.includes(column) ? "var(--vendor)" : "min-content"
         return `minmax(${least}, ${column === "uptime" ? "1fr" : "max-content"})`
     })
     return ["44px", ...widths, shown.includes("uptime") && chosen("uptime") === undefined ? "44px" : "minmax(44px, 1fr)"].join(" ")

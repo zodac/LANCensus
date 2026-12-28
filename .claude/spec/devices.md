@@ -80,7 +80,8 @@ A device can be linked to an item in an inventory tool, whose fields, photos and
 - **Untrusted:** a tool can be taken over, so its texts and IDs are read as types that must be cleaned or checked before use, and the number and size
   of everything is limited.
 - **The copy** is kept in the database for 7 days (Decided), with the thumbnails. It is read again when somebody opens the page after that, or with
-  **Refresh**, with 6 photos at a time. There is no job for it. If the tool fails, the old copy stays, with the reason.
+  **Refresh**, with 6 photos at a time. There is no job for it, so the name in the [list](interface.md#device-list) can be older. If the tool fails,
+  the old copy stays, with the reason.
 - **Failures** (Decided): users read, with the tool's name, "Homebox is unavailable" if it doesn't answer, or with a 3xx or 4xx, and "Homebox response
   cannot be parsed" for a 5xx or an answer that isn't Homebox's. The log has the request, the status, where a redirect goes and the start of the
   answer. A proxy can redirect to a status page while Homebox is down, so a redirect is never followed. After such a failure, or a 502 to 504, photos

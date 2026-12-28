@@ -13,7 +13,9 @@ import (
 )
 
 func (a *API) device(r *http.Request, id int64) (store.Device, error) {
-	return a.Store.Device(r.Context(), id, time.Now(), a.Scans.Rules())
+	device, err := a.Store.Device(r.Context(), id, time.Now(), a.Scans.Rules())
+	a.linkToItem(&device)
+	return device, err
 }
 
 // macsOf lists the MACs of devices for the log.
@@ -60,6 +62,9 @@ func (a *API) deleteDevice(r *http.Request, id int64) (int, any, error) {
 
 func (a *API) listDevices(r *http.Request) (int, any, error) {
 	devices, err := a.Store.Devices(r.Context(), time.Now(), a.Scans.Rules())
+	for i := range devices {
+		a.linkToItem(&devices[i])
+	}
 	return http.StatusOK, devices, err
 }
 

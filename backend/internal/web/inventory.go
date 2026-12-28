@@ -45,6 +45,17 @@ func (a *API) withInventory(e endpoint) endpoint {
 	}
 }
 
+// linkToItem gives a device's item its address, or takes away one of a tool that isn't set up.
+func (a *API) linkToItem(device *store.Device) {
+	switch {
+	case device.InventoryItem == nil:
+	case a.Inventory == nil || device.Inventory != a.Inventory.ID():
+		device.InventoryItem = nil
+	default:
+		device.InventoryItem.Link = a.Inventory.Link(device.InventoryItem.ID)
+	}
+}
+
 // inventoryProblem is what a user is told when the tool can't be read. The details are only for the log.
 func (a *API) inventoryProblem(err error) error {
 	switch {

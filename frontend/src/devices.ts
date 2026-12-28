@@ -3,7 +3,7 @@ import type { Device, DeviceType, Label, Mac, PortRange, Status } from "./api"
 import { macText } from "./format"
 
 export type Tab = "all" | "online" | "offline" | "new"
-export type Column = "device" | "deviceType" | "owner" | "room" | "ip" | "vendor" | "openPorts" | "status" | "uptime" | "lastSeen"
+export type Column = "device" | "deviceType" | "owner" | "room" | "ip" | "vendor" | "openPorts" | "inventory" | "status" | "uptime" | "lastSeen"
 
 // A device needs one of the values in each menu, of which an empty one filters nothing. The device type, owner and room are IDs as text, and "none"
 // is for those without one.
@@ -284,6 +284,7 @@ const columnTexts: Partial<Record<Column, (device: Device, labels: Labels) => st
     },
     vendor: device => [vendorsOf(device)[0] ?? ""],
     openPorts: device => [openPortsText(device)],
+    inventory: device => [device.inventoryItem?.name ?? ""],
 }
 
 function nameOf(label: Label | undefined): string {
@@ -336,6 +337,7 @@ const sortValues: Record<Column, (device: Device, labels: Labels) => string | nu
     room: (device, labels) => roomOf(device, labels.rooms)?.name,
     ip: device => device.ip === "" ? undefined : ipNumber(device.ip),
     vendor: device => vendorsOf(device)[0],
+    inventory: device => filled(device.inventoryItem?.name),
     status: device => statusOrder[device.status],
     // Negative, so that the first click puts the most and the latest at the top
     openPorts: device => device.portScan === null ? undefined : -device.portScan.open.length,

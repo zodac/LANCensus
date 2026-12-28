@@ -617,16 +617,18 @@ td .mono {
     white-space: nowrap;
 }
 
-/* On one line, however many there are */
-.open-ports {
+/* On one line, however many or long they are */
+.open-ports,
+.inventory-item {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-/* A device with many must not take the room of the other columns. Dragging the header still makes it wider */
-.hidden-row .open-ports {
+/* A device with many, or a long name, must not take the room of the other columns. Dragging the header still makes it wider */
+.hidden-row .open-ports,
+.hidden-row .inventory-item {
     max-width: 220px;
 }
 
@@ -671,17 +673,17 @@ td.uptime {
             max-width: clamp(92px, 27.4cqi - 184px, 220px);
         }
 
-        /* Room for one more column */
-        table:has(td[class="openPorts"]) {
+        /* Room for one more column: the open ports or the inventory */
+        table:has(td:is([class="openPorts"], [class="inventory"])) {
             --vendor: 72px;
         }
 
         /* On the corner of the device type's icon, as there is no room beside the MAC */
-        table:has(td[class="openPorts"]) td.device {
+        table:has(td:is([class="openPorts"], [class="inventory"])) td.device {
             position: relative;
         }
 
-        table:has(td[class="openPorts"]) .randomised-icon {
+        table:has(td:is([class="openPorts"], [class="inventory"])) .randomised-icon {
             position: absolute;
             top: calc(50% + 6px);
             left: 28px;
@@ -692,16 +694,25 @@ td.uptime {
         }
 
         /* "Unnamed device" is then cut short beside its badge */
-        table:has(td[class="openPorts"]) .hidden-row .name-line {
+        table:has(td:is([class="openPorts"], [class="inventory"])) .hidden-row .name-line {
             flex-wrap: wrap;
         }
 
-        table:has(td[class="openPorts"]) .hidden-row .name .found {
+        table:has(td:is([class="openPorts"], [class="inventory"])) .hidden-row .name .found {
             white-space: normal;
         }
 
-        table:has(td[class="openPorts"]) td .pill.label {
+        table:has(td:is([class="openPorts"], [class="inventory"])) td .pill.label {
             max-width: clamp(75px, 27.4cqi - 201px, 220px);
+        }
+
+        /* And for two more */
+        table:has(td[class="openPorts"]):has(td[class="inventory"]) {
+            --vendor: 62px; /* what the headers need */
+        }
+
+        table:has(td[class="openPorts"]):has(td[class="inventory"]) td .pill.label {
+            max-width: clamp(58px, 27.4cqi - 232px, 220px);
         }
 
         /* Over the space between the columns */

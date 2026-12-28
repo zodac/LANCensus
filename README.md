@@ -184,7 +184,7 @@ show:
 - A photo gallery
 - Manuals, receipts and other documents
 
-These replace the **Notes** panel of the device.
+These replace the **Notes** panel of the device. The device list has an **Inventory** column with the name of each entry, which links to it in Homebox.
 
 To set it up, with Homebox v0.27.0 or later:
 

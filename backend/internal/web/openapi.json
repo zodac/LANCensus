@@ -2115,6 +2115,7 @@
           "known",
           "muted",
           "inventory",
+          "inventoryItem",
           "createdAt",
           "status",
           "ip",
@@ -2173,6 +2174,27 @@
           "inventory": {
             "type": "string",
             "description": "The ID of the inventory tool with the item that it is linked to, such as `homebox`, or empty"
+          },
+          "inventoryItem": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The item that it is linked to. Null: none, or one in an inventory tool that isn't set up",
+            "required": [
+              "name",
+              "link"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "As it was when the item was last read. Empty if it never was"
+              },
+              "link": {
+                "type": "string",
+                "description": "The item's page in the inventory tool"
+              }
+            }
           },
           "createdAt": {
             "type": "string",

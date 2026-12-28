@@ -19,7 +19,7 @@ function mac(address: string, ip: string, target = "eth0:10.0.0.0/8", more: Part
 
 function device(id: number, more: Partial<Device> = {}): Device {
     return {
-        id, name: "", deviceTypeId: null, ownerId: null, roomId: null, vendorName: "", dnsName: "", notes: "", known: true, muted: false, inventory: "", createdAt: "", status: "online", ip: "",
+        id, name: "", deviceTypeId: null, ownerId: null, roomId: null, vendorName: "", dnsName: "", notes: "", known: true, muted: false, inventory: "", inventoryItem: null, createdAt: "", status: "online", ip: "",
         firstSeen: null, lastSeen: null, onlineSince: null, portScan: null, hours: [], hoursUntil: "", macs: [mac(`00:00:00:00:00:0${String(id)}`, more.ip ?? "")], ...more,
     }
 }
@@ -251,6 +251,13 @@ test("open ports are sorted by how many there are, and devices never scanned com
     const sorted = (descending: boolean): number[] => ids(sortDevices(all, { column: "openPorts", descending }, labels))
     expect(sorted(false)).toEqual([4, 3, 2, 1])
     expect(sorted(true)).toEqual([2, 3, 4, 1])
+})
+
+test("inventory items are sorted by name, and devices without one or its name come last", () => {
+    const linked = (id: number, name: string): Device => device(id, { inventoryItem: { name, link: "" } })
+    const all = [device(1), linked(2, ""), linked(3, "Switch"), linked(4, "NAS")]
+    expect(ids(sortDevices(all, { column: "inventory", descending: false }, labels))).toEqual([4, 3, 1, 2])
+    expect(ids(sortDevices(all, { column: "inventory", descending: true }, labels))).toEqual([3, 4, 1, 2])
 })
 
 test("three or more neighbouring ports are joined to a range", () => {

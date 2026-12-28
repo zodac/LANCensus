@@ -14,6 +14,7 @@ import { lessMotion } from "../theme"
 import { DeleteDialog } from "./delete-dialog"
 import { MergeDialog } from "./merge-dialog"
 import { Pick } from "./pick"
+import { ItemLink } from "./inventory"
 import { OpenPorts } from "./port-scan"
 import { Hours } from "./uptime"
 import { ColumnHeaders, ColumnMenu } from "./table-header"
@@ -194,6 +195,7 @@ function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?
                 {scan => <OpenPorts device={props.device} scan={scan()} />}
             </Show>
         ),
+        inventory: () => <Show when={props.device.inventoryItem}>{item => <ItemLink item={item()} />}</Show>,
         status: () => <StatusPill status={props.device.status} />,
         uptime: () => <Hours hours={props.device.hours} until={props.device.hoursUntil} />,
         lastSeen: () => <span class="quiet"><Ago time={props.device.lastSeen} title={seen()} /></span>,

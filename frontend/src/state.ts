@@ -250,7 +250,12 @@ export function pageSize(): number {
     return view().pageSize
 }
 
-export const shownColumns = createRoot(() => createMemo((): Column[] => drawnColumns(columns(), state.devices), undefined, {
+// Those that there can be, as an inventory has to be set up first.
+export function usableColumns(): ColumnChoice[] {
+    return columns().filter(({ column }) => column !== "inventory" || Boolean(state.status?.inventory))
+}
+
+export const shownColumns = createRoot(() => createMemo((): Column[] => drawnColumns(usableColumns(), state.devices), undefined, {
     equals: (before, after) => before.join() === after.join(), // or each refresh would go through every row
 }))
 

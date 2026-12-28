@@ -53,6 +53,15 @@ type Device struct {
 	Hours        []Status   `json:"hours"`            // the last 24 whole ones, the oldest first. Partial: both online and offline in that hour
 	HoursUntil   time.Time  `json:"hoursUntil"`       // when the last of them ended
 	Uptime       *Uptime    `json:"uptime,omitempty"` // only when one device is asked for
+
+	InventoryItem *LinkedItem `json:"inventoryItem"` // nil: it has none. Of whichever tool Inventory names
+}
+
+// LinkedItem is what the list of devices has of an inventory item, without asking the tool for it.
+type LinkedItem struct {
+	ID   string `json:"-"`
+	Name string `json:"name"` // as it was when the item was last read. Empty: it never was, as after a restore
+	Link string `json:"link"` // only in an answer, as the tool can move
 }
 
 // MAC is one of a device's network cards.
@@ -133,7 +142,8 @@ func readDevices(ctx context.Context, tx pgx.Tx, id *int64) ([]Device, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT id, name, device_type_id, owner_id, room_id, vendor_name, dns_name, notes, known, muted, created_at,
 			ports_scanned_at, coalesce(ports_from, 0), coalesce(ports_to, 0), open_ports,
-			coalesce((SELECT tool FROM inventory_item i WHERE i.device_id = device.id), '') FROM device
+			coalesce(i.tool, ''), coalesce(i.item, ''), coalesce(i.content->>'name', '')
+		FROM device LEFT JOIN inventory_item i ON i.device_id = device.id
 		WHERE $1::bigint IS NULL OR id = $1 ORDER BY id`, id)
 	if err != nil {
 		return nil, err
@@ -143,15 +153,19 @@ func readDevices(ctx context.Context, tx pgx.Tx, id *int64) ([]Device, error) {
 		d         Device
 		scan      PortScan
 		scannedAt *time.Time
+		item      LinkedItem
 	)
 	into := []any{
 		&d.ID, &d.Name, &d.DeviceTypeID, &d.OwnerID, &d.RoomID, &d.VendorName, &d.DNSName, &d.Notes, &d.Known, &d.Muted, &d.CreatedAt,
-		&scannedAt, &scan.From, &scan.To, &scan.Open, &d.Inventory,
+		&scannedAt, &scan.From, &scan.To, &scan.Open, &d.Inventory, &item.ID, &item.Name,
 	}
 	_, err = pgx.ForEachRow(rows, into, func() error {
 		one := d
 		if scannedAt != nil {
 			one.PortScan = &PortScan{At: *scannedAt, From: scan.From, To: scan.To, Open: scan.Open}
+		}
+		if one.Inventory != "" {
+			one.InventoryItem = &LinkedItem{ID: item.ID, Name: item.Name}
 		}
 		devices = append(devices, one)
 		return nil

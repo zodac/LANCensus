@@ -40,6 +40,7 @@ export interface Device {
     known: boolean
     muted: boolean // no notifications about it
     inventory: string // the ID of the tool with the item that it is linked to, or empty
+    inventoryItem: { name: string, link: string } | null // that item, if its tool is the one that is set up. The name is empty if it was never read
     createdAt: string
     status: Status
     ip: string

@@ -22,7 +22,7 @@ async function withInventory(page: Page, linked: boolean, theItem = item): Promi
     })
     await page.route("**/api/devices", async route => {
         const response = await route.fetch()
-        await route.fulfill({ response, json: (await response.json() as object[]).map(device => ({ ...device, inventory: shown === null ? "" : "homebox" })) })
+        await route.fulfill({ response, json: (await response.json() as object[]).map(device => ({ ...device, inventory: shown === null ? "" : "homebox", inventoryItem: shown === null ? null : { name: shown.name, link: shown.link } })) })
     })
     await page.route("**/api/inventory/items?**", async route => {
         await route.fulfill({ json: [{ id: "1", name: "NAS", location: "Rack" }] })
@@ -256,6 +256,45 @@ test("a viewer sees an item, but can't change the link", async ({ page }) => {
     const panel = page.locator(".inventory")
     await expect(panel.getByRole("link", { name: "NAS" })).toBeVisible()
     await expect(panel.getByRole("button", { name: /Refresh|Unlink/ })).toHaveCount(0)
+})
+
+test("a column of the list links to each device's item, once a device has one", async ({ page }) => {
+    const header = page.locator("th.column").filter({ hasText: "Inventory" })
+    const choice = page.getByRole("group", { name: "Columns" }).getByLabel("Inventory", { exact: true })
+    await page.goto("/")
+    await page.getByRole("button", { name: "Columns" }).click()
+    await expect(page.getByRole("group", { name: "Columns" }).getByLabel("Vendor", { exact: true })).toBeVisible()
+    await expect(choice).toHaveCount(0) // there is no tool
+    await withInventory(page, false)
+    await page.reload()
+    await expect(page.locator("th.column").first()).toBeVisible()
+    await expect(header).toHaveCount(0)
+    await page.getByRole("button", { name: "Columns" }).click()
+    await expect(choice).not.toBeChecked()
+
+    const names = ["NAS", "", `${"Very long ".repeat(20)}name`]
+    await page.route("**/api/devices", async route => {
+        const response = await route.fetch()
+        const found = await response.json() as object[]
+        await route.fulfill({ response, json: found.map((device, index) => {
+            const name = names[index]
+            return { ...device, inventory: name === undefined ? "" : "homebox", inventoryItem: name === undefined ? null : { name, link: `http://homebox.example/item/${String(index)}` } }
+        }) })
+    })
+    await page.reload()
+    await expect(header).toHaveCount(1)
+    const cells = page.locator("tbody:not(.hidden-row) td.inventory")
+    const link = cells.getByRole("link", { name: "NAS" })
+    await expect(link).toHaveAttribute("href", "http://homebox.example/item/0")
+    await expect(link).toHaveAttribute("target", "_blank")
+    await expect(cells.getByRole("link", { name: "Open in Homebox" })).toHaveAttribute("href", "http://homebox.example/item/1") // never read
+    const long = cells.getByRole("link", { name: /^Very long/ })
+    if (await long.count() > 0) {
+        expect((await long.boundingBox())?.height).toBeLessThan(30)
+    }
+    // Those without an item come last
+    await header.getByRole("button").click()
+    await expect(cells.first()).toHaveText("NAS")
 })
 
 test("without an inventory there is no panel", async ({ page }) => {
