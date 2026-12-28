@@ -40,7 +40,7 @@
     }
   ],
   "paths": {
-    "/api/inventory": {
+    "/api/inventory/fields": {
       "get": {
         "tags": [
           "Inventory"
@@ -234,12 +234,12 @@
           }
         }
       },
-      "post": {
+      "put": {
         "tags": [
           "Inventory"
         ],
         "summary": "Link a device to an inventory item",
-        "description": "Nothing is changed in the inventory tool.",
+        "description": "This replaces any earlier link. Nothing is changed in the inventory tool.",
         "requestBody": {
           "required": true,
           "content": {

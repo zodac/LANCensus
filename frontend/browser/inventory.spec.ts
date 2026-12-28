@@ -35,7 +35,7 @@ async function withInventory(page: Page, linked: boolean, theItem = item): Promi
             await route.fulfill({ status: 204 })
             return
         }
-        shown = method === "POST" ? item : shown
+        shown = method === "PUT" ? item : shown
         await route.fulfill({ json: { item: shown } })
     })
     await page.route("**/inventory/photos/**", async route => {
@@ -192,7 +192,7 @@ test("a photo that can't be read says so", async ({ page }) => {
 test("the fields can be chosen and put in order", async ({ page }) => {
     await withInventory(page, true)
     let sent: unknown
-    await page.route("**/api/inventory", async route => {
+    await page.route("**/api/inventory/fields", async route => {
         if (route.request().method() === "PATCH") {
             sent = route.request().postDataJSON()
             await route.fulfill({ status: 204 })
@@ -229,7 +229,7 @@ test("the fields can be chosen and put in order", async ({ page }) => {
 test("very many fields scroll in a box of their own", async ({ page }) => {
     await withInventory(page, true)
     const available = Array.from({ length: 500 }, (_, index) => ({ key: `custom:${String(index)}`, name: `Field ${String(index)}` }))
-    await page.route("**/api/inventory", async route => {
+    await page.route("**/api/inventory/fields", async route => {
         await route.fulfill({ json: { available, fields: ["custom:0"], problem: "Homebox is unavailable, so some custom fields may be out of date" } })
     })
     for (const width of [1280, 390]) {

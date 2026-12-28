@@ -111,11 +111,11 @@ func (a *API) register(mux *routes) {
 		"PATCH /api/notifications":     a.editNotifications,
 		"POST /api/notifications/test": a.testNotification,
 
-		"GET /api/inventory":                       a.withInventory(a.getInventory),
-		"PATCH /api/inventory":                     a.withInventory(a.editInventory),
+		"GET /api/inventory/fields":                a.withInventory(a.getInventory),
+		"PATCH /api/inventory/fields":              a.withInventory(a.editInventory),
 		"GET /api/inventory/items":                 a.withInventory(a.searchInventory),
 		"GET /api/devices/{id}/inventory":          a.withInventory(withID(a.getItem)),
-		"POST /api/devices/{id}/inventory":         a.withInventory(withID(a.linkItem)),
+		"PUT /api/devices/{id}/inventory":          a.withInventory(withID(a.linkItem)),
 		"DELETE /api/devices/{id}/inventory":       a.withInventory(withID(a.unlinkItem)),
 		"POST /api/devices/{id}/inventory/refresh": a.withInventory(withID(a.refreshItem)),
 

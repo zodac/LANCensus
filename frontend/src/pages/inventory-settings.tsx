@@ -36,7 +36,7 @@ function FieldsForm(props: { initial: InventoryFields }): JSX.Element {
         event.preventDefault()
         const fields = chosen()
         void run(async () => {
-            await change("PATCH", "/api/inventory", { fields })
+            await change("PATCH", "/api/inventory/fields", { fields })
             setSaved(fields)
             return "Saved"
         })
@@ -82,5 +82,5 @@ function FieldsForm(props: { initial: InventoryFields }): JSX.Element {
 
 // Which fields everybody sees on the page of a device that is linked to an item.
 export function InventorySettings(): JSX.Element {
-    return <LoadedPanel<InventoryFields> title={tool()} path="/api/inventory">{found => <FieldsForm initial={found} />}</LoadedPanel>
+    return <LoadedPanel<InventoryFields> title={tool()} path="/api/inventory/fields">{found => <FieldsForm initial={found} />}</LoadedPanel>
 }

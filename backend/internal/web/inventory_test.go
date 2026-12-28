@@ -98,10 +98,10 @@ func TestInventoryItem(t *testing.T) {
 		t.Errorf("the search gave %s", got)
 	}
 	for body, want := range map[string]int{`{}`: 400, `{"item":"../x"}`: 400} {
-		s.ask("POST", "/api/devices/1/inventory", body, want)
+		s.ask("PUT", "/api/devices/1/inventory", body, want)
 	}
-	s.ask("POST", "/api/devices/9/inventory", `{"item":"`+nasItem+`"}`, 404)
-	s.ask("POST", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
+	s.ask("PUT", "/api/devices/9/inventory", `{"item":"`+nasItem+`"}`, 404)
+	s.ask("PUT", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
 	if !s.linked() {
 		t.Error("the list of devices doesn't say that it is linked")
 	}
@@ -133,7 +133,7 @@ func TestInventoryItem(t *testing.T) {
 
 func TestInventoryCopyIsKeptForAWeek(t *testing.T) {
 	s, fake := newHomeboxSite(t)
-	s.ask("POST", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
+	s.ask("PUT", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
 	fake.name.Store("Changed")
 	s.age(6)
 	if got := s.item(); got.Name != "NAS" {
@@ -158,12 +158,12 @@ func TestInventoryCopyIsKeptForAWeek(t *testing.T) {
 
 func TestInventoryFields(t *testing.T) {
 	s, fake := newHomeboxSite(t)
-	s.ask("POST", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
+	s.ask("PUT", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
 	for _, body := range []string{`{}`, `{"fields":["name"]}`, `{"fields":["custom:"]}`, `{"fields":["notes","notes"]}`} {
-		s.ask("PATCH", "/api/inventory", body, 400)
+		s.ask("PATCH", "/api/inventory/fields", body, 400)
 	}
-	s.ask("PATCH", "/api/inventory", `{"fields":["serialNumber","custom:Gone"]}`, 204)
-	settings := s.ask("GET", "/api/inventory", "", 200)
+	s.ask("PATCH", "/api/inventory/fields", `{"fields":["serialNumber","custom:Gone"]}`, 204)
+	settings := s.ask("GET", "/api/inventory/fields", "", 200)
 	for _, want := range []string{
 		`{"key":"custom:Ports","name":"Ports"}`, `{"key":"custom:Gone","name":"Gone"}`, `"fields":["serialNumber","custom:Gone"]`,
 	} {
@@ -175,21 +175,21 @@ func TestInventoryFields(t *testing.T) {
 	if got := s.item(); len(got.Values) != 0 || got.Problem == "" { // what isn't chosen any more is gone at once
 		t.Errorf("got %+v", got)
 	}
-	if got := s.ask("GET", "/api/inventory", "", 200); strings.Contains(got, `"problem":""`) || !strings.Contains(got, "custom:Gone") {
+	if got := s.ask("GET", "/api/inventory/fields", "", 200); strings.Contains(got, `"problem":""`) || !strings.Contains(got, "custom:Gone") {
 		t.Errorf("without Homebox got %s", got)
 	}
 	fake.down.Store(false)
 	if got := s.item(); len(got.Values) != 1 || got.Values[0].Value != "S1" {
 		t.Errorf("got %+v", got)
 	}
-	s.ask("PATCH", "/api/inventory", `{"fields":[]}`, 204)
+	s.ask("PATCH", "/api/inventory/fields", `{"fields":[]}`, 204)
 }
 
 func TestInventoryIsOff(t *testing.T) {
 	s := newSite(t)
 	item := "/api/devices/1/inventory"
 	photo := item + "/photos/" + nasPhoto
-	for _, path := range []string{"/api/inventory", "/api/inventory/items", item, photo, photo + "/thumbnail"} {
+	for _, path := range []string{"/api/inventory/fields", "/api/inventory/items", item, photo, photo + "/thumbnail"} {
 		s.ask("GET", path, "", 409)
 	}
 }
@@ -197,7 +197,7 @@ func TestInventoryIsOff(t *testing.T) {
 func TestInventoryLinkIsInABackup(t *testing.T) {
 	s, _ := newHomeboxSite(t)
 	without := s.ask("GET", "/api/backup", "", 200)
-	s.ask("POST", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
+	s.ask("PUT", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
 	backup := s.ask("GET", "/api/backup", "", 200)
 	if !strings.Contains(backup, nasItem) || strings.Contains(backup, "Acme") {
 		t.Errorf("got %s", backup)
@@ -215,7 +215,7 @@ func TestInventoryLinkIsInABackup(t *testing.T) {
 
 func TestViewersSeeNoDocuments(t *testing.T) {
 	s, _ := newHomeboxSite(t)
-	s.ask("POST", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
+	s.ask("PUT", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
 	s.api.Auth = auth.New(config.OIDC{Enabled: true, IssuerURL: testIssuer}, config.Password{}, "http://app.example", time.Hour, s.api.Store)
 	handler := Handler(s.api.Store, s.api, fstest.MapFS{})
 	for role, want := range map[auth.Role]bool{auth.Viewer: false, auth.Admin: true} {
@@ -236,7 +236,7 @@ func TestViewersSeeNoDocuments(t *testing.T) {
 
 func TestInventoryFailuresAreExplained(t *testing.T) {
 	s, fake := newHomeboxSite(t)
-	s.ask("POST", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
+	s.ask("PUT", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
 	s.age(8)
 	fake.down.Store(true)
 	for status, want := range map[int32]string{
@@ -255,7 +255,7 @@ func TestInventoryFailuresAreExplained(t *testing.T) {
 
 func TestPhotosAskOnceWhileHomeboxIsDown(t *testing.T) {
 	s, fake := newHomeboxSite(t)
-	s.ask("POST", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
+	s.ask("PUT", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
 	photo := "/api/devices/1/inventory/photos/" + nasPhoto
 	for status, want := range map[int32]int32{302: 1, 503: 1, 404: 3, 500: 3} { // the last two are only about the photo
 		fake.status.Store(status)
@@ -281,8 +281,8 @@ func (otherTool) Name() string { return "Other" }
 
 func TestAnotherToolStartsWithoutLinks(t *testing.T) {
 	s, _ := newHomeboxSite(t)
-	s.ask("POST", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
-	s.ask("PATCH", "/api/inventory", `{"fields":["serialNumber"]}`, 204)
+	s.ask("PUT", "/api/devices/1/inventory", `{"item":"`+nasItem+`"}`, 200)
+	s.ask("PATCH", "/api/inventory/fields", `{"fields":["serialNumber"]}`, 204)
 	first := s.api.Inventory
 	s.api.Inventory = inventory.New(otherTool{homebox.New("http://127.0.0.1:1", "key")})
 	if got := s.ask("GET", "/api/status", "", 200); !strings.Contains(got, `"inventory":{"id":"other","name":"Other"}`) {
@@ -293,7 +293,7 @@ func TestAnotherToolStartsWithoutLinks(t *testing.T) {
 	}
 	s.ask("GET", "/api/devices/1/inventory/photos/"+nasPhoto+"/thumbnail", "", 404)
 	s.ask("DELETE", "/api/devices/1/inventory", "", 404)
-	fields := s.ask("GET", "/api/inventory", "", 200)
+	fields := s.ask("GET", "/api/inventory/fields", "", 200)
 	if !strings.Contains(fields, `"fields":["description",`) ||
 		!strings.Contains(fields, "Other is unavailable, so some custom fields may be out of date") {
 		t.Errorf("got the fields %s", fields)

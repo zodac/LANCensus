@@ -78,7 +78,7 @@ func TestEveryRouteIsProtected(t *testing.T) {
 		}
 		refused := method != http.MethodGet || slices.Contains([]string{
 			"GET /api/notifications", "GET /api/backup", "GET /api/api-key", "GET /api/openapi.json", "GET /swagger-ui",
-			"GET /api/inventory", "GET /api/inventory/items",
+			"GET /api/inventory/fields", "GET /api/inventory/items",
 		}, pattern)
 		if got := ask(method, path, "viewer"); (got == http.StatusForbidden) != refused || got == http.StatusUnauthorized {
 			t.Errorf("%s as a viewer gave %d", pattern, got)

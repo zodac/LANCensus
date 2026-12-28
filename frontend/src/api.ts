@@ -155,7 +155,7 @@ export class SignedOutError extends Error {
     }
 }
 
-type Method = "GET" | "POST" | "PATCH" | "DELETE"
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
 async function send(method: Method, path: string, body?: object, signal?: AbortSignal): Promise<Response> {
     let response: Response
@@ -206,6 +206,10 @@ export async function get<T>(path: string): Promise<T> {
 
 export async function post<T>(path: string, body: object): Promise<T> {
     return await (await send("POST", path, body)).json() as T
+}
+
+export async function put<T>(path: string, body: object): Promise<T> {
+    return await (await send("PUT", path, body)).json() as T
 }
 
 // The fields that somebody changed, to send only those: an edit without any needs no request, and never undoes what was changed elsewhere meanwhile.

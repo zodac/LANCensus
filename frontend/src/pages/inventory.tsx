@@ -1,6 +1,6 @@
 // What an inventory of things at home, such as Homebox, has about a device. It is only read. Nothing here is about one tool: the server names it.
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js"
-import { change, deviceApi, get, post, type Device, type InventoryFound, type InventoryItem, type InventoryPhoto } from "../api"
+import { change, deviceApi, get, post, put, type Device, type InventoryFound, type InventoryItem, type InventoryPhoto } from "../api"
 import { displayName, UNNAMED } from "../devices"
 import { linkOf, messageOf, price, shorten } from "../format"
 import { Icon } from "../icons"
@@ -77,7 +77,7 @@ function LinkDialog(props: { device: Device, initialQuery: string, onLinked(item
         timer = setTimeout(() => void look(), SEARCH_AFTER)
     }
     const link = async (): Promise<void> => {
-        props.onLinked((await post<Answer>(`${deviceApi(props.device.id)}/inventory`, { item: chosen() })).item)
+        props.onLinked((await put<Answer>(`${deviceApi(props.device.id)}/inventory`, { item: chosen() })).item)
     }
     // Enter would link, and not search
     const onKeyDown = (event: KeyboardEvent): void => {

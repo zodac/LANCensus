@@ -12,6 +12,6 @@
 
 ## API
 
-- Added `/api/inventory` and `/api/inventory/items`, to choose the fields to show and to search for items
+- Added `/api/inventory/fields` and `/api/inventory/items`, to choose the fields to show and to search for items
 - Added `/api/devices/{id}/inventory`, to read, link, refresh and unlink the item of a device, and to get its photos
 - Devices and `/api/status` now have an `inventory` field
