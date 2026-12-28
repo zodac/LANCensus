@@ -13,7 +13,7 @@ import { signedOut } from "./api"
 import { SignIn } from "./pages/sign-in"
 import { ToTop } from "./pages/to-top"
 import { CollapseButton, sidebarCollapsed, sidebarWidth, Splitter } from "./splitter"
-import { isDark, lessMotion, switchTheme } from "./theme"
+import { animateOpening, isDark, switchTheme } from "./theme"
 import {
     actionProblem, anyFilters, appTitle, begin, changeView, mayEdit, me, nextTry, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signOut, state,
 } from "./state"
@@ -197,10 +197,9 @@ function Pages(): JSX.Element {
     })
     // Otherwise the focus stays on a link that is gone, and a screen reader says nothing
     createEffect(on(path, () => main?.focus({ preventScroll: true }), { defer: true }))
-    // A device's page has a longer animation of its own (styles/device-page.css)
     createEffect(on(path, to => {
-        if (deviceId(to) === undefined && !lessMotion.matches) {
-            main?.animate([{ opacity: 0, transform: "scale(0.98)" }, {}], { duration: 120, easing: "ease-out" })
+        if (deviceId(to) === undefined) {
+            animateOpening(main)
         }
     }, { defer: true }))
 

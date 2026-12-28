@@ -1,6 +1,6 @@
 // The API page, whose frame has Swagger UI, in a real browser.
 import { expect, test } from "@playwright/test"
-import { devices, sidewaysScroll, watchForProblems } from "./app"
+import { devices, problems, sidewaysScroll, watchForProblems } from "./app"
 
 watchForProblems()
 
@@ -78,6 +78,48 @@ test("the API page fills the window, and follows the theme", async ({ page }) =>
         expect(await sidewaysScroll(page), String(width)).toBe(0)
         expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight), String(width)).toBe(0)
     }
+})
+
+test("the API page's requests open with an animation once they are drawn, unless the browser asks for none", async ({ page }) => {
+    await page.addInitScript(() => {
+        const watched = window as unknown as { opened: number }
+        const animate = Element.prototype.animate
+        watched.opened = 0
+        Element.prototype.animate = function (...how): Animation {
+            watched.opened += this instanceof HTMLIFrameElement ? 1 : 0
+            return animate.apply(this, how)
+        }
+    })
+    const opened = async (): Promise<number> => await page.evaluate(() => (window as unknown as { opened: number }).opened)
+    let release = (): void => undefined
+    const held = new Promise<void>(resolve => { release = resolve })
+    await page.route("**/api/openapi.json", async route => {
+        await held
+        await route.continue()
+    })
+    await page.goto("/api-docs")
+    // Swagger UI has started, and waits for the description
+    await expect(page.frameLocator("iframe").locator(".swagger-ui").first()).toBeAttached()
+    await expect(page.locator("iframe")).toBeHidden()
+    expect(await opened()).toBe(0)
+    release()
+    await expect(page.locator("iframe")).toBeVisible()
+    await expect(page.frameLocator("iframe").locator(".opblock").first()).toBeVisible()
+    expect(await opened()).toBe(1)
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.reload()
+    await expect(page.locator("iframe")).toBeVisible()
+    expect(await opened()).toBe(0)
+})
+
+test("the API page says so if its description can't be read", async ({ page }) => {
+    const answers = [{ status: 500, body: "" }, { status: 200, body: "{" }]
+    for (const [index, text] of ["Failed to load API definition", "Errors"].entries()) {
+        await page.route("**/api/openapi.json", route => route.fulfill({ contentType: "application/json", ...answers[index] }))
+        await page.goto("/api-docs")
+        await expect(page.frameLocator("iframe").getByRole("heading", { name: text }).first()).toBeVisible()
+    }
+    problems.length = 0 // the browser itself reports the failures
 })
 
 test("the API page is never white in dark mode while it loads", async ({ page }) => {

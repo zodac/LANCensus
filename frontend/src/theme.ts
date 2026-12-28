@@ -29,6 +29,13 @@ function apply(theme: Theme | undefined): void {
 apply(chosen())
 export const lessMotion = matchMedia("(prefers-reduced-motion: reduce)")
 
+// How a page opens. A device's page has a longer animation of its own (styles/device-page.css)
+export function animateOpening(element: HTMLElement | undefined): void {
+    if (!lessMotion.matches) {
+        element?.animate([{ opacity: 0, transform: "scale(0.98)" }, {}], { duration: 120, easing: "ease-out" })
+    }
+}
+
 // Fades from the page as it was to how a change makes it, also what is in a frame. At once in a browser that can't, or was asked not to.
 function fade(change: () => void): void {
     if (lessMotion.matches || !("startViewTransition" in document)) {

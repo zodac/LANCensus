@@ -134,10 +134,10 @@ many devices use the label (Decided). A panel with more than 25 has pages of 25 
 
 Swagger UI shows every request of the [API](api-security.md#api), and sends them from the page, as the user who is signed in and with real effects
 (Decided). It is a page of its own, `/swagger-ui`, in a frame inside the app, so that its styles and the app's don't mix. It has the app's dark or
-light mode and panel colour, and is hidden until it has them, as it would flash white. Above the requests are only the title and the link to
-`openapi.json`, without a description (Decided). The frame fills the window below the title and scrolls inside. Only
-administrators have this page. With a sign-in, a lock marks each request that needs a login. Swagger UI's own dialog for that is left out (Decided):
-it would ask for the session's cookie, which no page can set, and the browser sends it anyway.
+light mode and panel colour, and is hidden until it has them and the requests, as it would flash white. It then opens with the animation of the other
+pages. Above the requests are only the title and the link to `openapi.json`, without a description (Decided). The frame fills the window below the
+title and scrolls inside. Only administrators have this page. With a sign-in, a lock marks each request that needs a login. Swagger UI's own dialog
+for that is left out (Decided): it would ask for the session's cookie, which no page can set, and the browser sends it anyway.
 
 ## Settings page
 
