@@ -2163,6 +2163,11 @@ dialog.expired h2 {
     border-radius: 8px;
 }
 
+/* As high on the last page, so that the buttons stay where they are */
+.merge-list.paged {
+    height: 240px;
+}
+
 .merge-list .option > span {
     display: grid;
     min-width: 0;

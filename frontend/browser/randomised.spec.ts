@@ -73,6 +73,38 @@ test("a device is merged from its page with one that is searched for", async ({ 
     expect((await devices(request)).some(device => device.id === ids[0])).toBe(false)
 })
 
+test("many devices to merge with have pages, and many MACs are only counted", async ({ page }) => {
+    await page.route("**/api/devices", async route => {
+        const response = await route.fetch()
+        const all = await response.json() as Array<FoundDevice & { name: string }>
+        const copied = all.find(device => device.id === ids[2])
+        const copies = Array.from({ length: 5000 }, (_, at) => ({
+            ...copied, id: 100_000 + at, name: `Copy ${String(at + 1).padStart(4, "0")}`,
+            macs: Array.from({ length: at === 0 ? 6 : 1 }, (_, mac) => ({ ...copied?.macs[0], mac: `00:11:33:0${String(mac)}:${String(Math.floor(at / 100)).padStart(2, "0")}:${String(at % 100).padStart(2, "0")}` })),
+        }))
+        await route.fulfill({ response, json: [...all.filter(device => device.id === ids[0]), ...copies] })
+    })
+    await page.goto(`/devices/${String(ids[0])}`)
+    await page.getByRole("button", { name: "Merge with…" }).click()
+    const dialog = page.getByRole("dialog", { name: "Merge Unnamed device with…" })
+    const list = dialog.getByRole("radiogroup", { name: "Merge with" })
+    const pages = dialog.getByRole("navigation", { name: "Pages of devices" })
+    await expect(list.getByRole("radio")).toHaveCount(25)
+    await expect(pages).toContainText("1–25 of 5000")
+    await expect(list.locator("label").first()).toContainText("00:11:33:00:00:00 +5")
+    expect(await list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
+    await list.evaluate(element => { element.scrollTo(0, 500) })
+    await pages.getByRole("button", { name: "Next page" }).click()
+    await expect(list.locator("label").first()).toContainText("Copy 0026")
+    expect(await list.evaluate(element => element.scrollTop)).toBe(0)
+    await list.getByRole("radio").first().check()
+    await pages.getByRole("button", { name: "Next page" }).click()
+    await expect(dialog.getByRole("group").getByRole("radio", { name: /^Copy 0026/ })).toBeVisible() // still chosen
+    await dialog.getByRole("searchbox").fill("copy 4999")
+    await expect(list.getByRole("radio")).toHaveCount(1)
+    await expect(pages).toHaveCount(0)
+})
+
 test("a viewer isn't told to merge, and a real MAC has no hint", async ({ page }) => {
     await page.goto(`/devices/${String(ids[2])}`)
     await expect(page.locator("h1")).toHaveText("Ben's tablet")

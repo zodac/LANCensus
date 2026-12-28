@@ -117,6 +117,8 @@ It opens with a short animation, except where the browser asks for reduced motio
   its first sentence, without the advice to merge (Decided). So it is for a viewer, who can't.
 - **Merge with…** beside the text opens a dialog to search and choose the other device, and then which one stays: a known one, unless somebody chooses
   otherwise. It opens the page of the one that stayed. The app suggests no device (Decided), as it can't tell reliably which one it is.
+  The device's own name is violet in the title (Decided). The list scrolls, and has pages of 25. Each device has its IP and one MAC, with "+1" if there
+  are more, as in the device list.
 
 ## Labels page
 

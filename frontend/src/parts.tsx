@@ -166,7 +166,7 @@ export function Choice(props: { label: string, value: string, options: Option[],
 }
 
 type FormDialogProps = ParentProps<{
-    title: string
+    title: JSX.Element
     submit: string
     incomplete?: boolean // it can't be submitted yet
     danger?: boolean

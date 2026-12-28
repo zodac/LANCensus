@@ -1,11 +1,13 @@
 import { createMemo, createSignal, For, Show, type JSX } from "solid-js"
 import { change, type Device } from "../api"
-import { displayName, search, sortDevices } from "../devices"
-import { count, macText } from "../format"
-import { FormDialog } from "../parts"
+import { displayName, pageOf, search, shortMacs, sortDevices } from "../devices"
+import { count } from "../format"
+import { FormDialog, Pager } from "../parts"
 import { navigate } from "../router"
 import { anyFilters, refresh, state } from "../state"
 import { describe } from "./delete-dialog"
+
+const PAGE_SIZE = 25
 
 // Which device stays, unless somebody chooses: one that a person knows already.
 function usualOf(devices: Device[]): number | undefined {
@@ -52,6 +54,7 @@ export function MergeDialog(props: { devices: Device[], onDone(): void, onClose(
 // From a device's page, so the other one is chosen here too.
 export function MergeWithDialog(props: { device: Device, onClose(): void }): JSX.Element {
     const [query, setQuery] = createSignal("")
+    const [number, setNumber] = createSignal(1)
     const [otherId, setOtherId] = createSignal<number>()
     const [keep, setKeep] = createSignal<number>()
     const other = (): Device | undefined => state.devices.find(device => device.id === otherId())
@@ -62,6 +65,12 @@ export function MergeWithDialog(props: { device: Device, onClose(): void }): JSX
         { column: "device", descending: false },
         { deviceTypes: state.deviceTypes, owners: state.owners, rooms: state.rooms },
     ))
+    const current = createMemo(() => pageOf(found(), number(), PAGE_SIZE))
+    let list: HTMLDivElement | undefined
+    const turn = (to: number): void => {
+        setNumber(to)
+        list?.scrollTo(0, 0)
+    }
     const choose = (id: number): void => {
         setKeep(undefined)
         setOtherId(id)
@@ -81,24 +90,31 @@ export function MergeWithDialog(props: { device: Device, onClose(): void }): JSX
         }
     }
     return (
-        <FormDialog title={`Merge ${displayName(props.device)} with…`} submit="Merge" incomplete={other() === undefined} onSubmit={submit} onClose={props.onClose}>
+        <FormDialog
+            title={<>Merge <span class="text-randomised">{displayName(props.device)}</span> with…</>}
+            submit="Merge" incomplete={other() === undefined} onSubmit={submit} onClose={props.onClose}
+        >
             <input
-                type="search" aria-label="Search devices to merge with" placeholder="Search devices by name, MAC, IP,…" value={query()}
-                onInput={event => { setQuery(event.currentTarget.value) }} onKeyDown={onKeyDown}
+                type="search" aria-label="Search devices to merge with" placeholder="Search devices by name, MAC, IP,…" value={query()} onKeyDown={onKeyDown}
+                onInput={event => {
+                    setQuery(event.currentTarget.value)
+                    turn(1)
+                }}
             />
-            <div class="merge-list" role="radiogroup" aria-label="Merge with">
-                <For each={found()} fallback={<p class="quiet">No matches</p>}>
+            <div ref={list} class="merge-list" classList={{ paged: current().count > 1 }} role="radiogroup" aria-label="Merge with">
+                <For each={current().items} fallback={<p class="quiet">No matches</p>}>
                     {device => (
                         <label class="option">
                             <input type="radio" name="other" checked={device.id === otherId()} onChange={() => { choose(device.id) }} />
                             <span>
                                 <b>{displayName(device)}</b>
-                                <span class="small quiet">{[device.ip, ...device.macs.map(mac => macText(mac.mac))].filter(text => text !== "").join(" · ")}</span>
+                                <span class="small quiet">{[device.ip, shortMacs(device)].filter(text => text !== "").join(" · ")}</span>
                             </span>
                         </label>
                     )}
                 </For>
             </div>
+            <Show when={current().count > 1}><Pager label="Pages of devices" page={current()} total={found().length} onTurn={turn} /></Show>
             <Show when={other()}><KeepChoice devices={both()} kept={kept()} onKeep={setKeep} /></Show>
         </FormDialog>
     )

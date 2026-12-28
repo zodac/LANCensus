@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, on, Show, type JSX } from "solid-js"
 import { change, get, post, type Device, type Label, type Mac, type Uptime } from "../api"
-import { deviceTypeOf, displayName, hasSeveralAddresses, labelOptions, linkedDnsName, mainMac, ownerOf, randomisedText, roomOf, scannedDnsName, scannedVendors, unnamedText, vendorsOf } from "../devices"
+import { deviceTypeOf, displayName, hasSeveralAddresses, labelOptions, linkedDnsName, ownerOf, randomisedText, roomOf, scannedDnsName, scannedVendors, shortMacs, unnamedText, vendorsOf } from "../devices"
 import { exact, lasting, macText, messageOf } from "../format"
 import { Icon } from "../icons"
 import { AddressLink, Ago, createAction, DeviceTypeIcon, FormDialog, LabelPill, NamedAddress, Problem, StatusPill, type Action } from "../parts"
@@ -237,7 +237,7 @@ function Header(props: HeaderProps): JSX.Element {
                 <AddressFact device={props.device} save={save} />
                 <div>
                     <dt>MAC address</dt>
-                    <dd class="mono">{macText(mainMac(props.device)?.mac)}<Show when={props.device.macs.length > 1}> +{props.device.macs.length - 1}</Show></dd>
+                    <dd class="mono">{shortMacs(props.device)}</dd>
                 </div>
                 <VendorFact device={props.device} save={save} />
                 <Show when={props.device.onlineSince} fallback={<div><dt>Last seen</dt><dd><Ago time={props.device.lastSeen} /></dd></div>}>

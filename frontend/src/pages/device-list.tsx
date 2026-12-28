@@ -2,8 +2,8 @@ import { batch, createEffect, createMemo, createSignal, createUniqueId, For, Mat
 import { unwrap } from "solid-js/store"
 import { change, post, type Device, type Label } from "../api"
 import { tracks } from "../columns"
-import { countDevices, deviceTypeOf, displayName, linkedDnsName, mainMac, menuChoices, narrow, ownerOf, pageOf, pageSizes, randomisedText, roomOf, search, sortDevices, UNNAMED, usableFilters, usualPageSize, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
-import { exact, macText } from "../format"
+import { countDevices, deviceTypeOf, displayName, linkedDnsName, mainMac, menuChoices, narrow, ownerOf, pageOf, pageSizes, randomisedText, roomOf, search, shortMacs, sortDevices, UNNAMED, usableFilters, usualPageSize, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
+import { exact } from "../format"
 import { Icon } from "../icons"
 import { Ago, Choice, DeviceTypeIcon, Field, FormDialog, LabelPill, NamedAddress, NewBadge, Pager, StatusPill } from "../parts"
 import { pinHeader } from "../pinned-header"
@@ -173,7 +173,7 @@ function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?
                         </Show>
                     </div>
                     <span class="mono small quiet">
-                        {macText(mainMac(props.device)?.mac)}<Show when={props.device.macs.length > 1}> +{props.device.macs.length - 1}</Show>
+                        {shortMacs(props.device)}
                         <Show when={randomised() !== ""}>
                             <span
                                 class="randomised-icon" classList={{ "text-randomised": !props.device.known }} role="img" tabindex="0"

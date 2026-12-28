@@ -254,6 +254,11 @@ export interface Page<T> {
     first: number // the place of its first item among all of them, from 1
 }
 
+// So that several MACs take no more room than one: the one shown for the device, and how many more it has.
+export function shortMacs(device: Device): string {
+    return macText(mainMac(device)?.mac) + (device.macs.length > 1 ? ` +${String(device.macs.length - 1)}` : "")
+}
+
 // One page of a list. There can be fewer pages than there were, and then it is the last one.
 export function pageOf<T>(all: T[], number: number, size: number): Page<T> {
     const count = Math.max(1, Math.ceil(all.length / size))
@@ -267,9 +272,8 @@ const WIDEST = 3 // texts by each measure, as a badge or another font can make t
 // The texts in each column, one for each part that stays on a line of its own. The other columns are as wide for every device.
 const columnTexts: Partial<Record<Column, (device: Device, labels: Labels) => string[]>> = {
     device: device => {
-        const more = device.macs.length > 1 ? ` +${String(device.macs.length - 1)}` : ""
         const icon = mainMac(device)?.randomised === true ? "   " : "" // as wide
-        return [displayName(device) + (device.known ? "" : " New"), `${macText(mainMac(device)?.mac)}${more}${icon}`]
+        return [displayName(device) + (device.known ? "" : " New"), shortMacs(device) + icon]
     },
     deviceType: (device, labels) => [nameOf(deviceTypeOf(device, labels.deviceTypes))],
     owner: (device, labels) => [nameOf(ownerOf(device, labels.owners))],
