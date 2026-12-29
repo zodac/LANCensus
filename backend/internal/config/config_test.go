@@ -113,6 +113,30 @@ func TestNotifications(t *testing.T) {
 	}
 }
 
+func TestAppriseAddress(t *testing.T) {
+	for _, address := range []string{
+		"http://127.0.0.1:8000/notify/lancensus", "https://user:secret@example.com/notify/a_b-C9/", "http://[::1]:8000/notify/x",
+		"https://example.com/apps/apprise.v2/notify/key",
+	} {
+		if !ValidAppriseAddress(address) {
+			t.Errorf("%s is refused", address)
+		}
+	}
+	for _, address := range []string{
+		"", "apprise:8000", "ftp://apprise/notify/x", "http:///notify/x", "http://:8000/notify/x", "http://apprise", "http://apprise/notify",
+		"http://apprise/notify/", "http://apprise/notify/x/y", "http://apprise/xnotify/x", "http://apprise/containers/x/stop",
+		"http://apprise/notify/../containers/x/stop", "http://apprise/../notify/x", "http://apprise/./notify/x", "http://apprise/notify/..",
+		"http://apprise/notify/%2e%2e", "http://apprise/a%2fb/notify/x", "http://apprise/notify/%78", "http://apprise//notify/x",
+		"http://apprise/a;b/notify/x", "http://apprise/admin.php/notify/x?action=delete", "http://apprise/stop?/notify/x",
+		"http://apprise/stop#/notify/x", "http://apprise/notify/x?", `http://apprise/a\notify/x`, "http://apprise/notify/x y",
+		"http://apprise/notify/" + strings.Repeat("x", 129),
+	} {
+		if ValidAppriseAddress(address) {
+			t.Errorf("%s is allowed", address)
+		}
+	}
+}
+
 func TestInvalid(t *testing.T) {
 	directory := t.TempDir()
 	for _, test := range []struct{ name, value, want string }{
@@ -147,7 +171,8 @@ func TestInvalid(t *testing.T) {
 		{"OWNERS", strings.Repeat("ö", 201), "longer than 200"},
 		{"OWNERS", "Zo\xeb", "UTF-8"},
 		{"ROOMS", "Kitchen,Kitchen", "twice"},
-		{"APPRISE_URL", "127.0.0.1:8000", "must be a full address"},
+		{"APPRISE_URL", "127.0.0.1:8000", "must look like http://"},
+		{"APPRISE_URL", "http://127.0.0.1:2375/containers/x/stop", "must look like http://"},
 		{"NOTIFY_EVENTS", "new,sneeze", "holds \"sneeze\""},
 		{"NOTIFY_EVENTS", "none,new", "holds \"none\""},
 		{"NOTIFY_EVENTS", "new,new", "twice"},

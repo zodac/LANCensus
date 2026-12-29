@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"sync"
 
 	"github.com/zodac/LANCensus/internal/auth"
 	"github.com/zodac/LANCensus/internal/config"
@@ -49,6 +50,7 @@ type API struct {
 	Inventory *inventory.Inventory // nil: there is none
 
 	inventoryOutage outage
+	restoring       sync.Mutex // held by the only restore that may run
 }
 
 // statusOtherFailed is for when something that LANCensus depends on failed, such as the inventory. It isn't a 5xx, as a reverse proxy can replace

@@ -65,9 +65,10 @@ There is no list of the routes here. Read the one you need, such as with
     The rest of its 256 MB is for the largest backup (32 MB), which takes about 180 MB to restore. The file's format and hardening follow diurnal's.
     `doc/docker-compose-example.yml` is the short version for beginners (Decided): the same volume, without the limits and hardening. Its database
     has a port published on `127.0.0.1` alone instead of the fixed address (Decided), as that needs no network settings.
-13. Strangers can't use up the memory or the log: at most 512 connections are open at once and further ones wait, a connection that takes nothing
-    of an answer for a minute is closed, 4 codes at once are exchanged with the OIDC provider, and texts from outside are cut short in the log of a
-    sign-in. Limits for each address are left to the reverse proxy, as the app sees only the proxy's own.
+13. Strangers can't use up the memory or the log: at most 512 connections are open at once and further ones wait, a connection that takes nothing of
+    an answer for a minute is closed, 4 codes at once are exchanged with the OIDC provider, and texts from outside are cut short in the log of a
+    sign-in. At most 5 failed sign-ins with the provider are logged in a minute (Decided), except those of people who are in neither group. Limits for
+    each address are left to the reverse proxy, as the app sees only the proxy's own.
 14. **The API key** lets scripts in without signing in, also with only OIDC: `Authorization: Bearer`. There is one, made in the app, with full access
     (Decided). It can't read or replace itself, so that regenerating it always ends a leak. It is stored as it is, not as a hash, as the Settings page
     shows it again (Decided), so a dump of the database has it. A backup file doesn't. It doesn't exist without a sign-in, as anybody could then read

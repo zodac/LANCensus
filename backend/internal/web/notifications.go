@@ -78,7 +78,8 @@ func (a *API) testNotification(r *http.Request) (int, any, error) {
 		return 0, nil, problem{http.StatusConflict, err.Error()}
 	} else if err != nil {
 		logFailure(r, "A test notification wasn't sent", "tag", settings.Tag, "error", err)
-		return 0, nil, problem{statusOtherFailed, err.Error()}
+		// Not why, as that tells which services this machine can reach. Only the log does
+		return 0, nil, problem{statusOtherFailed, "the test notification was unsuccessful, see the logs for more details"}
 	}
 	logAction(r, "Sent a test notification", "tag", settings.Tag)
 	return http.StatusNoContent, nil, nil

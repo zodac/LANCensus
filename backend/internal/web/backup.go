@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -30,7 +31,14 @@ func (a *API) backup(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// restore puts a backup into the database, one at a time: the largest file takes most of the memory that the app has in the example Compose file.
 func (a *API) restore(r *http.Request) (int, any, error) {
+	if !a.restoring.TryLock() {
+		// A browser may not see the answer before it has sent the whole file. This keeps none of it
+		_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, largestBackup))
+		return 0, nil, problem{http.StatusConflict, "another restore is already running"}
+	}
+	defer a.restoring.Unlock()
 	content, err := readBody(r, largestBackup)
 	if err != nil {
 		return 0, nil, err

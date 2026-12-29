@@ -2,6 +2,7 @@ package config
 
 import (
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -49,9 +50,38 @@ func ValidAddress(text string) bool {
 	return err == nil && parsed.Host != "" && (parsed.Scheme == "http" || parsed.Scheme == "https")
 }
 
+// AppriseForm is what is wrong with an address that ValidAppriseAddress refuses. It never repeats the address, which can hold a password.
+const AppriseForm = "must look like http://apprise.example.com:8000/notify/key"
+
+// apprisePath is that of Apprise's own notify address, below any path that a reverse proxy gives it. A character that would have to be encoded isn't
+// in any key, and could hide another path.
+var apprisePath = regexp.MustCompile(`^(/[\w.~-]+)*/notify/[\w-]{1,128}/?$`)
+
+// ValidAppriseAddress tells whether a text can be the address of an Apprise server. Whoever may change it could otherwise make this machine send
+// requests to its other services, some of which only it can reach.
+func ValidAppriseAddress(text string) bool {
+	parsed, err := url.Parse(text)
+	if err != nil || !ValidAddress(text) || parsed.Hostname() == "" || strings.ContainsAny(text, "?#") {
+		return false
+	}
+	path := parsed.EscapedPath()
+	// A server can take these for the directory itself, and the one above it
+	above := slices.ContainsFunc(strings.Split(path, "/"), func(part string) bool { return part == "." || part == ".." })
+	return apprisePath.MatchString(path) && !above
+}
+
+func (r *reader) appriseAddress() string {
+	address := r.secret("APPRISE_URL")
+	if address != "" && !ValidAppriseAddress(address) {
+		r.problemf("APPRISE_URL", AppriseForm)
+		return ""
+	}
+	return address
+}
+
 func (r *reader) notifications() Notifications {
 	return Notifications{
-		URL:          r.address("APPRISE_URL", r.secret("APPRISE_URL")),
+		URL:          r.appriseAddress(),
 		Tag:          r.text("APPRISE_TAG", ""),
 		Events:       r.events("NOTIFY_EVENTS"),
 		OfflineHours: r.number("NOTIFY_OFFLINE_HOURS", 24, LongestOffline),

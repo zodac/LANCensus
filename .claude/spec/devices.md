@@ -107,5 +107,6 @@ A device can be linked to an item in an inventory tool, whose fields, photos and
 - **Restore** works on a system that has scanned already. Devices are matched by MAC, and the backup wins: its details, and which MACs are one
   device. Devices that it doesn't hold stay, and so does whatever a scan saw more recently.
 - A backup is checked completely first, and then stored completely or not at all. Restoring it twice changes nothing.
+- Only one restore runs at a time, and another is refused (Decided), as two of the largest files don't fit in the memory.
 - The file has a format version. A newer one than the program knows is refused. So is one before 7, from when device types were called
   categories: that was before the first release, so nothing reads them any more (Decided).

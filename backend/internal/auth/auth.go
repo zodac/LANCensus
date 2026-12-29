@@ -78,6 +78,7 @@ type Auth struct {
 	length    time.Duration // of a session
 	secure    bool          // the app is reached over https
 	password  *password     // nil: off
+	failures  failureLog
 }
 
 // New returns an Auth for the settings, which must have at least one way to sign in enabled.
@@ -148,7 +149,7 @@ func (a *Auth) Begin(w http.ResponseWriter, r *http.Request) {
 	begun := attempt{State: rand.Text(), Nonce: rand.Text(), Verifier: oauth2.GenerateVerifier(), Return: to}
 	address, err := a.provider.signInURL(r.Context(), begun)
 	if err != nil {
-		slog.Error("The OIDC provider can't be used", "error", err)
+		a.failures.log(r.Context(), slog.LevelError, "The OIDC provider can't be used", "error", err)
 		a.giveUp(w, r, unreachable)
 		return
 	}
@@ -169,12 +170,13 @@ func (a *Auth) Finish(w http.ResponseWriter, r *http.Request) {
 	a.setCookie(w, "attempt", "", -1)
 	query := r.URL.Query()
 	if !ok || subtle.ConstantTimeCompare([]byte(begun.State), []byte(query.Get("state"))) != 1 {
-		slog.Info("A sign-in took too long, or was begun in another browser")
+		a.failures.log(r.Context(), slog.LevelInfo, "A sign-in took too long, or was begun in another browser")
 		a.giveUp(w, r, expired)
 		return
 	}
 	if code := query.Get("error"); code != "" {
-		slog.Warn("The OIDC provider refused a sign-in", "error", shorten(code), "description", shorten(query.Get("error_description")))
+		a.failures.log(r.Context(), slog.LevelWarn, "The OIDC provider refused a sign-in",
+			"error", shorten(code), "description", shorten(query.Get("error_description")))
 		why := failed
 		if code == accessDenied {
 			why = denied
@@ -192,7 +194,7 @@ func (a *Auth) Finish(w http.ResponseWriter, r *http.Request) {
 		err = a.start(w, r, session)
 	}
 	if err != nil {
-		slog.Error("A sign-in failed", "error", shorten(err.Error())) // it can have the provider's whole answer
+		a.failures.log(r.Context(), slog.LevelError, "A sign-in failed", "error", shorten(err.Error())) // it can have the provider's whole answer
 		a.giveUp(w, r, failed)
 		return
 	}

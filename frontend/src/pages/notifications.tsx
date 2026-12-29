@@ -57,7 +57,7 @@ function SettingsForm(props: { initial: NotificationSettings }): JSX.Element {
                     {id => (
                         <input
                             id={id} maxlength="2000" autocomplete="off" spellcheck={false} value={address()} onInput={event => setAddress(event.currentTarget.value)}
-                            placeholder="None: notifications are off"
+                            placeholder="http://apprise.example.com:8000/notify/key"
                         />
                     )}
                 </Field>

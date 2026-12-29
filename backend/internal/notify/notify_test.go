@@ -77,6 +77,22 @@ func TestTest(t *testing.T) {
 	}
 }
 
+func TestRedirectsArentFollowed(t *testing.T) {
+	visited := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/notify/key" {
+			visited = true
+			return
+		}
+		http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+	}))
+	defer server.Close()
+	err := newNotifier(t.Context(), config.Notifications{}).Test(t.Context(), config.Notifications{URL: server.URL + "/notify/key"})
+	if err == nil || !strings.Contains(err.Error(), "307") || visited {
+		t.Errorf("got %v, visited the other address: %t", err, visited)
+	}
+}
+
 func TestErrorsHideTheAddress(t *testing.T) {
 	settings := config.Notifications{URL: "http://user:hunter2@127.0.0.1:1/notify/secretkey"}
 	err := newNotifier(t.Context(), config.Notifications{}).Test(t.Context(), settings)

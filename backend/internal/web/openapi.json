@@ -1483,7 +1483,7 @@
                 "properties": {
                   "url": {
                     "type": "string",
-                    "description": "Apprise's notify address. Empty: notifications are off"
+                    "description": "Apprise's notify address, such as http://apprise.example.com:8000/notify/key. Empty: notifications are off"
                   },
                   "tag": {
                     "type": "string",
@@ -1545,7 +1545,7 @@
           "Notifications"
         ],
         "summary": "Send a test notification",
-        "description": "With the address and tag of the request, which aren't saved, or else the saved ones.",
+        "description": "With the address and tag of the request, which aren't saved, or else the saved ones. Only the app's log says why one failed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1611,7 +1611,7 @@
           "Backup"
         ],
         "summary": "Restore a backup",
-        "description": "Devices are matched by MAC address, and the backup wins. Devices that it doesn't hold stay.",
+        "description": "Devices are matched by MAC address, and the backup wins. Devices that it doesn't hold stay. Only one can run at a time.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1644,6 +1644,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
           },
           "default": {
             "$ref": "#/components/responses/Problem"

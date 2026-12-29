@@ -27,9 +27,12 @@
   vendors are untrusted, so characters that could make a link or mention somebody are replaced.
 - Sent outside the scan loop, with a timeout and a few retries. A stopped Apprise never delays a scan.
 - A test button on the Settings page reports whether Apprise accepted the message. It tries the address and tag in the form, without saving them.
-- **The address can be changed in the app** (Decided), and is stored in the database, as it is. An administrator can so make the server send a
-  message to any address. It can hold a password, so only administrators see it (Decided), and no log line or backup ever has it. Saving it empty
-  turns notifications off.
+  If it fails, the page only says so, and the log says why (Decided): the reason tells which services the server can reach.
+- **The address can be changed in the app** (Decided), and is stored in the database, as it is. It must end with `/notify/` and a key, below any path,
+  without a query, encoded characters or `..`, and redirects aren't followed (Decided). An administrator, who is anybody without a sign-in, could
+  otherwise make the server send requests to its other services. An address that was saved before this rule is still used, but has to be changed with
+  the next change of these settings. It can hold a password, so only administrators see it (Decided), and no log line or backup ever has it. Saving it
+  empty turns notifications off.
 
 ## Log
 

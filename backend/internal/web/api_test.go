@@ -233,6 +233,18 @@ func TestBackupAPI(t *testing.T) {
 	}
 }
 
+func TestOneRestoreAtATime(t *testing.T) {
+	s := newSite(t)
+	backup := s.ask("GET", "/api/backup", "", 200)
+	s.api.restoring.Lock()
+	if got := s.ask("POST", "/api/restore", backup, 409); !strings.Contains(got, "another restore is already running") {
+		t.Errorf("got %s", got)
+	}
+	s.api.restoring.Unlock()
+	s.ask("POST", "/api/restore", `{"format":"other"}`, 400) // one that fails doesn't stop the next
+	s.ask("POST", "/api/restore", backup, 200)
+}
+
 func TestBadRequests(t *testing.T) {
 	s := newSite(t)
 	for _, test := range []struct {

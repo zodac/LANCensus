@@ -82,8 +82,8 @@ func (s *Store) UpdateNotifications(ctx context.Context, c NotificationChanges) 
 
 // CheckNotifications refuses settings that can't work.
 func CheckNotifications(n config.Notifications) error {
-	if n.URL != "" && !config.ValidAddress(n.URL) {
-		return InvalidError("the address must be a full one starting with http:// or https://")
+	if n.URL != "" && !config.ValidAppriseAddress(n.URL) {
+		return InvalidError("the address " + config.AppriseForm)
 	}
 	if n.OfflineHours < 1 || n.OfflineHours > config.LongestOffline {
 		return InvalidError(fmt.Sprintf("the hours must be a whole number from 1 to %d", config.LongestOffline))

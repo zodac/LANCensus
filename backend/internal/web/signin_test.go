@@ -277,8 +277,11 @@ func TestActionsAreLogged(t *testing.T) {
 	const test = `{"url":"http://user:hunter2@apprise/notify/key","tag":"home"}`
 	do("a", "POST", "/api/notifications/test", test, "level=INFO", `"Sent a test notification"`, "tag=home", "by=Zoe")
 	s.notifier.failure = errors.New("apprise answered 403 Forbidden")
-	do("a", "POST", "/api/notifications/test", test, "level=ERROR", `"A test notification wasn't sent"`, "tag=home",
+	failed := do("a", "POST", "/api/notifications/test", test, "level=ERROR", `"A test notification wasn't sent"`, "tag=home",
 		`error="apprise answered 403 Forbidden"`, "by=Zoe")
+	if want := `{"error":"the test notification was unsuccessful, see the logs for more details"}`; strings.TrimSpace(failed) != want {
+		t.Errorf("got %s, want %s", failed, want)
+	}
 	if strings.Contains(logged.String(), "hunter2") || strings.Contains(logged.String(), "notify/key") {
 		t.Errorf("the log has the notification address: %s", logged.String())
 	}

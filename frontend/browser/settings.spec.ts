@@ -30,6 +30,7 @@ test("the notification settings can be changed, and tested", async ({ page }) =>
     for (const option of options) {
         await expect(option).toBeDisabled()
     }
+    await expect(page.getByLabel("Apprise address")).toHaveAttribute("placeholder", "http://apprise.example.com:8000/notify/key")
     await page.getByLabel("Apprise address").fill("apprise:8000")
     for (const option of options) {
         await expect(option).toBeEnabled()
@@ -40,7 +41,7 @@ test("the notification settings can be changed, and tested", async ({ page }) =>
     await page.getByLabel("Hours offline").fill("48")
     await page.getByLabel("Apprise tag").fill("network")
     await save.click()
-    await expect(page.getByRole("alert")).toHaveText("The address must be a full one starting with http:// or https://")
+    await expect(page.getByRole("alert")).toHaveText("The address must look like http://apprise.example.com:8000/notify/key")
     expect(problems.splice(0)).toHaveLength(1) // the browser logs the refused request
     await page.getByLabel("Apprise address").fill("http://127.0.0.1:1/notify/secret")
     await page.getByRole("button", { name: "Send a test" }).click() // before it is saved

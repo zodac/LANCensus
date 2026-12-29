@@ -17,7 +17,10 @@ import (
 
 const timeout = 30 * time.Second // Apprise answers only after passing the message on
 
-var client = &http.Client{Timeout: timeout}
+// A redirect could lead to any address, and not only to an Apprise server's.
+var client = &http.Client{
+	Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
 
 // send sends a message once. The address can hold a password, so no error or log line repeats it.
 func send(ctx context.Context, to config.Notifications, m Message, appURL string) error {

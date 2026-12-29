@@ -339,6 +339,17 @@ func TestStrangersCantFillTheLog(t *testing.T) {
 	if got := logged.String(); !strings.Contains(got, "refused a sign-in") || len(got) > 3*longestLogged {
 		t.Errorf("logged %d bytes: %.200s", len(got), got)
 	}
+	for range 100 {
+		a.Finish(httptest.NewRecorder(), request)
+	}
+	if got := strings.Count(logged.String(), "refused a sign-in"); got != failuresLogged || strings.Count(logged.String(), "\n") != failuresLogged+1 {
+		t.Errorf("logged %d of 101 failures, in %d lines", got, strings.Count(logged.String(), "\n"))
+	}
+	a.failures.since = time.Now().Add(-failurePeriod)
+	a.Finish(httptest.NewRecorder(), request)
+	if got := strings.Count(logged.String(), "refused a sign-in"); got != failuresLogged+1 {
+		t.Errorf("a minute later, logged %d failures", got)
+	}
 }
 
 func TestExchangesAreLimited(t *testing.T) {
