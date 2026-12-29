@@ -52,23 +52,20 @@ devices, and stores uptime stats for each. You can name and categorise devices, 
 
 ## Features
 
-- Find devices on your network using `ARP`
-- One entry for each MAC address instead of each IP, and you can merge entries (such as a laptop's Wi-Fi and Ethernet) into one device
-- Name devices automatically, if your DNS server knows their name, or optionally by asking them using `mDNS`
-- Highlight new devices until you've confirmed their status
-- Point out devices that use a randomised MAC address, which may be a device that you already have
+- Finds devices on your network using `ARP`
+- Ability to merge entries (such as a laptop's Wi-Fi and Ethernet) into one device
 - Add labels to your devices, for device types, owners, and rooms
 - Uptime stats for all devices
 - Notifications sent through [Apprise](https://github.com/caronc/apprise-api) for new devices, devices going offline, and other options
-- Trigger Wake-on-LAN or a port scan for a device, or scan the ports of all devices at once
 - Show a device's details, photos and documents from [Homebox](https://homebox.software)
 - OIDC and password authentication
+- Name devices automatically, if your DNS server knows their name, or optionally by asking them using `mDNS`
+- Point out devices that use a randomised MAC address, which may be a device that you already have
+- Trigger Wake-on-LAN or a port scan for a device, or scan the ports of all devices at once
 
 ### Device List
 
 Search for devices by name, MAC address, IP address, DNS name or vendor, and filter by status, device type, owner, room or network.
-Clicking a label in the list also filters by it, and **Clear filters** removes the search and every such filter.
-The address of the page has them too, so you can bookmark or share what you see.
 
 <p align="center">
   <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/devices-phone.png" alt="The list of devices on a phone" width="260">
@@ -81,11 +78,10 @@ Each device has its own page, showing details like its MAC/IP addresses, device 
 ports. Click a name, vendor, label or note to change it, or the pencil beside it. Each change is saved when you click the save icon
 or leave the field.
 
-A device without a name is shown by its DNS name, such as `laptop.lan`, if your DNS server has one. A name that you enter is always used instead.
+A device without a name is shown by its DNS name, such as `laptop.lan`, if your DNS server has one. You can set your own name instead too.
 
 Many home routers don't know these names. Set `ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES` to `true` to also ask the devices themselves, using `mDNS`. Many
-Apple devices, TVs, printers and NAS devices answer with a name such as `iPad.local`. A Linux machine usually needs `avahi-daemon`.
-These names aren't links, as your DNS server doesn't know them.
+Apple devices, TVs, printers and NAS devices answer with a name such as `iPad.local`, while a Linux machine usually needs `avahi-daemon`.
 
 <p align="center">
   <picture>
@@ -107,22 +103,17 @@ counted.
 #### Randomised MAC Addresses
 
 Many smartphones and laptops use a randomised MAC address for privacy. The vendor of such a device isn't known, and if its address changes, the
-next scan lists it as a new device.
-
-New devices with a randomised MAC address have a violet bar and icon in the device list, and an explanation on their own page. LANCensus can't tell
-which device it is, so check whether it's one that you already have:
+next scan lists it as a new device. New devices with a randomised MAC address are highlighted with a violet bar. LANCensus can't tell which device it
+is, so check whether it's one that you already have:
 
 - If it is, click **Merge with…** on its page, search for the other device, and choose which entry should be the 'master'. The device you keep now
   lists all MAC addresses and merges the uptime, and the other is deleted.
 - If it isn't, mark it as `Known` to remove the highlight.
 
-If the same device keeps coming back as new, you may turn off the randomised (or "private") address for your home network in that device's Wi-Fi
-settings.
-
 ### Port Scans
 
 For each device, you may scan it for open TCP ports from its page (or scan all online devices in the **Settings** page). Port scans are not scheduled,
-and must be run manually. After a scan, the device's page briefly shows which ports opened or closed since the last one.
+and must be run manually.
 
 ### Labels
 
@@ -185,9 +176,10 @@ show:
 - A photo gallery
 - Manuals, receipts and other documents
 
-These replace the **Notes** panel of the device. The device list has an **Inventory** column with the name of each entry, which links to it in Homebox.
+These replace the **Notes** panel of the device. The device list has an **Inventory** column with the name of each entry, which links to it in
+Homebox.
 
-To set it up, with Homebox v0.27.0 or later:
+To set it up, with Homebox (v0.27.0 or later):
 
 1. Create an API key in your Homebox profile (please review [the risk](#the-risk-of-the-api-key) first)
 2. Set the [variables](#inventory-variables) in your Compose file, and restart LANCensus:
@@ -201,29 +193,17 @@ To set it up, with Homebox v0.27.0 or later:
 3. Choose the fields and their order under **Settings > Homebox**
 4. Open a device, click **Link to an item…** and search for it
 
-If a reverse proxy asks for a login in front of Homebox, let `/api/v1/` through without it. Homebox still checks the key.
-
-LANCensus keeps a copy of each linked item. If it is more than 7 days old when somebody opens the device's page, the item is read again. **Refresh**
-does so at once. If Homebox can't be reached, the old copy stays, and the log has the reason. Everybody who can see a device in LANCensus also sees
-the chosen fields and the photos, without signing in to Homebox.
-
-Only small versions of the photos are copied, and only if Homebox has them. Without them, each visit loads the full photos from Homebox, and they are
-missing while it is down. For photos from before Homebox v0.20, use **Create Missing Thumbnails** in Homebox's tools, and then **Refresh** in
-LANCensus.
-
-The [API](#api) has the link and the copied details of a device's item. An [export](#export-and-import) only has the ID of the item, so that an
-import can link the device again, and a [database dump](#database-dump) also has the copies. None of them has the API key.
+LANCensus keeps a copy of each linked item. If it is more than 7 days old when somebody opens the device's page, the item is read again, or you can
+click **Refresh** to force a re-sync. Please note that 'Viewers' in LANCensus can see device pages, including fields from Homebox. Documents (such as
+receipts) are not shown.
 
 ##### The Risk of the API Key
 
-LANCensus only ever reads from Homebox, but Homebox has no read-only API keys yet, so the key itself can also change and delete things.
+LANCensus only ever reads from Homebox, but Homebox has no read-only API keys yet, so the key itself can technically change and delete things.
 
-The key is never stored in the database, shown in the app or logged. As an environment variable, though, anybody who can run Docker commands on the
-machine can see it with `docker inspect`. To avoid that, mount it as a file, such as a Docker secret, and set `INVENTORY_API_KEY_FILE` to its
-path instead of `INVENTORY_API_KEY`.
-
-To limit the damage, you could invite a second user to your Homebox collection and use a key of theirs, as they don't own the collection. LANCensus
-will move to a read-only key once Homebox offers one.
+The key is never stored in the database, included in exports, shown in the app or logged. As an environment variable, though, anybody who can run
+Docker commands on the machine can see it with `docker inspect`. To avoid that, mount it as a Docker secret, and set `INVENTORY_API_KEY_FILE` instead
+of `INVENTORY_API_KEY`.
 
 #### Other Inventory Tools
 
@@ -489,7 +469,8 @@ This can be used as a backup to OIDC if your IdP/reverse proxy is down.
 
 ### Reverse Proxy
 
-The [full example Compose file](doc/docker-compose-example-full.yml) has the settings for Traefik in Docker, commented out, which are also a guide for other proxies.
+The [full example Compose file](doc/docker-compose-example-full.yml) has the settings for Traefik in Docker, commented out, which are also a guide for
+other proxies.
 
 If this application is behind a reverse proxy, set `APP_URL` to its address for LANCensus, and `HOST` so that LANCensus listens for the proxy alone:
 
