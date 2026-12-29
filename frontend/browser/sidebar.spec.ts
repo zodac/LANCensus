@@ -48,6 +48,8 @@ test("the sidebar collapses to its icons, and stays so", async ({ page }) => {
     const heights = async (): Promise<unknown[]> => await sidebar.locator(".brand, .network, progress, .links a, .version .logo")
         .evaluateAll(parts => parts.map(part => [part.getBoundingClientRect().top, part.getBoundingClientRect().height]))
     const before = await heights()
+    // Also while its width changes, when the words are wider than it: no scrollbar below them (the browser of the tests hides those)
+    await expect(sidebar).toHaveCSS("overflow-x", "hidden")
     expect((await collapse.boundingBox())?.x).toBe(179)
     await collapse.click()
     await expect.poll(width).toBe(64)
