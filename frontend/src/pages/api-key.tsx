@@ -1,29 +1,13 @@
 // The key that scripts use the API with. There is one, and only administrators see it.
 import { createSignal, Show, type JSX } from "solid-js"
 import { post } from "../api"
+import { copyText } from "../clipboard"
 import { createAction, FormDialog, LoadedPanel } from "../parts"
 
 const path = "/api/api-key"
 
 interface Key {
     key: string // empty: none was made yet
-}
-
-// Browsers only have the clipboard of today over https, and the app is often used without.
-async function copy(text: string): Promise<void> {
-    if (window.isSecureContext) {
-        await navigator.clipboard.writeText(text)
-        return
-    }
-    const field = document.createElement("textarea")
-    field.value = text
-    document.body.append(field)
-    field.select()
-    const copied = document.execCommand("copy") // deprecated, but there is no other way over http
-    field.remove()
-    if (!copied) {
-        throw new Error("The browser didn't copy it: show the key, and copy it by hand")
-    }
 }
 
 function RegenerateDialog(props: { onSubmit(): Promise<void>, onClose(): void }): JSX.Element {
@@ -58,7 +42,7 @@ function KeyForm(props: { initial: string }): JSX.Element {
                 <button type="button" class="either" onClick={() => setShown(now => !now)}>
                     <span classList={{ unseen: shown() }}>Show</span><span classList={{ unseen: !shown() }}>Hide</span>
                 </button>
-                <button type="button" disabled={busy()} onClick={() => void run(async () => { await copy(key()); return "API key copied to clipboard" })}>Copy</button>
+                <button type="button" disabled={busy()} onClick={() => void run(async () => { await copyText(key()); return "API key copied to clipboard" })}>Copy</button>
                 <button type="button" class="danger" disabled={busy()} onClick={() => setAsking(true)}>Regenerate</button>
             </Show>
             <Outcome />

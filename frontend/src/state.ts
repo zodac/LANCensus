@@ -2,9 +2,11 @@
 import { batch, createMemo, createRoot, createSignal } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { get, post, setSignedOut, signedOut, SignedOutError, type AppStatus, type Device, type DeviceType, type Label, type Me } from "./api"
+import { listAddress, readAddress } from "./address"
 import { arrange, drawnColumns, usualColumns, type ColumnChoice } from "./columns"
 import { pageSizes, usualPageSize, type Column, type Filters, type Sort } from "./devices"
-import { messageOf } from "./format"
+import { count, messageOf } from "./format"
+import { onReturn } from "./router"
 import { remember, remembered } from "./storage"
 
 // APP_TITLE: the server puts it into the page
@@ -176,8 +178,9 @@ export async function act(action: () => Promise<void>, ...parts: Part[]): Promis
     await refresh(...parts)
 }
 
-// Starts a scan, or joins the one that is running, and waits for its end.
-export async function scanNow(): Promise<void> {
+// Starts a scan, or joins the one that is running, and waits for its end. Answers with what it found, or "" if it failed, which shows elsewhere.
+export async function scanNow(): Promise<string> {
+    const listed = new Set(state.devices.map(device => device.id))
     setScanning(true)
     await act(async () => {
         const before = (await get<AppStatus>("/api/status")).lastScan
@@ -188,6 +191,12 @@ export async function scanNow(): Promise<void> {
         }
     }, "devices", "status")
     setScanning(false)
+    const working = (state.status?.targets ?? []).filter(target => target.error === "")
+    if (actionProblem() !== "" || refreshProblem() !== "" || working.length === 0) {
+        return ""
+    }
+    const fresh = state.devices.filter(device => !device.known && !listed.has(device.id)).length
+    return `${count(working.reduce((sum, target) => sum + target.found, 0), "device")} answered, ${fresh === 0 ? "none" : String(fresh)} new`
 }
 
 // ── The list's search, filters, sort, columns and pages. They outlive a visit to another page, and all but the search and the page a visit to the app ──
@@ -223,8 +232,12 @@ function rememberedView(): View {
     }
 }
 
-const [view, setView] = createSignal(rememberedView())
-export const [query, changeQuery] = createSignal("")
+// An address with filters wins over what the browser remembers, which only changes once somebody changes the view.
+const opened = location.pathname === "/" ? readAddress(location.search) : { filters: anyFilters, query: "" }
+const isFiltered = listAddress(opened) !== "/"
+
+const [view, setView] = createSignal({ ...rememberedView(), ...isFiltered ? { filters: opened.filters } : {} })
+export const [query, changeQuery] = createSignal(opened.query)
 export const [page, setPage] = createSignal(1)
 
 export function setQuery(text: string): void {
@@ -271,3 +284,19 @@ export function changeView(change: { filters?: Partial<Filters>, sort?: Sort, co
     })
     remember(VIEW_KEY, JSON.stringify(next))
 }
+
+// The address of the list as it is now.
+export function currentAddress(): string {
+    return listAddress({ filters: filters(), query: query() })
+}
+
+// The list as it was at that point of the browser's history. Its page of the list stays, unless something else was filtered.
+onReturn(() => {
+    if (location.pathname === "/") {
+        const then = readAddress(location.search)
+        if (listAddress(then) !== currentAddress()) {
+            setQuery(then.query)
+            changeView({ filters: then.filters })
+        }
+    }
+})

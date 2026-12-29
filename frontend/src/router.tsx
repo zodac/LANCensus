@@ -1,17 +1,50 @@
 // The address bar decides which page is shown. The server knows the same addresses (backend/internal/web/ui.go).
-import { createSignal, type JSX, type ParentProps } from "solid-js"
+import { batch, createSignal, type JSX, type ParentProps } from "solid-js"
 
 const [path, setPath] = createSignal(location.pathname)
 export { path }
 
+// Counts the pages that were opened, also the same one again.
+const [visits, setVisits] = createSignal(0)
+export { visits }
+
+let returning: (() => void) | undefined
+
+// For the browser's own back and forward. Whoever keeps something in the address reads it again then, before the page shows.
+export function onReturn(read: () => void): void {
+    returning = read
+}
+
 window.addEventListener("popstate", () => {
-    setPath(location.pathname)
+    batch(() => {
+        returning?.()
+        setPath(location.pathname)
+    })
 })
 
 export function navigate(to: string): void {
-    history.pushState(null, "", to)
-    setPath(to)
+    history.pushState({ from: path() }, "", to)
+    batch(() => {
+        setPath(to)
+        setVisits(count => count + 1)
+    })
     window.scrollTo(0, 0)
+}
+
+// Changes what the address says about the page that is open, without a step in the browser's history.
+export function describePage(to: string): void {
+    if (to !== location.pathname + location.search) {
+        history.replaceState(history.state, "", to)
+    }
+}
+
+// Back to the device list. If this page was opened from it, by going back in the history, so that the browser scrolls to where it was.
+function returnToList(): void {
+    if ((history.state as { from?: string } | null)?.from === "/") {
+        history.back()
+    } else {
+        navigate("/")
+    }
 }
 
 // The address of a device's page.
@@ -24,14 +57,18 @@ export function deviceId(address: string): number | undefined {
     return id === undefined ? undefined : Number(id)
 }
 
-type LinkProps = ParentProps<{ to: string, class?: string, current?: boolean, label?: string, tip?: string }>
+type LinkProps = ParentProps<{ to: string, class?: string, current?: boolean, label?: string, tip?: string, back?: boolean }>
 
-// An ordinary link, except that a plain click doesn't load the whole app again.
+// An ordinary link, except that a plain click doesn't load the whole app again. back: to the device list, where it was.
 export function Link(props: LinkProps): JSX.Element {
     const follow = (event: MouseEvent): void => {
         if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
             event.preventDefault()
-            navigate(props.to)
+            if (props.back === true) {
+                returnToList()
+            } else {
+                navigate(props.to)
+            }
         }
     }
     return (

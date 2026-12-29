@@ -73,7 +73,7 @@ test("a click on a device's label filters the list by it, and doesn't open the d
     await expect(names).toHaveText(["Radio 1"])
     await label("Radio 1", "Attic").click()
     await expect(page.getByRole("button", { name: "Room: Attic" })).toBeVisible()
-    await expect(page).toHaveURL(/\/$/)
+    await expect(page).toHaveURL(/\/\?deviceType=\d+&owner=\d+&room=\d+$/)
 
     // One button takes the search and every menu back, but not the tab
     const clear = page.getByRole("button", { name: "Clear filters" })
@@ -100,7 +100,7 @@ test("a click on a device's label filters the list by it, and doesn't open the d
     await page.reload()
     await expect(page.getByRole("button", { name: /^Room: / })).toHaveCount(0)
     await label("Radio 1", "Attic").click()
-    await expect(page).toHaveURL(/\/$/)
+    await expect(page).toHaveURL(/\/\?show=offline&search=Radio\+1$/)
     expect(await page.evaluate(() => localStorage.getItem("lancensus.view"))).toBeNull()
 })
 

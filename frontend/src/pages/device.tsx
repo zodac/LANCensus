@@ -1,9 +1,9 @@
 import { createEffect, createMemo, createSignal, For, on, Show, type JSX } from "solid-js"
 import { change, deviceApi, get, post, type Device, type Label, type Mac, type Uptime } from "../api"
-import { deviceTypeOf, displayName, hasSeveralAddresses, labelOptions, linkedDnsName, ownerOf, randomisedText, roomOf, scannedDnsName, scannedVendors, shortMacs, unnamedText, vendorsOf } from "../devices"
+import { deviceTypeOf, displayName, hasSeveralAddresses, labelOptions, linkedDnsName, mainMac, ownerOf, randomisedText, roomOf, scannedDnsName, scannedVendors, shortMacs, unnamedText, vendorsOf } from "../devices"
 import { exact, lasting, macText, messageOf } from "../format"
 import { Icon } from "../icons"
-import { AddressLink, Ago, createAction, DeviceTypeIcon, FormDialog, LabelPill, NamedAddress, Problem, StatusPill, type Action } from "../parts"
+import { AddressLink, Ago, CopyButton, createAction, DeviceTypeIcon, FormDialog, LabelPill, NamedAddress, Problem, StatusPill, type Action } from "../parts"
 import { devicePage, Link, navigate } from "../router"
 import { mayEdit, refresh, state } from "../state"
 import { percentText } from "../uptime"
@@ -77,7 +77,9 @@ function LabelChoices(props: PartProps): JSX.Element {
 function AddressFact(props: PartProps): JSX.Element {
     const field = createTextField(props, "dnsName")
     const ip = (small: boolean): JSX.Element => (
-        <Show when={props.device.ip !== ""} fallback={<span>None yet</span>}><AddressLink ip={props.device.ip} class={small ? "small" : ""} /></Show>
+        <Show when={props.device.ip !== ""} fallback={<span>None yet</span>}>
+            <span class="with-copy"><AddressLink ip={props.device.ip} class={small ? "small" : ""} /><CopyButton of="IP address" text={props.device.ip} /></span>
+        </Show>
     )
     const typed = (small: boolean): JSX.Element => <InPlace label="DNS name" field={field} placeholder={scannedDnsName(props.device) || "Add a DNS name"} small={small} />
     // Only as it was at first, so that the field stays where it is while somebody types
@@ -91,7 +93,7 @@ function AddressFact(props: PartProps): JSX.Element {
                 <Pencil of="DNS name" field={field} />
             </dt>
             <dd class="address-lines">
-                <Show when={editing()} fallback={<Show when={linkedDnsName(props.device) !== ""} fallback={ip(false)}><NamedAddress ip={props.device.ip} name={linkedDnsName(props.device)} /></Show>}>
+                <Show when={editing()} fallback={<Show when={linkedDnsName(props.device) !== ""} fallback={ip(false)}><NamedAddress ip={props.device.ip} name={linkedDnsName(props.device)} copy /></Show>}>
                     <Show when={named()} fallback={ip(false)}>{typed(false)}<Show when={props.device.ip !== ""}>{ip(true)}</Show></Show>
                 </Show>
             </dd>
@@ -205,7 +207,7 @@ function Header(props: HeaderProps): JSX.Element {
     return (
         <section class="panel">
             <div class="device-header">
-                <Link to="/" class="back" label="Back to the devices" tip="Back to the devices"><Icon name="arrow-left" /></Link>
+                <Link to="/" back class="back" label="Back to the devices" tip="Back to the devices"><Icon name="arrow-left" /></Link>
                 <DeviceTypeIcon deviceType={deviceTypeOf(props.device, state.deviceTypes)} />
                 <div class="grow">
                     <div class="name-line">
@@ -239,7 +241,10 @@ function Header(props: HeaderProps): JSX.Element {
                 <AddressFact device={props.device} save={save} />
                 <div>
                     <dt>MAC address</dt>
-                    <dd class="mono">{shortMacs(props.device)}</dd>
+                    <dd class="mono with-copy">
+                        {shortMacs(props.device)}
+                        <Show when={mainMac(props.device)}>{shown => <CopyButton of="MAC address" text={macText(shown().mac)} />}</Show>
+                    </dd>
                 </div>
                 <VendorFact device={props.device} save={save} />
                 <Show when={props.device.onlineSince} fallback={<div><dt>Last seen</dt><dd><Ago time={props.device.lastSeen} /></dd></div>}>

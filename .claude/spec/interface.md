@@ -12,9 +12,10 @@
   above the open sidebar, beside the logo, to close it again. Its icon turns by a quarter, clockwise to open and back to close (Decided), except where
   the browser asks for reduced motion.
 - **Top bar:** devices online out of the total, a "new" count, **Scan now**, a button for dark or light mode, and the signed-in user with a
-  sign-out menu. On a narrow phone **Scan now** is only its icon. A failed scan shows below it on every page. So does a server that can't be
-  reached, with a countdown to the next try: the request of every minute, or 5 seconds later while the app is starting (Decided). It scrolls
-  away with the page (Decided).
+  sign-out menu. On a narrow phone **Scan now** is only its icon. Beside it, what a scan that was asked for found, such as "30 devices answered, 1
+  new", fades after 10 seconds. On a phone it takes the place of the counts meanwhile, so that nothing moves (Decided). A failed scan shows below it
+  on every page. So does a server that can't be reached, with a countdown to the next try: the request of every minute, or 5 seconds later while the
+  app is starting (Decided). It scrolls away with the page (Decided).
 - **Moving between pages:** the devices, labels, settings and API open with the animation of a [device's page](#device-page), but shorter (Decided).
 - **Tooltips** are the app's own everywhere, in 15 pixels, as the browser's are small, and missing on a phone and from the keyboard (Decided). They
   show under the mouse and on the keyboard's focus. Text that is cut short in the list or on a device's page, also in a field or menu, always has
@@ -32,14 +33,16 @@
 
 The home page, from top to bottom:
 
-1. Tiles for total (with how many are unknown, if any), online, offline and new. They follow the search and menus, but not the tabs.
+1. Tiles for total (with how many are unknown, if any), online, offline and new. They follow the search and menus, but not the tabs. A click on one
+   does the same as the tab, with total as all (Decided).
 2. A row of controls, which wraps in a narrow window: tabs for all, online, offline and new, of which one is chosen at a time, and whose background
    slides to the next; search, in the name, MACs, IPs, DNS names and vendor only (Decided); and menus for device type, owner, room and scan target.
    They only offer what some device has, and one with a single choice beside "All" isn't shown, and filters nothing (Decided): the only network, or
    "No owner" if no device has one. Several values can be chosen in each, which shows devices with any of them (Decided). While the search or a menu
    is in use, a yellow **Clear filters** after them empties them all (Decided), but leaves the tab. Then **Add device**. On a phone the search, the
    menus and **Clear filters** are hidden until a **Filter** button beside the tabs is pressed, which also shows how many of them are in use, and
-   **Add device** is a plus sign on the same line. On a narrow phone **Filter** is only its icon.
+   **Add device** is a plus sign on the same line. On a narrow phone **Filter** is only its icon. **Clear filters** never moves the table when it
+   appears (Decided): where it would need another line, **Add device** is a plus sign, or the search and menus always have a line of their own.
 3. The table. The **Device Name** column holds the device type's icon, the name (or the DNS name, cut short if it is long, or "Unnamed device"), a
    "New" badge and the MAC in small monospaced text ("+1" if there are more, and an icon if it is [randomised](#randomised-macs)). Then device type,
    owner and room as coloured pills (Decided), IP, with
@@ -54,6 +57,10 @@ The home page, from top to bottom:
    these are, and buttons for the pages before and after. Once a page of 50 or 100 has them all, only that size stays, to go back. The browser
    remembers the size, like the filters, the sorting and the columns. Another search, filter, sorting or size starts at the first page. The server
    still sends every device, as the search, tiles and sorting need them all: pages only limit what the browser draws.
+
+The address has the search, the tab and what the menus chose (Decided), such as `/?show=offline&room=2`, so that a view can be bookmarked or shared.
+It wins over what the browser remembers. Labels are in it by their ID, and one that no longer exists filters nothing. Filtering adds no step to the
+browser's history, and going back in it restores what was filtered then. The sorting, columns and pages aren't in it.
 
 The table's header stays at the top of the window while the page scrolls past the table (Decided).
 
@@ -83,7 +90,9 @@ fit from 1280 pixels, for which the vendor is the first to be cut short, with th
 without a DNS name above it. In a narrower window it scrolls inside its panel. The columns are as wide as the longest text of all devices needs, also
 of those that are filtered out or on another page. They only change when somebody resizes them, the table is opened again, or the window's size does
 (Decided), and not with a page, a filter or a refresh: what got longer meanwhile wraps or is cut short. One invisible row does that, whose cells have
-the few widest texts of their column. A phone has the same columns and menu, and the page itself never scrolls sideways.
+the few widest texts of their column. A phone has the same columns and menu, and the page itself never scrolls sideways. As the
+status is out of sight there, a dot before the name shows it (Decided): green, a grey ring, or a dotted one if it is unknown, with the word on a
+tap.
 
 ## Device page
 
@@ -91,7 +100,8 @@ It opens with a short animation, except where the browser asks for reduced motio
 
 1. A header panel: icon, name, and on the same line status, "New" or "Known", device type, owner and room (Decided), with small boxes for IP, MAC,
    vendor, last seen or how long it is online, and 30-day uptime. The vendor is the typed one, with the scanned one small below it (Decided), or
-   otherwise each different one of its MACs, or "Unknown". Before the icon is an arrow back to the device list (Decided).
+   otherwise each different one of its MACs, or "Unknown". Before the icon is an arrow back to the device list (Decided), to where it was scrolled if
+   the device was opened from there. A button copies the IP and another the MAC that is shown, and is a tick for 2 seconds (Decided).
 2. Panels below, all on one page without tabs: **Uptime** (percentages, which choose the period of the bars below them. The bars differ in height, but
    their legend only in colour (Decided). It has only what the bars show (Decided), and unknown is a gap), **Addresses** (each MAC with its IP on each
    target, DNS name if it has one, first and last seen, and **Split**. Only for a device with several IPs, or several MACs, which could otherwise not
@@ -112,8 +122,8 @@ It opens with a short animation, except where the browser asks for reduced motio
    labels **Notifications** is green with a bell, or red with a crossed-out one if the device is muted. That one is left out without an Apprise
    address. The status can't be changed. The empty name field shows what the device is called without one. The empty vendor field shows the scanned
    one. So does the one of the DNS name, which is above the IP, or beside the box's label if there is none yet. The boxes are all as high as the one
-   with the most lines, and none is kept free (Decided). A green "Saved" beside **Delete** fades after 10 seconds (Decided). A viewer sees none of the
-   pencils or missing labels.
+   with the most lines, and none is kept free, but on a phone, with one on each line, each is only as high as it needs (Decided). A green "Saved"
+   beside **Delete** fades after 10 seconds (Decided). A viewer sees none of the pencils or missing labels.
 4. **Delete**, a red trash can (Decided), asks without a dialog (Decided): **Confirm**, in the same red, and **Cancel** take its place and that of
    "Saved". **Cancel** covers all of **Delete**, so that a double click deletes nothing. **Confirm** then returns to the list. On a phone they are
    above the name, which can wrap.
@@ -129,8 +139,8 @@ It opens with a short animation, except where the browser asks for reduced motio
   its first sentence, without the advice to merge (Decided). So it is for a viewer, who can't.
 - **Merge with…** beside the text opens a dialog to search and choose the other device, and then which one stays: a known one, unless somebody chooses
   otherwise. It opens the page of the one that stayed. The app suggests no device (Decided), as it can't tell reliably which one it is.
-  The device's own name is violet in the title (Decided). The list scrolls, and has pages of 25. Each device has its IP and one MAC, with "+1" if there
-  are more, as in the device list.
+  The device's own name is violet in the title (Decided). The list scrolls, and has pages of 25. Each device has its IP and one MAC, with "+1" if
+  there are more, as in the device list.
 
 ## Labels page
 

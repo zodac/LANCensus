@@ -68,6 +68,7 @@ devices, and stores uptime stats for each. You can name and categorise devices, 
 
 Search for devices by name, MAC address, IP address, DNS name or vendor, and filter by status, device type, owner, room or network.
 Clicking a label in the list also filters by it, and **Clear filters** removes the search and every such filter.
+The address of the page has them too, so you can bookmark or share what you see.
 
 <p align="center">
   <img src="https://github.com/zodac/LANCensus/releases/download/readme-assets/devices-phone.png" alt="The list of devices on a phone" width="260">

@@ -56,11 +56,11 @@ test("a refresh loses neither an edit in progress nor the filters", async ({ pag
     await pick(page, "Device type", "Phone")
     await expect(page.getByRole("button", { name: /^Scan target/ })).toHaveCount(0) // there is only one
     await page.getByLabel("Search devices").fill("ac/dc")
-    await page.getByRole("button", { name: "Offline" }).click()
+    await page.getByRole("button", { name: "Offline", exact: true }).click()
     await expect(page.locator("tbody tr:visible")).toHaveCount(1)
     await page.reload()
     await expect(page.getByRole("button", { name: "Device type: Phone" })).toBeVisible()
-    await expect(page.getByRole("button", { name: "Offline" })).toHaveAttribute("aria-pressed", "true")
+    await expect(page.getByRole("button", { name: "Offline", exact: true })).toHaveAttribute("aria-pressed", "true")
     await expect(page.locator("tbody tr:visible")).toHaveCount(1)
 })
 
@@ -348,7 +348,7 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
     await pretendToBe(page, { name: "Zoë", role: "viewer" })
     const [first] = await devices(request)
     // Every button that is left. The user menu is a <summary>
-    const allowed = /^(All.*|Online|Offline|New|Device.*|Owner|Room|IP address.*|Vendor|Status|Uptime.*|Last seen|Columns|\d+ new|Menu|Collapse the sidebar|Dark mode|Show only .+|(24 hours|\d+ days)\s+.+)$/
+    const allowed = /^(All.*|(Total|Online|Offline|New)\s+\d+(\s+\d+ unknown)?|Online|Offline|New|Copy .+|Device.*|Owner|Room|IP address.*|Vendor|Status|Uptime.*|Last seen|Columns|\d+ new|Menu|Collapse the sidebar|Dark mode|Show only .+|(24 hours|\d+ days)\s+.+)$/
     for (const path of ["/", `/devices/${String(first?.id)}`]) {
         await page.goto(path)
         await expect(page.locator("main .panel").first()).toBeVisible()
@@ -356,7 +356,7 @@ test("a viewer finds nothing that changes anything", async ({ page, request }) =
         for (const button of await page.getByRole("button").all()) {
             const label = await button.getAttribute("aria-label") ?? ""
             // A label in the list only filters it
-            expect(label === "Dark mode" || label.startsWith("Show only ") ? label : await button.innerText(), path).toMatch(allowed)
+            expect(label === "Dark mode" || /^(Show only|Copy) /.test(label) ? label : await button.innerText(), path).toMatch(allowed)
         }
         await expect(page.getByRole("checkbox")).toHaveCount(0)
     }

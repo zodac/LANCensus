@@ -9,6 +9,7 @@
 .tile {
     position: relative;
     display: grid;
+    text-align: left;
 }
 
 .tile .number {
@@ -72,7 +73,7 @@
 
 .search {
     position: relative;
-    flex: 1 1 200px;
+    flex: 1 1 150px;
 }
 
 .search .icon {
@@ -197,6 +198,76 @@
 
 .add-button .icon {
     display: none;
+}
+
+/* The search and menus are on a line of their own where "Clear filters" would otherwise start one, and move the table. Before that "Add device" is
+   only a plus sign. A fourth menu needs more room. A phone has a layout of its own (narrow.css) */
+.controls-box {
+    container-type: inline-size;
+}
+
+@media (width > 800px) {
+    @container (1030px <= width < 1100px) {
+        .controls:not(.every-menu) .add-button {
+            display: grid;
+            place-items: center;
+            width: 36px;
+            padding: 0;
+        }
+
+        .controls:not(.every-menu) .add-button .icon {
+            display: block;
+        }
+
+        .controls:not(.every-menu) .add-word {
+            display: none;
+        }
+    }
+
+    @container (1180px <= width < 1250px) {
+        .every-menu .add-button {
+            display: grid;
+            place-items: center;
+            width: 36px;
+            padding: 0;
+        }
+
+        .every-menu .add-button .icon {
+            display: block;
+        }
+
+        .every-menu .add-word {
+            display: none;
+        }
+    }
+
+    @container (width < 1030px) {
+        .controls:not(.every-menu) .add-button {
+            margin-left: auto;
+        }
+
+        .controls:not(.every-menu) .filters {
+            display: flex;
+            flex: 1 1 100%;
+            flex-wrap: wrap;
+            gap: 8px;
+            order: 1;
+        }
+    }
+
+    @container (width < 1180px) {
+        .every-menu .add-button {
+            margin-left: auto;
+        }
+
+        .every-menu .filters {
+            display: flex;
+            flex: 1 1 100%;
+            flex-wrap: wrap;
+            gap: 8px;
+            order: 1;
+        }
+    }
 }
 
 .filter-button.active {
@@ -555,6 +626,25 @@ td.ip .mono {
     border: 1px solid var(--border);
     border-radius: 8px;
     color: var(--quiet);
+}
+
+/* Filled, or only a ring, as colour is never the only sign */
+.status-dot {
+    display: none;
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--quiet);
+    border-radius: 50%;
+}
+
+.status-dot.online {
+    border-color: var(--online);
+    background: var(--online);
+}
+
+.status-dot.unknown {
+    border-style: dotted;
 }
 
 .name-line {

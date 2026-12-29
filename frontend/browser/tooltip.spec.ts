@@ -128,7 +128,7 @@ test.describe("with a finger", () => {
         await row(page).locator("td.owner .pill").tap()
         await expect(page.getByRole("button", { name: "Filter, 1 in use" })).toBeVisible()
         await expect(tooltip(page)).toBeHidden()
-        await expect(page).toHaveURL(/\/$/)
+        await expect(page).toHaveURL(/\/\?owner=\d+$/)
         await row(page).locator("td.vendor").tap()
         await expect(tooltip(page)).toBeHidden()
         await expect(page).toHaveURL(/\/devices\/\d+$/)

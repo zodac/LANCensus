@@ -7,7 +7,7 @@ import { DeviceList } from "./pages/device-list"
 import { DevicePage } from "./pages/device"
 import { Labels } from "./pages/labels"
 import { Settings } from "./pages/settings"
-import { CloseButton } from "./parts"
+import { CloseButton, createAction } from "./parts"
 import { deviceId, Link, navigate, path } from "./router"
 import { signedOut } from "./api"
 import { SignIn } from "./pages/sign-in"
@@ -76,10 +76,11 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
 
 function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
     const showNew = (): void => {
+        navigate("/") // first, or the page before it in the history would change
         setQuery("")
         changeView({ filters: { ...anyFilters, tab: "new" } })
-        navigate("/")
     }
+    const { run, Success } = createAction()
     return (
         <header class="top-bar">
             <button type="button" class="plain menu-button" aria-label="Menu" aria-expanded={props.menuOpen} aria-controls="sidebar" onClick={() => { props.onMenu() }}>
@@ -91,7 +92,8 @@ function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
             </Show>
             <span class="grow" />
             <Show when={mayEdit()}>
-                <button type="button" class="main scan" aria-label={scanning() ? "Scanning…" : "Scan now"} disabled={scanning()} onClick={() => void scanNow()}>
+                <span class="scan-result"><Success /></span>
+                <button type="button" class="main scan" aria-label={scanning() ? "Scanning…" : "Scan now"} disabled={scanning()} onClick={() => void run(scanNow)}>
                     <Icon name="search" /><span class="scan-word">{scanning() ? "Scanning…" : "Scan now"}</span>
                 </button>
             </Show>
@@ -135,7 +137,7 @@ function SessionExpired(): JSX.Element {
             }}
         >
             <h2 id="expired-title">Your session has expired</h2>
-            <a class="button main" href={path()}>Log in</a>
+            <a class="button main" href={path() + location.search}>Log in</a>
         </dialog>
     )
 }

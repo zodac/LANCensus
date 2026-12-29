@@ -2,11 +2,12 @@
 import { createSignal, createUniqueId, For, onCleanup, onMount, Show, type JSX, type ParentProps } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { get, type DeviceType, type Status } from "./api"
+import { copyText } from "./clipboard"
 import { isCustom } from "./colour"
 import type { Option, Page } from "./devices"
 import { ago, exact, messageOf } from "./format"
 import { Icon } from "./icons"
-import { mayEdit, state } from "./state"
+import { mayEdit, setActionProblem, state } from "./state"
 
 export const statusNames: Record<Status, string> = { online: "Online", offline: "Offline", unknown: "Unknown" }
 
@@ -77,12 +78,45 @@ export function AddressLink(props: { ip: string, port?: number, class?: string }
 // A DNS name is whatever the network's DNS says, so it is only a link if it can be a host.
 const HOST = /^[\w-]+(\.[\w-]+)*$/
 
-// A device's DNS name, with its IP small below it, or the one that it has. Both are links.
-export function NamedAddress(props: { ip: string, name: string }): JSX.Element {
+const COPIED_FOR = 2000
+
+// Its icon is a tick for a moment afterwards.
+export function CopyButton(props: { of: string, text: string }): JSX.Element {
+    const [copied, setCopied] = createSignal(false)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    onCleanup(() => { clearTimeout(timer) })
+    const copy = async (): Promise<void> => {
+        setActionProblem("")
+        try {
+            await copyText(props.text)
+            clearTimeout(timer)
+            setCopied(true)
+            timer = setTimeout(() => setCopied(false), COPIED_FOR)
+        } catch (error) {
+            setActionProblem(messageOf(error))
+        }
+    }
     return (
-        <Show when={HOST.test(props.name)} fallback={<Show when={props.ip !== ""}><AddressLink ip={props.ip} /></Show>}>
+        <>
+            <button type="button" class="plain copy" classList={{ copied: copied() }} aria-label={`Copy ${props.of}`} data-tip={`Copy ${props.of}`} onClick={() => void copy()}>
+                <Icon name={copied() ? "check" : "copy"} />
+            </button>
+            <span class="hidden" role="status">{copied() ? "Copied" : ""}</span>
+        </>
+    )
+}
+
+// A device's DNS name, with its IP small below it, or the one that it has. Both are links. copy: with a button to copy the IP.
+export function NamedAddress(props: { ip: string, name: string, copy?: boolean }): JSX.Element {
+    const ip = (small: boolean): JSX.Element => (
+        <Show when={props.copy} fallback={<AddressLink ip={props.ip} class={small ? "small" : ""} />}>
+            <span class="with-copy"><AddressLink ip={props.ip} class={small ? "small" : ""} /><CopyButton of="IP address" text={props.ip} /></span>
+        </Show>
+    )
+    return (
+        <Show when={HOST.test(props.name)} fallback={<Show when={props.ip !== ""}>{ip(false)}</Show>}>
             <a class="dns" data-cut href={`http://${props.name}`} target="_blank" rel="noreferrer">{props.name}</a>
-            <Show when={props.ip !== ""}><AddressLink ip={props.ip} class="small" /></Show>
+            <Show when={props.ip !== ""}>{ip(true)}</Show>
         </Show>
     )
 }

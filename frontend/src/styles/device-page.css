@@ -63,7 +63,8 @@
 }
 
 /* No higher than the smallest text beside it, so that nothing moves when it goes */
-.pencil {
+.pencil,
+.copy {
     display: grid;
     flex: none;
     place-items: center;
@@ -76,11 +77,24 @@
     color: var(--quiet);
 }
 
-.pencil:hover {
+.pencil:hover,
+.copy:hover {
     color: var(--text);
 }
 
-.pencil .icon {
+.copy.copied {
+    color: var(--online);
+}
+
+.with-copy {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.pencil .icon,
+.copy .icon {
     width: 14px;
     height: 14px;
 }

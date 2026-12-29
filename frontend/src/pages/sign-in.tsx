@@ -13,7 +13,8 @@ const problems: Record<string, string> = {
 }
 
 function signInAddress(): string {
-    return `/auth/login?to=${encodeURIComponent(location.pathname)}`
+    const failed = new URLSearchParams(location.search).has("sign-in")
+    return `/auth/login?to=${encodeURIComponent(location.pathname + (failed ? "" : location.search))}`
 }
 
 function PasswordForm(): JSX.Element {
@@ -27,7 +28,9 @@ function PasswordForm(): JSX.Element {
         setProblem("")
         try {
             await change("POST", "/auth/password", { username: username(), password: password() })
-            history.replaceState(null, "", location.pathname) // without the last failure
+            if (new URLSearchParams(location.search).has("sign-in")) {
+                history.replaceState(null, "", location.pathname) // without the last failure
+            }
             await begin()
         } catch (error) {
             setProblem(messageOf(error))

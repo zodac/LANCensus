@@ -5,10 +5,10 @@ import { tracks } from "../columns"
 import { countDevices, deviceTypeOf, displayName, linkedDnsName, mainMac, menuChoices, narrow, ownerOf, pageOf, pageSizes, randomisedText, roomOf, search, shortMacs, sortDevices, UNNAMED, usableFilters, usualPageSize, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
 import { exact } from "../format"
 import { Icon } from "../icons"
-import { Ago, Choice, DeviceTypeIcon, Field, FormDialog, LabelPill, NamedAddress, NewBadge, Pager, StatusPill } from "../parts"
+import { Ago, Choice, DeviceTypeIcon, Field, FormDialog, LabelPill, NamedAddress, NewBadge, Pager, statusNames, StatusPill } from "../parts"
 import { pinHeader } from "../pinned-header"
-import { devicePage, Link, navigate } from "../router"
-import { act, anyFilters, changeView, columns, filters, mayEdit, page, pageSize, query, refresh, setPage, setQuery, shownColumns, sort, state } from "../state"
+import { describePage, devicePage, Link, navigate, visits } from "../router"
+import { act, anyFilters, changeView, columns, currentAddress, filters, mayEdit, page, pageSize, query, refresh, setPage, setQuery, shownColumns, sort, state } from "../state"
 import { textWidth } from "../text-width"
 import { lessMotion } from "../theme"
 import { DeleteDialog } from "./delete-dialog"
@@ -33,24 +33,25 @@ const menus: Array<{ menu: Menu, label: string, all: string }> = [
     { menu: "target", label: "Scan target", all: "All networks" },
 ]
 
-function Tile(props: { label: string, value: number, class?: string, hint?: string }): JSX.Element {
+// Does the same as the tab
+function Tile(props: { label: string, tab: Tab, value: number, class?: string, hint?: string }): JSX.Element {
     return (
-        <div class="panel tile">
+        <button type="button" class="panel tile" aria-pressed={filters().tab === props.tab} onClick={() => { changeView({ filters: { tab: props.tab } }) }}>
             <span class="quiet">{props.label}</span>
             <span class={`number ${props.class ?? ""}`}>{props.value}</span>
             <Show when={props.hint}><span class="quiet hint">{props.hint}</span></Show>
-        </div>
+        </button>
     )
 }
 
 function Tiles(props: { devices: Device[] }): JSX.Element {
     const counts = createMemo(() => countDevices(props.devices))
     return (
-        <div class="tiles">
-            <Tile label="Total" value={counts().total} hint={counts().unknown > 0 ? `${String(counts().unknown)} unknown` : undefined} />
-            <Tile label="Online" value={counts().online} class="text-online" />
-            <Tile label="Offline" value={counts().offline} class="quiet" />
-            <Tile label="New" value={counts().new} class={counts().new > 0 ? "text-new" : "quiet"} />
+        <div class="tiles" role="group" aria-label="Totals">
+            <Tile label="Total" tab="all" value={counts().total} hint={counts().unknown > 0 ? `${String(counts().unknown)} unknown` : undefined} />
+            <Tile label="Online" tab="online" value={counts().online} class="text-online" />
+            <Tile label="Offline" tab="offline" value={counts().offline} class="quiet" />
+            <Tile label="New" tab="new" value={counts().new} class={counts().new > 0 ? "text-new" : "quiet"} />
         </div>
     )
 }
@@ -106,8 +107,10 @@ function Controls(props: { active: number, choices: Record<Menu, Option[]>, onAd
             changeView({ filters: { ...anyFilters, tab: filters().tab } })
         })
     }
+    // Where they need a line of their own depends on how many there are (styles/device-list.css)
+    const every = (): boolean => menus.every(({ menu }) => props.choices[menu].length > 0)
     return (
-        <div class="controls">
+        <div class="controls-box"><div class="controls" classList={{ "every-menu": every() }}>
             <Tabs />
             <button
                 type="button" class="filter-button" aria-expanded={open()} aria-controls={id} classList={{ active: props.active > 0 }}
@@ -133,10 +136,10 @@ function Controls(props: { active: number, choices: Record<Menu, Option[]>, onAd
             </div>
             <Show when={mayEdit()}>
                 <button type="button" class="main add-button" aria-label="Add device" data-tip="Add device" onClick={() => { props.onAdd() }}>
-                    <Icon name="plus" /><span class="wide">Add device</span>
+                    <Icon name="plus" /><span class="add-word">Add device</span>
                 </button>
             </Show>
-        </div>
+        </div></div>
     )
 }
 
@@ -161,6 +164,8 @@ function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?
     const cells: Record<Column, () => JSX.Element> = {
         device: () => (
             <>
+                {/* Only on a phone, where the status is out of sight */}
+                <span class={`status-dot ${props.device.status}`} role="img" aria-label={statusNames[props.device.status]} data-tip={statusNames[props.device.status]} data-tap />
                 <DeviceTypeIcon deviceType={deviceType()} />
                 <div>
                     <div class="name-line">
@@ -362,6 +367,10 @@ export function DeviceList(): JSX.Element {
         if (tickAll) {
             tickAll.indeterminate = tickedHere() > 0 && !allTicked()
         }
+    })
+    createEffect(() => {
+        visits() // a link to the list has none of it
+        describePage(currentAddress())
     })
     const close = (): void => {
         setDialog(undefined)

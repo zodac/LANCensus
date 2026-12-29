@@ -150,8 +150,19 @@
         padding: 8px 6px;
     }
 
-    td .device-icon {
+    td .device-icon,
+    .add-word {
         display: none;
+    }
+
+    /* In place of that icon, as the status itself is out of sight */
+    .status-dot {
+        display: block;
+    }
+
+    td.device,
+    .hidden-row td.device > div {
+        gap: 8px;
     }
 
     /* Two lines for most, as the table scrolls anyway */
@@ -182,6 +193,32 @@
 
     .scan-word {
         display: none;
+    }
+}
+
+/* What a scan found takes the place of the counts for a moment */
+@media (width <= 480px) {
+    .top-bar:has(.scan-result span:not(:empty)) :is(.online-count, .pill.new, .grow) {
+        display: none;
+    }
+
+    .scan-result {
+        flex: 1;
+        font-size: 12px;
+        line-height: 1.3;
+        text-align: left;
+    }
+
+    /* Takes no room, but isn't gone, or a screen reader wouldn't tell of what appears in it */
+    .top-bar:not(:has(.scan-result span:not(:empty))) .scan-result {
+        position: absolute;
+    }
+}
+
+/* One box on each line, so none has to be as high as another beside it */
+@media (width <= 409px) {
+    .facts {
+        grid-auto-rows: auto;
     }
 }
 
