@@ -198,3 +198,53 @@ test("ticking a row moves nothing, and Escape unticks all without a ring", async
         }
     }
 })
+
+test("a slash goes to the search, and Escape empties it", async ({ page }) => {
+    for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 800 }]) {
+        await page.setViewportSize(size)
+        await page.goto("/")
+        await expect(page.locator("tbody:not(.hidden-row) tr").first()).toBeVisible()
+        const box = page.getByLabel("Search devices")
+        await page.keyboard.press("/")
+        await expect(box).toBeFocused()
+        await expect(box).toHaveValue("")
+        await page.keyboard.type("a/b")
+        await expect(box).toHaveValue("a/b")
+        await page.keyboard.press("Escape")
+        await expect(box).toHaveValue("")
+        await expect(box).toBeFocused()
+    }
+    // Not behind a dialog
+    await page.getByRole("button", { name: "Add device" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).focus()
+    await page.keyboard.press("/")
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Add", exact: true })).toBeFocused()
+})
+
+test("Shift and a click ticks and unticks every row between", async ({ page, request }) => {
+    const ids: number[] = []
+    for (const end of ["1", "2", "3", "4", "5"]) {
+        ids.push((await (await request.post("/api/devices", { data: { mac: `00:11:22:00:00:E${end}`, name: `Range ${end}` } })).json() as FoundDevice).id)
+    }
+    try {
+        await page.goto("/?search=range")
+        const boxes = page.locator("tbody:not(.hidden-row) tr").getByRole("checkbox")
+        await expect(boxes).toHaveCount(5)
+        const states = (): Promise<boolean[]> => boxes.evaluateAll(all => all.map(box => (box as HTMLInputElement).checked))
+        // Without one before it, it is a click like any other
+        await boxes.nth(3).click({ modifiers: ["Shift"] })
+        expect(await states()).toEqual([false, false, false, true, false])
+        await boxes.nth(1).click({ modifiers: ["Shift"] })
+        expect(await states()).toEqual([false, true, true, true, false])
+        await boxes.nth(2).click({ modifiers: ["Shift"] })
+        expect(await states()).toEqual([false, false, false, true, false])
+        // Beside the box, on its label
+        await page.locator("tbody:not(.hidden-row) .tick label").nth(4).click({ modifiers: ["Shift"], position: { x: 2, y: 2 } })
+        expect(await states()).toEqual([false, false, true, true, true])
+        expect(await page.evaluate(() => getSelection()?.isCollapsed)).toBe(true)
+    } finally {
+        for (const id of ids) {
+            await request.delete(`/api/devices/${String(id)}`)
+        }
+    }
+})

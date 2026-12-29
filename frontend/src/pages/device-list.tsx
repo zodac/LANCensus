@@ -107,6 +107,26 @@ function Controls(props: { active: number, choices: Record<Menu, Option[]>, onAd
             changeView({ filters: { ...anyFilters, tab: filters().tab } })
         })
     }
+    // Not in a field, where it is a character like any other. On a phone it shows the search first
+    const onSlash = (event: KeyboardEvent): void => {
+        const typing = (event.target as Element).matches("input:not([type=checkbox]), textarea, select")
+        if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || typing || hasOverlay()) {
+            return
+        }
+        event.preventDefault() // or it is typed in the search, and Firefox opens a search of its own
+        setOpen(true)
+        searchBox?.focus()
+        searchBox?.select()
+    }
+    document.addEventListener("keydown", onSlash)
+    onCleanup(() => { document.removeEventListener("keydown", onSlash) })
+    // Not every browser does this itself
+    const onSearchKey = (event: KeyboardEvent): void => {
+        if (event.key === "Escape" && !event.isComposing) {
+            event.preventDefault()
+            setQuery("")
+        }
+    }
     // Where they need a line of their own depends on how many there are (styles/device-list.css)
     const every = (): boolean => menus.every(({ menu }) => props.choices[menu].length > 0)
     return (
@@ -121,7 +141,10 @@ function Controls(props: { active: number, choices: Record<Menu, Option[]>, onAd
             <div id={id} class="filters" classList={{ open: open() }}>
                 <label class="search">
                     <Icon name="search" />
-                    <input ref={searchBox} type="search" data-cut placeholder="Search devices by name, MAC, IP, or Vendor…" aria-label="Search devices" value={query()} onInput={event => setQuery(event.currentTarget.value)} />
+                    <input
+                        ref={searchBox} type="search" data-cut placeholder="Search devices by name, MAC, IP, or Vendor…" aria-label="Search devices" aria-keyshortcuts="/"
+                        value={query()} onInput={event => setQuery(event.currentTarget.value)} onKeyDown={onSearchKey}
+                    />
                 </label>
                 <For each={menus}>
                     {({ menu, label, all }) => (
@@ -141,6 +164,11 @@ function Controls(props: { active: number, choices: Record<Menu, Option[]>, onAd
             </Show>
         </div></div>
     )
+}
+
+// A dialog or menu that is open has the keyboard to itself
+function hasOverlay(): boolean {
+    return document.querySelector("dialog[open], [popover=auto]:popover-open") !== null
 }
 
 type OnFilter = (menu: Menu, id: number) => void
@@ -208,18 +236,38 @@ function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?
     return <>{cells[props.column]()}</>
 }
 
-function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean): void, onFilter: OnFilter }): JSX.Element {
+function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean, range: boolean): void, onFilter: OnFilter }): JSX.Element {
     const open = (event: MouseEvent): void => {
         const onControl = (event.target as Element).closest("a, button, input, label") !== null
         if (!onControl && getSelection()?.isCollapsed !== false) {
             navigate(devicePage(props.device.id))
         }
     }
+    let shift = false
+    // Before the box changes. Firefox doesn't tick it for a Shift+click on the label around it
+    const click = (event: MouseEvent): void => {
+        shift = event.shiftKey
+        if (shift && !(event.target instanceof HTMLInputElement)) {
+            event.preventDefault()
+            props.onTick(!props.ticked, true)
+        }
+    }
+    // Shift would select the text between the rows
+    const press = (event: MouseEvent): void => {
+        if (event.shiftKey) {
+            event.preventDefault()
+        }
+    }
     return (
         <tr onClick={open} classList={{ ticked: props.ticked, randomised: !props.device.known && mainMac(props.device)?.randomised === true }}>
             <td class="tick">
                 <Show when={mayEdit()}>
-                    <label><input type="checkbox" checked={props.ticked} aria-label={`Select ${displayName(props.device)}`} onChange={event => { props.onTick(event.currentTarget.checked) }} /></label>
+                    <label onMouseDown={press} onClick={click}>
+                        <input
+                            type="checkbox" checked={props.ticked} aria-label={`Select ${displayName(props.device)}`}
+                            onChange={event => { props.onTick(event.currentTarget.checked, shift) }}
+                        />
+                    </label>
                 </Show>
             </td>
             <For each={shownColumns()}>{column => <td class={column}><Cell device={props.device} column={column} labels={state} onFilter={props.onFilter} /></td>}</For>
@@ -338,14 +386,14 @@ export function DeviceList(): JSX.Element {
     // Only those that the filters show, so that nothing they hide is ever deleted. They can be on several pages, to merge two that are far apart
     const selected = createMemo(() => shown().filter(device => ticked().has(device.id)))
 
-    const tick = (id: number, on: boolean): void => {
-        const next = new Set(ticked())
-        if (on) {
-            next.add(id)
-        } else {
-            next.delete(id)
-        }
-        setTicked(next)
+    let lastTicked: number | undefined
+    // range: also every row from the one before it, if that is still on this page
+    const tick = (id: number, on: boolean, range: boolean): void => {
+        const here = current().items.map(device => device.id)
+        const [from, to] = [here.findIndex(one => one === lastTicked), here.indexOf(id)]
+        const ids = range && from >= 0 ? here.slice(Math.min(from, to), Math.max(from, to) + 1) : [id]
+        lastTicked = id
+        setTicked(on ? new Set([...ticked(), ...ids]) : new Set([...ticked()].filter(one => !ids.includes(one))))
     }
     // Not by the only choice, which has no menu to take it back, and that every device has anyway
     const filterBy = (menu: Menu, id: number): void => {
@@ -376,12 +424,13 @@ export function DeviceList(): JSX.Element {
         setDialog(undefined)
     }
     const clear = (): void => {
+        lastTicked = undefined
         setTicked(new Set<number>())
     }
     // Not the Escape that closes a dialog or menu, or empties the search
     const onEscape = (event: KeyboardEvent): void => {
         const target = event.target as Element
-        if (event.key !== "Escape" || target.matches("input[type=search]") || document.querySelector("dialog[open], [popover=auto]:popover-open")) {
+        if (event.key !== "Escape" || target.matches("input[type=search]") || hasOverlay()) {
             return
         }
         clear()
@@ -417,7 +466,7 @@ export function DeviceList(): JSX.Element {
                     </thead>
                     <tbody>
                         <For each={current().items}>
-                            {device => <Row device={device} ticked={ticked().has(device.id)} onTick={on => { tick(device.id, on) }} onFilter={filterBy} />}
+                            {device => <Row device={device} ticked={ticked().has(device.id)} onTick={(on, range) => { tick(device.id, on, range) }} onFilter={filterBy} />}
                         </For>
                     </tbody>
                     <SizingRow />
