@@ -37,13 +37,12 @@
         max-width: 120px;
     }
 
-    /* Above the open sidebar, to close it again. A phone's browser would draw its own highlight over everything */
+    /* Above the open sidebar, to close it again */
     .menu-button {
         position: relative;
         z-index: 4;
         display: grid;
         padding: 6px;
-        -webkit-tap-highlight-color: transparent;
     }
 
     .menu-button .icon {

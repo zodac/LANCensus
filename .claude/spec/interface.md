@@ -195,4 +195,5 @@ The page fades to the other theme (Decided), except where the browser asks for r
 - The font is Chivo, with Chivo Mono for addresses, so the app looks the same on every device. Every zero has a slash, to tell it from an O.
   Both are built in: all Latin letters in weights 400 to 700, about 85 KB. Other scripts use the system's font. `generate_fonts.sh` makes the
   files, as the ready-made web versions have no slashed zero.
-- Everything works from the keyboard with a visible focus outline, and text meets WCAG AA contrast.
+- Everything works from the keyboard with a visible focus outline, and text meets WCAG AA contrast. A tap shows no highlight of the browser's own
+  (Decided).

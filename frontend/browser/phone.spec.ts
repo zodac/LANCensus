@@ -30,7 +30,9 @@ test("a phone never scrolls sideways, and has a menu", async ({ page, request })
     await expect(link).toBeHidden()
     const button = page.getByRole("button", { name: "Menu" })
     const turned = async (): Promise<string> => await button.locator(".icon").evaluate(icon => getComputedStyle(icon).rotate)
-    await expect(button).toHaveCSS("-webkit-tap-highlight-color", "rgba(0, 0, 0, 0)") // the browser would draw it over the open menu
+    // The browser would draw its own highlight over what is tapped
+    expect(await page.locator("body *").evaluateAll(all => all.filter(one =>
+        getComputedStyle(one).getPropertyValue("-webkit-tap-highlight-color") !== "rgba(0, 0, 0, 0)").map(one => one.outerHTML))).toEqual([])
     expect(await turned()).toBe("none")
     await button.click()
     await expect(link).toBeVisible()
