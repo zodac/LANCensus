@@ -155,7 +155,7 @@ func TestInventoryCopyIsKeptForAWeek(t *testing.T) {
 		t.Errorf("after 8 days without Homebox got %+v", got)
 	}
 	s.ask("GET", "/api/devices/1/inventory/photos/"+nasPhoto+"/thumbnail", "", 200)
-	s.ask("POST", "/api/devices/1/inventory/refresh", "", 502)
+	s.ask("POST", "/api/devices/1/inventory/refresh", "", 424)
 	fake.down.Store(false)
 	if got := s.item(); got.Name != "Changed" || got.Problem != "" {
 		t.Errorf("after 8 days got %+v", got)
@@ -296,8 +296,11 @@ func TestInventoryFailuresAreExplained(t *testing.T) {
 		if got := s.item(); got.Problem != want || got.Name != "NAS" {
 			t.Errorf("%d gave %+v", status, got)
 		}
-		if got := s.ask("POST", "/api/devices/1/inventory/refresh", "", 502); !strings.Contains(got, want) {
+		if got := s.ask("POST", "/api/devices/1/inventory/refresh", "", 424); !strings.Contains(got, want) {
 			t.Errorf("%d: a refresh gave %s", status, got)
+		}
+		if got := s.ask("GET", "/api/inventory/items?q=nas", "", 424); !strings.Contains(got, want) {
+			t.Errorf("%d: a search gave %s", status, got)
 		}
 	}
 }
@@ -311,7 +314,7 @@ func TestPhotosAskOnceWhileHomeboxIsDown(t *testing.T) {
 		fake.failed.Store(0)
 		fake.down.Store(true)
 		for range 3 {
-			s.ask("GET", photo, "", 502)
+			s.ask("GET", photo, "", 424)
 		}
 		if got := fake.failed.Load(); got != want {
 			t.Errorf("with %d Homebox was asked %d times, want %d", status, got, want)

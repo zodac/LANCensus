@@ -35,7 +35,7 @@ func (a *API) wakeDevice(r *http.Request, id int64) (int, any, error) {
 		}
 	}
 	if !sent {
-		return 0, nil, problem{http.StatusBadGateway, "the packet couldn't be sent: " + failure}
+		return 0, nil, problem{statusOtherFailed, "the packet couldn't be sent: " + failure}
 	}
 	logAction(r, "Sent a Wake-on-LAN packet", "id", id, "name", device.Name, "macs", macsOf(device))
 	return http.StatusNoContent, nil, nil

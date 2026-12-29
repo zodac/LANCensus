@@ -293,7 +293,7 @@ func TestStatusAndNotifications(t *testing.T) {
 	s.ask("POST", "/api/scan", "", 202)
 	s.ask("POST", "/api/notifications/test", `{}`, 204)
 	s.notifier.failure = errors.New("no")
-	s.ask("POST", "/api/notifications/test", `{}`, 502)
+	s.ask("POST", "/api/notifications/test", `{}`, 424)
 	s.notifier.failure = notify.ErrOff
 	s.ask("POST", "/api/notifications/test", `{}`, 409)
 }

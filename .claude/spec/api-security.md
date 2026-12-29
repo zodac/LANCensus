@@ -3,8 +3,10 @@
 ## API
 
 JSON, under `/api`, compressed unless it is short. Errors have a real status code and `{"error": "..."}`. Reads are `GET`; nothing that changes
-state is. A misspelt field in a request is an error. So is a body that takes longer than a minute to arrive. The browser does the searching,
-filtering, sorting and counting, from the one list of devices.
+state is. When something else failed, such as the inventory, Apprise or a Wake-on-LAN packet, the status is 424 and never a 5xx: a reverse proxy can
+replace a 5xx with a redirect to its status page, and the browser then reports that LANCensus can't be reached. A misspelt field in a request
+is an error. So is a body that takes longer than a minute to arrive. The browser does the searching, filtering, sorting and counting, from the one
+list of devices.
 
 `backend/internal/web/openapi.json` describes all of it, by hand, for the [API page](interface.md#api-page). Change it with the API: the tests compare
 it with every route, and with the requests and answers of the other tests.

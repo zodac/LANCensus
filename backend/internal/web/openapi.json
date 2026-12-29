@@ -189,8 +189,8 @@
               }
             }
           },
-          "502": {
-            "$ref": "#/components/responses/Problem"
+          "424": {
+            "$ref": "#/components/responses/OtherFailed"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -277,8 +277,8 @@
               }
             }
           },
-          "502": {
-            "$ref": "#/components/responses/Problem"
+          "424": {
+            "$ref": "#/components/responses/OtherFailed"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -331,8 +331,8 @@
               }
             }
           },
-          "502": {
-            "$ref": "#/components/responses/Problem"
+          "424": {
+            "$ref": "#/components/responses/OtherFailed"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -390,8 +390,8 @@
               }
             }
           },
-          "502": {
-            "$ref": "#/components/responses/Problem"
+          "424": {
+            "$ref": "#/components/responses/OtherFailed"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -790,8 +790,8 @@
           "204": {
             "description": "Sent"
           },
-          "502": {
-            "$ref": "#/components/responses/Problem"
+          "424": {
+            "$ref": "#/components/responses/OtherFailed"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -1572,8 +1572,8 @@
           "409": {
             "$ref": "#/components/responses/Problem"
           },
-          "502": {
-            "$ref": "#/components/responses/Problem"
+          "424": {
+            "$ref": "#/components/responses/OtherFailed"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -1960,6 +1960,16 @@
       }
     },
     "responses": {
+      "OtherFailed": {
+        "description": "Something that LANCensus depends on failed, such as the inventory, Apprise or the network. The error says what",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
       "Problem": {
         "description": "It failed",
         "content": {

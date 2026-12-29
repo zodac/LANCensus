@@ -60,9 +60,9 @@ func (a *API) linkToItem(device *store.Device) {
 func (a *API) inventoryProblem(err error) error {
 	switch {
 	case errors.Is(err, inventory.ErrUnavailable), errors.Is(err, inventory.ErrNotFound):
-		return problem{http.StatusBadGateway, a.Inventory.Name() + " is unavailable"}
+		return problem{statusOtherFailed, a.Inventory.Name() + " is unavailable"}
 	case errors.Is(err, inventory.ErrUnexpected):
-		return problem{http.StatusBadGateway, a.Inventory.Name() + " response cannot be parsed"}
+		return problem{statusOtherFailed, a.Inventory.Name() + " response cannot be parsed"}
 	default:
 		return err
 	}

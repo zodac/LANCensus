@@ -1,6 +1,6 @@
 // The panel of an inventory, with answers as if there were a Homebox. The Go tests have the real ones.
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import { devices, pretendToBe, watchForProblems } from "./app"
+import { devices, pretendToBe, problems, watchForProblems } from "./app"
 
 watchForProblems()
 
@@ -76,6 +76,19 @@ test("a device can be linked to an item in Homebox, and unlinked", async ({ page
     await panel.getByRole("button", { name: "Unlink" }).click()
     await expect(panel.getByRole("button", { name: "Link to an item…" })).toBeVisible()
     await expect(notes).toBeVisible()
+})
+
+test("a search that fails says why, and doesn't look as if it still searches", async ({ page }) => {
+    await withInventory(page, false)
+    await page.route("**/api/inventory/items?**", async route => {
+        await route.fulfill({ status: 424, json: { error: "Homebox is unavailable" } })
+    })
+    await openDevice(page)
+    await page.locator(".inventory").getByRole("button", { name: "Link to an item…" }).click()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog.getByText("Homebox is unavailable")).toBeVisible()
+    await expect(dialog.getByText("Searching…")).toHaveCount(0)
+    problems.length = 0 // the browser reports the failed request
 })
 
 test("the panel can be collapsed, which the browser remembers", async ({ page }) => {

@@ -98,7 +98,7 @@ function LinkDialog(props: { device: Device, initialQuery: string, onLinked(item
             />
             <Problem text={problem()} />
             <div class="merge-list paged" role="radiogroup" aria-label={`Items in ${tool()}`}>
-                <For each={found()} fallback={<p class="quiet">{found() ? "No matches" : "Searching…"}</p>}>
+                <For each={found()} fallback={<p class="quiet">{found() ? "No matches" : problem() === "" && "Searching…"}</p>}>
                     {item => (
                         <label class="option">
                             <input type="radio" name="item" checked={item.id === chosen()} onChange={() => { setChosen(item.id) }} />

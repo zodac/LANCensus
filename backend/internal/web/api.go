@@ -51,6 +51,10 @@ type API struct {
 	inventoryOutage outage
 }
 
+// statusOtherFailed is for when something that LANCensus depends on failed, such as the inventory. It isn't a 5xx, as a reverse proxy can replace
+// those with its own page or a redirect to one. The browser then loses the reason, and may take LANCensus itself for unreachable.
+const statusOtherFailed = http.StatusFailedDependency
+
 // problem is an error with its own status, whose text is for the user.
 type problem struct {
 	status int
