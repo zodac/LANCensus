@@ -156,3 +156,45 @@ test("no page and no refresh changes the columns' widths, but opening the table 
     await expect(rows.first()).toBeVisible()
     expect(await vendorWidth()).toBeGreaterThan(vendorBefore + 50)
 })
+
+test("ticking a row moves nothing, and Escape unticks all without a ring", async ({ page, request }) => {
+    const ids: number[] = []
+    for (const mac of ["00:11:22:00:00:D1", "00:11:22:00:00:D2"]) {
+        ids.push((await (await request.post("/api/devices", { data: { mac, name: `Ticked ${mac}` } })).json() as FoundDevice).id)
+    }
+    try {
+        for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 800 }, { width: 320, height: 800 }]) {
+            await page.setViewportSize(size)
+            await page.goto("/?search=ticked")
+            const rows = page.locator("tbody:not(.hidden-row) tr")
+            await expect(rows).toHaveCount(2)
+            const places = (): Promise<number[]> => rows.evaluateAll(all => all.map(row => row.getBoundingClientRect().top))
+            const before = await places()
+            const bar = page.getByRole("group", { name: "Selected devices" })
+            const boxes = rows.getByRole("checkbox")
+            await boxes.first().click()
+            await boxes.last().click()
+            await expect(bar).toContainText("2 selected")
+            await expect(bar).toBeInViewport({ ratio: 1 })
+            expect(await places()).toEqual(before)
+
+            // Only the dialog closes
+            await bar.getByRole("button", { name: "Delete" }).click()
+            await expect(page.getByRole("dialog")).toBeVisible()
+            await page.keyboard.press("Escape")
+            await expect(page.getByRole("dialog")).toHaveCount(0)
+            await expect(bar).toContainText("2 selected")
+
+            await boxes.last().click()
+            await page.keyboard.press("Escape")
+            await expect(bar).toHaveCount(0)
+            await expect(rows.locator("input:checked")).toHaveCount(0)
+            await expect(rows.locator("input:focus")).toHaveCount(0)
+            expect(await places()).toEqual(before)
+        }
+    } finally {
+        for (const id of ids) {
+            await request.delete(`/api/devices/${String(id)}`)
+        }
+    }
+})

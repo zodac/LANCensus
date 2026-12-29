@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal, createUniqueId, For, Match, on, onMount, Show, Switch, type JSX } from "solid-js"
+import { batch, createEffect, createMemo, createSignal, createUniqueId, For, Match, on, onCleanup, onMount, Show, Switch, type JSX } from "solid-js"
 import { unwrap } from "solid-js/store"
 import { change, deviceApi, post, type Device, type Label } from "../api"
 import { tracks } from "../columns"
@@ -378,19 +378,25 @@ export function DeviceList(): JSX.Element {
     const clear = (): void => {
         setTicked(new Set<number>())
     }
+    // Not the Escape that closes a dialog or menu, or empties the search
+    const onEscape = (event: KeyboardEvent): void => {
+        const target = event.target as Element
+        if (event.key !== "Escape" || target.matches("input[type=search]") || document.querySelector("dialog[open], [popover=auto]:popover-open")) {
+            return
+        }
+        clear()
+        // Or the box that was clicked gets the keyboard's ring, and still looks selected
+        if (target instanceof HTMLElement && target.matches(".tick input")) {
+            target.blur()
+        }
+    }
+    document.addEventListener("keydown", onEscape)
+    onCleanup(() => { document.removeEventListener("keydown", onEscape) })
     return (
         <>
             <h1 class="hidden">Devices</h1>
             <Tiles devices={found()} />
             <Controls active={active()} choices={choices()} onAdd={() => setDialog("add")} />
-            <Show when={selected().length > 0}>
-                <div class="panel selection" role="group" aria-label="Selected devices">
-                    <span>{selected().length} selected<Show when={elsewhere() > 0}>, {elsewhere()} on other pages</Show></span>
-                    <button type="button" disabled={selected().length < 2} onClick={() => setDialog("merge")}>Merge</button>
-                    <button type="button" class="danger" onClick={() => setDialog("delete")}>Delete</button>
-                    <button type="button" class="plain" onClick={clear}>Clear</button>
-                </div>
-            </Show>
             <div ref={tableBox} class="panel table">
                 <table style={{ "grid-template-columns": tracks(shownColumns(), columns()) }}>
                     <thead>
@@ -421,6 +427,14 @@ export function DeviceList(): JSX.Element {
                 </Show>
             </div>
             <ListPager page={current()} total={shown().length} />
+            <Show when={selected().length > 0}>
+                <div class="panel selection" role="group" aria-label="Selected devices">
+                    <span>{selected().length} selected<Show when={elsewhere() > 0}>, {elsewhere()} on other pages</Show></span>
+                    <button type="button" disabled={selected().length < 2} onClick={() => setDialog("merge")}>Merge</button>
+                    <button type="button" class="danger" onClick={() => setDialog("delete")}>Delete</button>
+                    <button type="button" class="plain" onClick={clear}>Clear</button>
+                </div>
+            </Show>
             <Show when={dialog() === "add"}><AddDialog onClose={close} /></Show>
             <Show when={dialog() === "merge"}><MergeDialog devices={selected()} onDone={clear} onClose={close} /></Show>
             <Show when={dialog() === "delete"}><DeleteDialog devices={selected()} onDone={clear} onClose={close} /></Show>

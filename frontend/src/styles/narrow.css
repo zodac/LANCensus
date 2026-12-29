@@ -72,6 +72,20 @@
         padding: 12px;
     }
 
+    .selection {
+        left: 12px;
+        padding-inline: 12px;
+    }
+
+    /* It can have two lines */
+    .layout:has(.selection) main {
+        padding-bottom: 112px;
+    }
+
+    :root:has(.selection) {
+        scroll-padding-bottom: 112px;
+    }
+
     .tiles {
         gap: 8px;
     }
@@ -274,6 +288,7 @@
     }
 
     .device-page,
+    .selection,
     .to-top {
         animation: none;
     }

@@ -85,6 +85,8 @@ still at 1280 pixels.
 
 "New" means that nobody has confirmed the device yet. Clicking the badge does, and removes it. Ticking rows shows a bar with **Merge** and **Delete**,
 which only ever act on ticked rows that the filters show. These can be on other pages too, which the bar counts. The box in the header ticks one page.
+The bar floats at the bottom of the window, so that it never moves the table. **Escape** unticks everything, unless it closes a dialog or menu, or is
+pressed in the search.
 The table takes the whole width of the window. No column is wider than its longest text, and the uptime gets all that is left (Decided). All columns
 fit from 1280 pixels, for which the vendor is the first to be cut short, with the whole one on hover (Decided). An IP is smaller there, also one
 without a DNS name above it. In a narrower window it scrolls inside its panel. The columns are as wide as the longest text of all devices needs, also

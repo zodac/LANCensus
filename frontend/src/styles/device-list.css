@@ -279,12 +279,31 @@
     display: contents;
 }
 
+/* Over the page's bottom edge, so that ticking a row never moves the table. Beside the button to the top (layout.css) */
 .selection {
+    position: fixed;
+    z-index: 1;
+    right: 76px;
+    bottom: 12px;
+    left: calc(var(--sidebar-shown) + 76px);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 8px 16px;
+    width: fit-content;
+    margin-inline: auto;
+    padding: 6px 16px;
+    border-color: var(--quiet);
+    animation: appear 0.15s;
+}
+
+/* Room to scroll the last row above it */
+.layout:has(.selection) main {
+    padding-bottom: 72px;
+}
+
+:root:has(.selection) {
+    scroll-padding-bottom: 72px; /* or it would cover what the keyboard reaches */
 }
 
 /* In a window too narrow for every column it scrolls, and not the page */
