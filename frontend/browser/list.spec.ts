@@ -216,9 +216,9 @@ test("a slash goes to the search, and Escape empties it", async ({ page }) => {
     }
     // Not behind a dialog
     await page.getByRole("button", { name: "Add device" }).click()
-    await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).focus()
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).focus()
     await page.keyboard.press("/")
-    await expect(page.getByRole("dialog").getByRole("button", { name: "Add", exact: true })).toBeFocused()
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Cancel" })).toBeFocused()
 })
 
 test("Shift and a click ticks and unticks every row between", async ({ page, request }) => {
@@ -246,5 +246,47 @@ test("Shift and a click ticks and unticks every row between", async ({ page, req
         for (const id of ids) {
             await request.delete(`/api/devices/${String(id)}`)
         }
+    }
+})
+
+test("a row opens in a new tab as a link does", async ({ page, context }) => {
+    await page.goto("/")
+    const cell = page.locator("tbody:not(.hidden-row) tr").first().locator("td.status")
+    for (const how of [{ modifiers: ["ControlOrMeta" as const] }, { button: "middle" as const }]) {
+        const opened = context.waitForEvent("page")
+        await cell.click({ ...how, position: { x: 2, y: 2 } })
+        const other = await opened
+        await expect(other).toHaveURL(/\/devices\/\d+$/)
+        await other.close()
+        await expect(page).toHaveURL(/\/$/)
+    }
+    await cell.click({ position: { x: 2, y: 2 } })
+    await expect(page).toHaveURL(/\/devices\/\d+$/)
+})
+
+test("the MAC address of a new device only takes its digits, and gets its colons", async ({ page }) => {
+    await page.goto("/")
+    await page.getByRole("button", { name: "Add device" }).click()
+    const field = page.getByLabel("MAC address", { exact: true })
+    const add = page.getByRole("dialog").getByRole("button", { name: "Add", exact: true })
+    await field.pressSequentially("00g1:1-22zzaabb")
+    await expect(field).toHaveValue("00:11:22:AA:BB")
+    await expect(add).toBeDisabled()
+    const rest = page.locator(".mac-field .rest")
+    await expect(rest).toHaveText(":CC")
+    await field.pressSequentially("ccdd")
+    await expect(field).toHaveValue("00:11:22:AA:BB:CC")
+    await expect(add).toBeEnabled()
+    await expect(rest).toHaveText("")
+    // Each key takes a digit in the end, also beside a colon
+    for (let digit = 0; digit < 12; digit++) {
+        await field.press("Backspace")
+    }
+    await expect(field).toHaveValue("")
+    await field.pressSequentially("001122")
+    await field.press("Home")
+    for (const [key, left] of [["ArrowRight", "00:11:22"], ["ArrowRight", "00:11:22"], ["Delete", "00:11:22"], ["Delete", "00:12:2"], ["f", "00:F1:22"]] as const) {
+        await field.press(key)
+        await expect(field).toHaveValue(left)
     }
 })

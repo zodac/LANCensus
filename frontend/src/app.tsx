@@ -81,6 +81,17 @@ function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
         changeView({ filters: { ...anyFilters, tab: "new" } })
     }
     const { run, Success } = createAction()
+    let userMenu: HTMLDetailsElement | undefined
+    // Before the list sees it, which would untick its devices
+    const onEscape = (event: KeyboardEvent): void => {
+        if (event.key === "Escape" && userMenu?.open === true) {
+            event.preventDefault()
+            userMenu.open = false
+            userMenu.querySelector("summary")?.focus()
+        }
+    }
+    document.addEventListener("keydown", onEscape, true)
+    onCleanup(() => { document.removeEventListener("keydown", onEscape, true) })
     return (
         <header class="top-bar">
             <button type="button" class="plain menu-button" aria-label="Menu" aria-expanded={props.menuOpen} aria-controls="sidebar" onClick={() => { props.onMenu() }}>
@@ -102,7 +113,7 @@ function TopBar(props: { menuOpen: boolean, onMenu(): void }): JSX.Element {
             </button>
             <Show when={me()?.user}>
                 {user => (
-                    <details class="user" onFocusOut={event => {
+                    <details ref={userMenu} class="user" onFocusOut={event => {
                         // Safari gives a clicked button no focus, and closing then would lose the click
                         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) {
                             event.currentTarget.open = false
@@ -171,11 +182,17 @@ function Warnings(): JSX.Element {
     )
 }
 
+const pageNames: Record<string, string> = { "/labels": "Labels", "/settings": "Settings", "/api-docs": "API" }
+
 function pageTitle(): string {
     const id = deviceId(path())
     const device = state.devices.find(one => one.id === id)
     if (device) {
         return `${displayName(device)} · ${appTitle}`
+    }
+    const name = mayEdit() ? pageNames[path()] : undefined // a viewer has none of them
+    if (name !== undefined) {
+        return `${name} · ${appTitle}`
     }
     const fresh = counts().new > 0 ? ` (${count(counts().new, "new device")})` : ""
     return `${appTitle}${fresh}`

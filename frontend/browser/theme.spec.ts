@@ -1,4 +1,4 @@
-// Dark and light mode, in a real browser.
+// The top bar's dark and light mode and user menu, in a real browser.
 import { expect, test, type Locator } from "@playwright/test"
 import { pretendToBe, sidewaysScroll, watchForProblems } from "./app"
 
@@ -59,4 +59,21 @@ test("the page fades to the other theme, except with reduced motion", async ({ p
     expect(await fades()).toBe(false)
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await expect.poll(fades).toBe(true)
+})
+
+test("Escape closes the user menu, and only that", async ({ page }) => {
+    await pretendToBe(page, { name: "Zoë", role: "admin" })
+    await page.goto("/")
+    const box = page.locator("tbody:not(.hidden-row) tr").first().getByRole("checkbox")
+    await box.check()
+    const menu = page.getByLabel("Logged in as Zoë")
+    await menu.click()
+    await expect(page.getByRole("button", { name: "Log out" })).toBeVisible()
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("button", { name: "Log out" })).toBeHidden()
+    await expect(menu).toBeFocused()
+    await expect(box).toBeChecked()
+    await page.keyboard.press("Escape")
+    await expect(box).not.toBeChecked()
 })

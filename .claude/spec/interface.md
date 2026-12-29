@@ -11,12 +11,14 @@
   cut short. Its width changes gradually (Decided). The browser remembers both. On a phone it is hidden behind a menu button instead, which stays
   above the open sidebar, beside the logo, to close it again. Its icon turns by a quarter, clockwise to open and back to close (Decided), except where
   the browser asks for reduced motion.
-- **Top bar:** devices online out of the total, a "new" count, **Scan now**, a button for dark or light mode, and the signed-in user with a
-  sign-out menu. On a narrow phone **Scan now** is only its icon. Beside it, what a scan that was asked for found, such as "30 devices answered, 1
-  new", fades after 10 seconds. On a phone it takes the place of the counts meanwhile, so that nothing moves (Decided). A failed scan shows below it
-  on every page. So does a server that can't be reached, with a countdown to the next try: the request of every minute, or 5 seconds later while the
-  app is starting (Decided). It scrolls away with the page (Decided).
+- **Top bar:** devices online out of the total, a "new" count, **Scan now**, a button for dark or light mode, and the signed-in user with a sign-out
+  menu, which **Escape** closes. On a narrow phone **Scan now** is only its icon. Beside it, what a scan that was asked for found, such as "30
+  devices answered, 1 new", fades after 10 seconds. On a phone it takes the place of the counts meanwhile, so that nothing moves (Decided). A failed
+  scan shows below it on every page. So does a server that can't be reached, with a countdown to the next try: the request of every minute, or 5
+  seconds later while the app is starting (Decided). It scrolls away with the page (Decided).
 - **Moving between pages:** the devices, labels, settings and API open with the animation of a [device's page](#device-page), but shorter (Decided).
+- **The browser's title** is the app's, after the device's name or that of the labels, settings or API page. For the list it has the number of new
+  devices instead.
 - **Tooltips** are the app's own everywhere, in 15 pixels, as the browser's are small, and missing on a phone and from the keyboard (Decided). They
   show under the mouse and on the keyboard's focus. Text that is cut short in the list or on a device's page, also in a field or menu, always has
   one with all of it (Decided), which a tap shows too, unless it is on a button, link, menu or field. A field's shows while it has the focus, until
@@ -87,7 +89,13 @@ still at 1280 pixels.
 which only ever act on ticked rows that the filters show. These can be on other pages too, which the bar counts. The box in the header ticks one page.
 The bar floats at the bottom of the window, so that it never moves the table. **Escape** unticks everything, unless it closes a dialog or menu, or is
 pressed in the search, which it empties. **Shift** and a click on a box does the same to every row from the last box that was clicked, on that page.
+**Ctrl** or **Cmd** and a click on a row, or a middle click, opens the device in a new tab, as on a link.
 **/** goes to the search, except in a field, dialog or menu. The list has no other shortcuts (Decided).
+
+**Add device** asks for a MAC and a name. The MAC's field only takes its 12 digits, and adds the colons and capitals itself, also to one that is
+pasted (Decided). A faint example shows the digits that are still
+to be typed, also after the first ones (Decided). **Add** is disabled until it has them all.
+
 The table takes the whole width of the window. No column is wider than its longest text, and the uptime gets all that is left (Decided). All columns
 fit from 1280 pixels, for which the vendor is the first to be cut short, with the whole one on hover (Decided). An IP is smaller there, also one
 without a DNS name above it. In a narrower window it scrolls inside its panel. The columns are as wide as the longest text of all devices needs, also

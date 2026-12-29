@@ -148,3 +148,12 @@ test("a phone's list shows the status, and a device's boxes are no higher than t
     const heights = await page.locator(".facts > div").evaluateAll(all => all.map(one => one.getBoundingClientRect().height))
     expect(heights[1]).toBeLessThan(heights[0] ?? 0)
 })
+
+test("each page has its name in the browser's title", async ({ page }) => {
+    for (const [path, title] of [["/labels", "Labels · Tom & Jerry"], ["/settings", "Settings · Tom & Jerry"], ["/api-docs", "API · Tom & Jerry"]] as const) {
+        await page.goto(path)
+        await expect(page).toHaveTitle(title)
+    }
+    await page.getByRole("link", { name: "Devices" }).click()
+    await expect(page).toHaveTitle(/^Tom & Jerry/)
+})

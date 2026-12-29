@@ -53,6 +53,33 @@ dialog.expired h2 {
     gap: 4px;
 }
 
+/* The digits that are still to be typed, over the field and where they will be */
+.mac-field {
+    --example: color-mix(in srgb, var(--quiet) 85%, var(--panel)); /* fainter than that no longer meets WCAG AA */
+
+    display: grid;
+    align-items: center;
+}
+
+.mac-field > * {
+    grid-area: 1 / 1;
+}
+
+.mac-field > input::placeholder {
+    color: var(--example);
+}
+
+.mac-field > span {
+    padding: 0 13px; /* the field's, with its border */
+    color: transparent;
+    white-space: pre;
+    pointer-events: none;
+}
+
+.mac-field .rest {
+    color: var(--example);
+}
+
 .buttons {
     display: flex;
     justify-content: flex-end;

@@ -3,7 +3,7 @@ import { unwrap } from "solid-js/store"
 import { change, deviceApi, post, type Device, type Label } from "../api"
 import { tracks } from "../columns"
 import { countDevices, deviceTypeOf, displayName, linkedDnsName, mainMac, menuChoices, narrow, ownerOf, pageOf, pageSizes, randomisedText, roomOf, search, shortMacs, sortDevices, UNNAMED, usableFilters, usualPageSize, vendorsOf, widest, type Column, type Labels, type Menu, type Option, type Page, type Tab } from "../devices"
-import { exact } from "../format"
+import { exact, isWholeMac, typedMac } from "../format"
 import { Icon } from "../icons"
 import { Ago, Choice, DeviceTypeIcon, Field, FormDialog, LabelPill, NamedAddress, NewBadge, Pager, statusNames, StatusPill } from "../parts"
 import { pinHeader } from "../pinned-header"
@@ -237,10 +237,28 @@ function Cell(props: { device: Device, column: Column, labels: Labels, onFilter?
 }
 
 function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean, range: boolean): void, onFilter: OnFilter }): JSX.Element {
+    const onControl = (event: MouseEvent): boolean => (event.target as Element).closest("a, button, input, label") !== null
+    const openTab = (): void => { window.open(devicePage(props.device.id), "_blank", "noopener") }
     const open = (event: MouseEvent): void => {
-        const onControl = (event.target as Element).closest("a, button, input, label") !== null
-        if (!onControl && getSelection()?.isCollapsed !== false) {
+        if (onControl(event)) {
+            return
+        }
+        // As on a link
+        if (event.ctrlKey || event.metaKey) {
+            openTab()
+        } else if (getSelection()?.isCollapsed !== false) {
             navigate(devicePage(props.device.id))
+        }
+    }
+    const openByMiddle = (event: MouseEvent): void => {
+        if (event.button === 1 && !onControl(event)) {
+            openTab()
+        }
+    }
+    // Windows would start to scroll with the mouse
+    const pressMiddle = (event: MouseEvent): void => {
+        if (event.button === 1 && !onControl(event)) {
+            event.preventDefault()
         }
     }
     let shift = false
@@ -259,7 +277,10 @@ function Row(props: { device: Device, ticked: boolean, onTick(ticked: boolean, r
         }
     }
     return (
-        <tr onClick={open} classList={{ ticked: props.ticked, randomised: !props.device.known && mainMac(props.device)?.randomised === true }}>
+        <tr
+            onClick={open} onAuxClick={openByMiddle} onMouseDown={pressMiddle}
+            classList={{ ticked: props.ticked, randomised: !props.device.known && mainMac(props.device)?.randomised === true }}
+        >
             <td class="tick">
                 <Show when={mayEdit()}>
                     <label onMouseDown={press} onClick={click}>
@@ -352,6 +373,8 @@ function ListPager(props: { page: Page<Device>, total: number }): JSX.Element {
     )
 }
 
+const EXAMPLE_MAC = "00:11:22:AA:BB:CC"
+
 function AddDialog(props: { onClose(): void }): JSX.Element {
     const [mac, setMac] = createSignal("")
     const [name, setName] = createSignal("")
@@ -360,10 +383,29 @@ function AddDialog(props: { onClose(): void }): JSX.Element {
         await refresh("devices")
         navigate(devicePage(device.id))
     }
+    const typeMac = (event: InputEvent & { currentTarget: HTMLInputElement }): void => {
+        const field = event.currentTarget
+        const typed = field.value
+        const next = typedMac(typed, field.selectionStart ?? field.value.length)
+        // The Delete key before a colon only took that, which is back: go past it, or the key would be stuck there
+        const stuck = event.inputType === "deleteContentForward" && next.text === mac()
+        setMac(next.text)
+        if (typed !== next.text) {
+            field.value = next.text // also if it is what it was before, which changes nothing for Solid
+            const cursor = next.cursor + (stuck ? 1 : 0)
+            field.setSelectionRange(cursor, cursor)
+        }
+    }
     return (
-        <FormDialog title="Add a device" submit="Add" onSubmit={add} onClose={props.onClose}>
+        <FormDialog title="Add a device" submit="Add" incomplete={!isWholeMac(mac())} onSubmit={add} onClose={props.onClose}>
             <Field label="MAC address">
-                {id => <input id={id} class="mono capitals" required placeholder="00:11:22:AA:BB:CC" autocomplete="off" value={mac()} onInput={event => setMac(event.currentTarget.value)} />}
+                {id => (
+                    <div class="mac-field mono">
+                        <input id={id} class="mono" required placeholder={EXAMPLE_MAC} autocomplete="off" spellcheck={false} value={mac()} onInput={typeMac} />
+                        {/* The browser's placeholder goes with the first digit. This is what is left of it, behind what is typed */}
+                        <Show when={mac() !== ""}><span aria-hidden="true"><span>{mac()}</span><span class="rest">{EXAMPLE_MAC.slice(mac().length)}</span></span></Show>
+                    </div>
+                )}
             </Field>
             <Field label="Name (optional)">
                 {id => <input id={id} maxlength="200" autocomplete="off" value={name()} onInput={event => setName(event.currentTarget.value)} />}
@@ -427,10 +469,10 @@ export function DeviceList(): JSX.Element {
         lastTicked = undefined
         setTicked(new Set<number>())
     }
-    // Not the Escape that closes a dialog or menu, or empties the search
+    // Not the Escape that closes a dialog or menu (the user menu's is prevented), or empties the search
     const onEscape = (event: KeyboardEvent): void => {
         const target = event.target as Element
-        if (event.key !== "Escape" || target.matches("input[type=search]") || hasOverlay()) {
+        if (event.key !== "Escape" || event.defaultPrevented || target.matches("input[type=search]") || hasOverlay()) {
             return
         }
         clear()

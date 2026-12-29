@@ -61,6 +61,19 @@ export function macText(mac: string | undefined): string {
     return mac?.toUpperCase() ?? ""
 }
 
+const MAC_DIGITS = 12
+
+export function isWholeMac(text: string): boolean {
+    return text.replaceAll(":", "").length === MAC_DIGITS
+}
+
+// What a field for a MAC address shows after each change: only its digits, with the colons between them, and where the cursor then is.
+export function typedMac(text: string, cursor: number): { text: string, cursor: number } {
+    const digits = (some: string): string => some.replace(/[^\da-f]/gi, "").slice(0, MAC_DIGITS)
+    const withColons = (some: string): string => macText(some.match(/..?/g)?.join(":"))
+    return { text: withColons(digits(text)), cursor: withColons(digits(text.slice(0, cursor))).length }
+}
+
 export function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error)
 }
