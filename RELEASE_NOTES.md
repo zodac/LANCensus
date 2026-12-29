@@ -6,6 +6,7 @@
 - **Shift** and a click now selects every device between two checkboxes
 - **CTRL** and a click, or a middle click, on a row now opens the device in a new tab
 - The MAC address of a new device now only accepts valid characters, and its colons are added automatically
+- The result of **Scan now** now appears sooner
 
 ## Miscellaneous
 

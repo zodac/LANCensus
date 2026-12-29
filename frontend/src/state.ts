@@ -15,7 +15,9 @@ export const appTitle = document.title
 const LOOK_EVERY = 60_000
 const COMPLETE_EVERY = 15 * 60_000
 const RETRY_EVERY = 5000
-const SCAN_POLL_EVERY = 1000
+const SCAN_POLL_EVERY = 250
+const LONG_SCAN_POLL_EVERY = 500 // for a large network, whose scan takes minutes
+const LONG_SCAN = 10_000
 const STILL_FRESH = 10_000
 
 interface State {
@@ -185,8 +187,9 @@ export async function scanNow(): Promise<string> {
     await act(async () => {
         const before = (await get<AppStatus>("/api/status")).lastScan
         await post("/api/scan", {})
+        const asked = Date.now()
         for (let status: AppStatus | undefined; status === undefined || status.scanning || status.lastScan === before;) {
-            await new Promise(resolve => setTimeout(resolve, SCAN_POLL_EVERY))
+            await new Promise(resolve => setTimeout(resolve, Date.now() - asked < LONG_SCAN ? SCAN_POLL_EVERY : LONG_SCAN_POLL_EVERY))
             status = await get<AppStatus>("/api/status")
         }
     }, "devices", "status")

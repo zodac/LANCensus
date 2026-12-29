@@ -9,7 +9,7 @@ import { Ago, Choice, DeviceTypeIcon, Field, FormDialog, LabelPill, NamedAddress
 import { pinHeader } from "../pinned-header"
 import { describePage, devicePage, Link, navigate, visits } from "../router"
 import { act, anyFilters, changeView, columns, currentAddress, filters, mayEdit, page, pageSize, query, refresh, setPage, setQuery, shownColumns, sort, state } from "../state"
-import { textWidth } from "../text-width"
+import { forgetWidths, rememberedWidth } from "../text-width"
 import { lessMotion } from "../theme"
 import { DeleteDialog } from "./delete-dialog"
 import { MergeDialog } from "./merge-dialog"
@@ -321,12 +321,17 @@ const fontOf = (column: Column): string => `${column === "device" ? "600" : "500
 function SizingRow(): JSX.Element {
     const all = createSnapshot()
     onMount(() => {
-        void Promise.allSettled([fontOf("device"), fontOf("vendor")].map(font => document.fonts.load(font))).then(() => setFontsLoaded(true))
+        void Promise.allSettled([fontOf("device"), fontOf("vendor")].map(font => document.fonts.load(font))).then(() => {
+            if (!fontsLoaded()) {
+                forgetWidths()
+                setFontsLoaded(true)
+            }
+        })
     })
     const drawn = (column: Column, { devices, labels }: Snapshot): JSX.Element => {
         const found = createMemo(() => {
             fontsLoaded() // they are measured again then
-            return widest(devices, column, labels, text => textWidth(text, fontOf(column)))
+            return widest(devices, column, labels, text => rememberedWidth(text, fontOf(column)))
         })
         return <For each={found()}>{device => <div><Cell device={device} column={column} labels={labels} /></div>}</For>
     }
