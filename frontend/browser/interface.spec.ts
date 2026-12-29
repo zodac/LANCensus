@@ -250,6 +250,10 @@ test("the columns keep their widths, whatever the filters hide", async ({ page, 
     await expect(page.getByText("No matches")).toBeVisible()
     expect(await widths()).toEqual(all)
     expect((await page.locator(".hidden-row").boundingBox())?.height).toBe(0)
+    // Only the header's own line is above the message
+    const header = await page.locator("thead").boundingBox()
+    expect((await page.locator(".empty").boundingBox())?.y).toBeCloseTo((header?.y ?? 0) + (header?.height ?? 0), 1)
+    await expect(page.locator(".empty")).toHaveCSS("border-top-width", "0px")
     await request.delete(`/api/devices/${String(added.id)}`)
     await request.delete(`/api/owners/${String(owner.id)}`)
 })
