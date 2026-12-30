@@ -8,7 +8,8 @@ name: Gate and Release
 #   3. the commit is tagged, VERSION is bumped to the next patch and RELEASE_NOTES.md is emptied
 #   4. a GitHub release is created, starting with RELEASE_NOTES.md if it has anything in it. Before 1.0.0 it is a
 #      pre-release
-#   5. the README's screenshots are taken again (readme-assets.yml)
+#   5. the image on Docker Hub is signed, so that anybody can check that it was made here
+#   6. the README's screenshots are taken again (readme-assets.yml)
 #
 # A minor or major release is a hand edit of VERSION, in the push that should carry it.
 #
@@ -95,6 +96,7 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           outputs: type=image,name=zodac/lancensus,push-by-digest=true,name-canonical=true,push=true
+          sbom: true
 
   release:
     name: Release ${{ needs.plan.outputs.version }}
@@ -106,6 +108,7 @@ jobs:
       contents: write # push the commits and the tag
     outputs:
       body: ${{ steps.release_body.outputs.body }}
+      digest: ${{ steps.image.outputs.digest }}
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       PREV_TAG: ${{ needs.plan.outputs.prev_tag }}
@@ -148,11 +151,13 @@ jobs:
 
       # Both platforms are cross-compiled, so this needs no emulation
       - name: Build Docker image, and push it from 1.0.0
+        id: image
         uses: docker/build-push-action@v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: ${{ needs.plan.outputs.stable == 'true' }}
+          sbom: true # a list of the Go modules in the program, in the image
           build-args: |
             BUILD_DATE=${{ steps.source.outputs.build_date }}
             GIT_REVISION=${{ steps.source.outputs.revision }}
@@ -196,6 +201,24 @@ jobs:
           BODY: ${{ needs.release.outputs.body }}
           KIND: ${{ needs.plan.outputs.stable == 'true' && '--latest' || '--prerelease' }}
         run: gh release create "${VERSION}" --verify-tag "${KIND}" --title "v${VERSION}" --notes "${BODY}"
+
+  # There is no key: GitHub vouches for this workflow, and Sigstore gives it a certificate for a few minutes. The digest covers every platform and
+  # the SBOM. GitHub keeps the signature, so this needs no login to Docker Hub
+  sign:
+    name: Sign the image
+    needs: [ plan, release ]
+    if: ${{ needs.plan.outputs.stable == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      attestations: write # store the signature
+      id-token: write # prove to Sigstore which workflow this is
+    steps:
+      - name: Sign the image
+        uses: actions/attest@v4.2.2
+        with:
+          subject-name: docker.io/zodac/lancensus
+          subject-digest: ${{ needs.release.outputs.digest }}
 
   # It needs a wider token scope (read/write/delete) than the push of the image, so it is the most likely to fail
   docker-hub-overview:

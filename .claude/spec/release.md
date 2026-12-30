@@ -9,6 +9,9 @@
   in a commit before the tag, so they never name an image that isn't published. Don't change it by hand with `VERSION`.
 - **Before 1.0.0**, which the owner calls after a review, the GitHub release is a pre-release, and no image is published. From 1.0.0,
   `zodac/lancensus:<version>` and `latest` go to Docker Hub.
+- **The image has an SBOM and is signed** (Decided), from 1.0.0. The SBOM lists the Go modules, but not the packages inside the interface, which
+  can't be seen in the image. `THIRD_PARTY_NOTICES.txt` has those too. The signature is a GitHub attestation of the image's digest, without a key to
+  look after. Its job comes after the tag, so it can be run again.
 - The publish workflow can also be started by hand. It is then a dry run unless told otherwise: it releases nothing, but logs in to Docker Hub and
   pushes the image there without a tag. A push whose last commit has `[skip ci]` in its message starts no release, so that this can come first.
 - **A failed release keeps its version** (Decided). The tag is the last step of the release job, and each thing after it is a job that can be run

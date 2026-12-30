@@ -327,6 +327,21 @@ additional information is sent, and the app is not updated by itself even with t
 
 The example Compose files name a fixed version. To update, change it in the `image` line of `lancensus`, and run `docker compose up -d`.
 
+#### Checking the Image
+
+Each image is signed by the workflow that built it. With the [GitHub CLI](https://cli.github.com), logged in, you can check that an image comes from
+this repository and wasn't replaced on Docker Hub:
+
+```sh
+gh attestation verify oci://docker.io/zodac/lancensus:latest --repo zodac/LANCensus
+```
+
+Versions prior to 1.4.1 weren't signed. The image also holds an SBOM, a list of the Go modules in it, which vulnerability scanners can read:
+
+```sh
+docker buildx imagetools inspect zodac/lancensus:latest --format '{{ json .SBOM }}'
+```
+
 ### Scanning
 
 | Variable                            | Default   | Description                                                      |
