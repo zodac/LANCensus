@@ -28,6 +28,9 @@ const (
 
 	// longestCredit is the most that one answer counts as online for, as with slow schedules it says little about the time until the next.
 	longestCredit = time.Hour
+
+	// alertPause is how long to wait after Apprise couldn't be reached about an offline device. Each scan would otherwise try and log it again.
+	alertPause = time.Hour
 )
 
 // Why a scan runs, for the log.
@@ -52,9 +55,9 @@ type Network interface {
 	Scan(ctx context.Context, target arp.Target) ([]arp.Reply, error)
 }
 
-// Notifier sends a message if the settings want its event, and deals with failures itself.
+// Notifier sends a message if the settings want its event, and logs failures itself. It returns false if the message certainly reached nobody.
 type Notifier interface {
-	Notify(ctx context.Context, event config.Event, m notify.Message)
+	Notify(ctx context.Context, event config.Event, m notify.Message) bool
 }
 
 // Options are the monitor's settings and helpers.
@@ -105,6 +108,7 @@ type Monitor struct {
 	lastScan *time.Time
 	states   []TargetState
 	duration time.Duration // about how long one round of scans takes
+	quiet    time.Time     // until when no device is told about as offline or returned
 }
 
 // New returns a Monitor. Run starts it.
@@ -251,7 +255,7 @@ func (m *Monitor) scanAll(ctx context.Context, kind string) {
 	} else {
 		finished()
 	}
-	m.send(ctx, messages)
+	m.send(ctx, messages, alerts)
 }
 
 // recordFailures stores which targets failed, and returns how many.
@@ -295,14 +299,42 @@ func combine(results []store.Recorded, targets []arp.Target) (store.Recorded, ma
 }
 
 // send passes messages on beside the scan loop, as Apprise can be slow.
-func (m *Monitor) send(ctx context.Context, messages []eventMessage) {
+func (m *Monitor) send(ctx context.Context, messages []eventMessage, alerts []store.Alert) {
 	for _, one := range messages {
-		m.group.Go(func() { m.options.Notifier.Notify(ctx, one.event, one.message) })
+		m.group.Go(func() {
+			if !m.options.Notifier.Notify(ctx, one.event, one.message) && one.event == config.EventOffline {
+				m.unsent(ctx, alerts)
+			}
+		})
+	}
+}
+
+// unsent lets a later scan tell again about the devices that are offline, as nobody heard of them. Also when the app is stopping, so that the
+// next start does.
+func (m *Monitor) unsent(ctx context.Context, alerts []store.Alert) {
+	ids := []int64{}
+	for _, one := range alerts {
+		if !one.Online {
+			ids = append(ids, one.Device)
+		}
+	}
+	m.lock.Lock()
+	m.quiet = time.Now().Add(alertPause)
+	m.lock.Unlock()
+	err := m.limited(context.WithoutCancel(ctx), func(ctx context.Context) error { return m.store.Unsent(ctx, ids) })
+	if err != nil {
+		slog.Error("Couldn't remember that a notification wasn't sent", "error", err)
 	}
 }
 
 // alerts returns the devices to tell about as they are offline or returned, and after how many hours offline that is.
 func (m *Monitor) alerts(ctx context.Context) ([]store.Alert, int) {
+	m.lock.Lock()
+	quiet := time.Now().Before(m.quiet)
+	m.lock.Unlock()
+	if quiet {
+		return nil, 0
+	}
 	var (
 		alerts   []store.Alert
 		settings config.Notifications

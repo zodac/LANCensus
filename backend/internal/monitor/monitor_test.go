@@ -80,8 +80,21 @@ func (f *fakeNetwork) set(change func()) {
 
 type fakeNotifier chan eventMessage
 
-func (f fakeNotifier) Notify(_ context.Context, event config.Event, m notify.Message) {
+func (f fakeNotifier) Notify(_ context.Context, event config.Event, m notify.Message) bool {
 	f <- eventMessage{event, m}
+	return true
+}
+
+// deafNotifier reaches nobody, and counts what it was asked to send.
+type deafNotifier struct{ offline, others atomic.Int32 }
+
+func (d *deafNotifier) Notify(_ context.Context, event config.Event, _ notify.Message) bool {
+	if event == config.EventOffline {
+		d.offline.Add(1)
+	} else {
+		d.others.Add(1)
+	}
+	return false
 }
 
 // summary is a message as "event: title [item, item]".
@@ -662,6 +675,47 @@ func TestAlertMessages(t *testing.T) {
 	want := []string{"offline: NAS is offline [NAS]/devices/1", "returned: 2 devices are back online [02:00:00:00:00:0B, TV]"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q", got)
+	}
+}
+
+// While Apprise can't be reached, an offline device is told about later, and its return isn't news.
+func TestUnsentAlertsAreToldLater(t *testing.T) {
+	network, notifier := &fakeNetwork{replies: answers(1, "192.168.1.2")}, &deafNotifier{}
+	pool := testdb.Empty(t)
+	m, s := newMonitorOn(t, pool, network, func(o *Options) { o.Notifier, o.Missed = notifier, 1 })
+	scan := func(when string, offline int32) {
+		t.Helper()
+		m.scanAll(t.Context(), scheduledScan)
+		m.group.Wait()
+		if got := notifier.offline.Load(); got != offline {
+			t.Errorf("%s: told %d times that it is offline, want %d", when, got, offline)
+		}
+	}
+	scan("online", 0)
+	devices, err := s.Devices(t.Context(), time.Now(), m.Rules())
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := true
+	if err = s.UpdateDevice(t.Context(), devices[0].ID, store.Changes{Known: &known}); err != nil {
+		t.Fatal(err)
+	}
+	network.set(func() { network.replies = nil })
+	if _, err = pool.Exec(t.Context(), `
+		UPDATE device_mac SET first_seen = now() - interval '2 days', last_seen = now() - interval '2 days'`); err != nil {
+		t.Fatal(err)
+	}
+	scan("offline", 1)
+	scan("right after a failure", 1)
+	m.quiet = time.Time{}
+	scan("after the pause", 2)
+
+	m.quiet = time.Time{}
+	others := notifier.others.Load()
+	network.set(func() { network.replies = answers(1, "192.168.1.2") })
+	scan("back online", 2)
+	if got := notifier.others.Load(); got != others {
+		t.Error("it told that a device returned, though nobody knew that it was offline")
 	}
 }
 

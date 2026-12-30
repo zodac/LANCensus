@@ -107,10 +107,41 @@ func TestRetries(t *testing.T) {
 		apprise.failures = failures
 		n := newNotifier(t.Context(), config.Notifications{URL: apprise.URL + "/notify/key", Events: []config.Event{config.EventNew}})
 		n.Notify(t.Context(), config.EventDeleted, Message{Title: "x"}) // not wanted
-		n.Notify(t.Context(), config.EventNew, Message{Title: "x"})
-		if want := min(failures, len(n.waits)) + 1; len(apprise.got) != want {
-			t.Errorf("%d failures: %d attempts, want %d", failures, len(apprise.got), want)
+		sent := n.Notify(t.Context(), config.EventNew, Message{Title: "x"})
+		if want := min(failures, len(n.waits)) + 1; len(apprise.got) != want || sent != (failures <= len(n.waits)) {
+			t.Errorf("%d failures: %d attempts, want %d, and sent is %t", failures, len(apprise.got), want, sent)
 		}
+	}
+}
+
+// One broken service must not make the others repeat a message.
+func TestNoRetriesOnceApprisePassedItOn(t *testing.T) {
+	apprise := newApprise(t)
+	apprise.status = http.StatusFailedDependency
+	n := newNotifier(t.Context(), config.Notifications{URL: apprise.URL + "/notify/key", Events: []config.Event{config.EventNew}})
+	if !n.Notify(t.Context(), config.EventNew, Message{Title: "x"}) || len(apprise.got) != 1 {
+		t.Errorf("%d attempts, want 1", len(apprise.got))
+	}
+}
+
+func TestTimeouts(t *testing.T) {
+	asked, done := make(chan struct{}, 10), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		asked <- struct{}{}
+		<-done
+	}))
+	defer server.Close()
+	defer close(done)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	err := send(ctx, config.Notifications{URL: server.URL + "/notify/key"}, Message{Title: "x"}, "")
+	if !errors.Is(err, errMaybeSent) || len(asked) != 1 {
+		t.Errorf("got %v after %d requests", err, len(asked))
+	}
+	ctx, cancel = context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	if err = send(ctx, config.Notifications{URL: server.URL + "/notify/key"}, Message{Title: "x"}, ""); err == nil || errors.Is(err, errMaybeSent) {
+		t.Errorf("nothing was sent, but got %v", err)
 	}
 }
 

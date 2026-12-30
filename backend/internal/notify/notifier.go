@@ -41,24 +41,29 @@ func New(ctx context.Context, settings func(ctx context.Context) (config.Notific
 // Wait waits for what Deleted left to send, once the app's context has ended.
 func (n *Notifier) Wait() { n.group.Wait() }
 
-// Notify sends a message if its event is wanted. It tries a few times, and logs a final failure, as nobody is waiting for the result.
-func (n *Notifier) Notify(ctx context.Context, event config.Event, m Message) {
+// Notify sends a message if its event is wanted. It tries a few times, but not again once Apprise may have passed the message on to some of its
+// services. It logs a final failure, and returns false if the message certainly reached nobody.
+func (n *Notifier) Notify(ctx context.Context, event config.Event, m Message) bool {
 	settings, err := n.settings(ctx)
 	if err != nil {
 		slog.Error("A notification wasn't sent", "event", event, "error", err)
-		return
+		return false
 	}
 	if !settings.Wants(event) {
-		return
+		return true
 	}
 	for attempt := 0; ; attempt++ {
 		err = send(ctx, settings, m, n.appURL)
 		if err == nil {
-			return
+			return true
+		}
+		if errors.Is(err, errMaybeSent) {
+			slog.Error("A notification wasn't sent to every service", "event", event, "title", m.Title, "error", err)
+			return true
 		}
 		if attempt == len(n.waits) || ctx.Err() != nil {
 			slog.Error("A notification wasn't sent", "event", event, "title", m.Title, "error", err)
-			return
+			return false
 		}
 		slog.Warn("A notification failed, trying again", "event", event, "wait", n.waits[attempt], "error", err)
 		select {

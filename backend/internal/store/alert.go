@@ -68,3 +68,12 @@ func (s *Store) Alerts(ctx context.Context, now time.Time, rules OfflineRules) (
 	}
 	return alerts, nil
 }
+
+// Unsent forgets that devices were told about as offline, as the notification reached nobody. A later call of Alerts returns them again if they
+// are still offline, and one that has returned since isn't told about.
+func (s *Store) Unsent(ctx context.Context, devices []int64) error {
+	if _, err := s.pool.Exec(ctx, "UPDATE device SET offline_alert = 'none' WHERE id = ANY ($1) AND offline_alert = 'sent'", devices); err != nil {
+		return fmt.Errorf("forget unsent notifications: %w", err)
+	}
+	return nil
+}

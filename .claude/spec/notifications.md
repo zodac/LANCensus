@@ -26,6 +26,10 @@
   above them: to the app, and from each MAC to its device's page (Decided), unless the device was deleted. Names, DNS names and
   vendors are untrusted, so characters that could make a link or mention somebody are replaced.
 - Sent outside the scan loop, with a timeout and a few retries. A stopped Apprise never delays a scan.
+- **Not sent again once Apprise may have passed it on** (Decided): when it answers 424, as that also means that only one of its services failed, or
+  not in time. The other services would otherwise repeat the message. So a service that fails for a moment misses it, and the log says so.
+- An `offline` message that certainly reached nobody is sent again after an hour, or at the next start, if the device is still offline (Decided).
+  Until then `returned` waits too. Other messages are lost after the last try.
 - A test button on the Settings page reports whether Apprise accepted the message. It tries the address and tag in the form, without saving them.
   If it fails, the page only says so, and the log says why (Decided): the reason tells which services the server can reach.
 - **The address can be changed in the app** (Decided), and is stored in the database, as it is. It must end with `/notify/` and a key, below any path,
