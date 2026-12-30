@@ -57,7 +57,9 @@ func (f *fakeNetwork) Subnets(string) ([]netip.Prefix, error) {
 }
 
 func (f *fakeNetwork) Scan(_ context.Context, target arp.Target) ([]arp.Reply, error) {
+	f.lock.Lock() // or two that start together could each miss the other
 	f.most.Store(max(f.most.Load(), f.running.Add(1)))
+	f.lock.Unlock()
 	defer f.running.Add(-1)
 	time.Sleep(f.hold)
 	f.scans.Add(1)
