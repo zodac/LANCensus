@@ -69,7 +69,7 @@ jobs:
         run: .github/scripts/plan_release.sh ${FORCE:+"${FORCE}"}
 
   dry-run:
-    name: Build every platform
+    name: 'Dry run: build every platform'
     needs: gate
     if: ${{ inputs.dry-run }}
     runs-on: ubuntu-latest
