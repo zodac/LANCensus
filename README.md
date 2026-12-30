@@ -308,6 +308,8 @@ The full example publishes no port, and gives the database the address `172.16.8
 `APP_LOGO` and `APP_FAVICON` name an image that you mount into the container: SVG, PNG, WebP, JPEG, GIF or ICO, up to 1 MB. The container runs as
 user `10001`, which must be able to read the file.
 
+A phone that adds LANCensus to its home screen uses `APP_TITLE` and the favicon too. An iPhone can't show an SVG or ICO there, so use a PNG for that.
+
 ```yaml
     volumes:
       - ./logo.svg:/logo.svg:ro

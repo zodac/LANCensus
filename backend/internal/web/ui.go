@@ -22,7 +22,7 @@ func EmbeddedUI() (fs.FS, error) {
 
 // contentPolicy lets a page use nothing but the app's own files, whatever a device's name or vendor holds.
 const contentPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; " +
-	"base-uri 'none'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'"
+	"manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'"
 
 // swaggerPolicy is for Swagger UI's page alone, which the interface shows in a frame. Its style sheet has pictures inside it.
 const swaggerPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; " +
@@ -42,6 +42,8 @@ func registerUI(mux *routes, files fs.FS, brand Brand, icons Icons) {
 	favicon := serveImage(files, cmp.Or(brand.Favicon, brand.Logo))
 	mux.HandleFunc("GET /favicon", favicon)
 	mux.HandleFunc("GET /favicon.ico", favicon) // where browsers look when an answer isn't a page, such as /healthz
+	mux.HandleFunc("GET "+touchIcon, brand.serveTouchIcon(files))
+	mux.HandleFunc("GET /manifest.webmanifest", brand.manifest())
 	mux.HandleFunc("GET /icons/{name}", icons.serve)
 	mux.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {
 		serveAsset(w, r, files, "assets/"+r.PathValue("name"))

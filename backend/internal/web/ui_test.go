@@ -18,6 +18,7 @@ func TestInterface(t *testing.T) {
 		"index.html":            {Data: []byte("<!doctype html>the page")},
 		"swagger-ui.html":       {Data: []byte("<!doctype html>the API")},
 		"logo.svg":              {Data: []byte("<svg/>")},
+		"logo.png":              {Data: []byte("pixels")},
 		"assets/index-abc.js":   {Data: []byte("script")},
 		"assets/tags-abc.js.gz": {Data: compressed(t, "words")},
 		"assets/text-a.woff2":   {Data: []byte("wOF2 letters")},
@@ -37,6 +38,8 @@ func TestInterface(t *testing.T) {
 		{"/logo", "<svg/>", "image/svg+xml", "no-cache", 200},
 		{"/favicon", "<svg/>", "image/svg+xml", "no-cache", 200},
 		{"/favicon.ico", "<svg/>", "image/svg+xml", "no-cache", 200},
+		{"/apple-touch-icon.png", "pixels", "image/png", "no-cache", 200},
+		{"/manifest.webmanifest", `"src":"/apple-touch-icon.png"`, "application/manifest+json", "no-cache", 200},
 		{"/assets/index-abc.js", "script", "text/javascript", "public, max-age=31536000, immutable", 200},
 		{"/assets/tags-abc.js", string(compressed(t, "words")), "text/javascript", "public, max-age=31536000, immutable", 200},
 		{"/assets/text-a.woff2", "letters", "font/woff2", "public, max-age=31536000, immutable", 200},
@@ -67,7 +70,11 @@ func TestInterface(t *testing.T) {
 }
 
 func TestBrand(t *testing.T) {
-	files := fstest.MapFS{"index.html": {Data: []byte("<head>" + builtInTitle + "</head>")}, "logo.svg": {Data: []byte("<svg/>")}}
+	files := fstest.MapFS{
+		"index.html": {Data: []byte("<head>" + builtInTitle + "</head>")},
+		"logo.svg":   {Data: []byte("<svg/>")},
+		"logo.png":   {Data: []byte("pixels")},
+	}
 	logo, icon := &config.Image{Type: "image/png", Content: []byte("logo")}, &config.Image{Type: "image/x-icon", Content: []byte("icon")}
 	for _, test := range []struct {
 		brand               Brand
@@ -80,6 +87,14 @@ func TestBrand(t *testing.T) {
 		{Brand{Logo: logo, Favicon: icon}, "/favicon", "icon", "image/x-icon"},
 		{Brand{Logo: logo, Favicon: icon}, "/favicon.ico", "icon", "image/x-icon"},
 		{Brand{Favicon: icon}, "/logo", "<svg/>", "image/svg+xml"},
+		{Brand{Logo: logo, Favicon: icon}, touchIcon, "logo", "image/png"},
+		{Brand{Favicon: icon}, touchIcon, "{\"error\":\"not found\"}\n", "application/json"},
+		{
+			Brand{Title: "Home", Logo: logo},
+			"/manifest.webmanifest",
+			`{"icons":[{"src":"/favicon","type":"image/png","sizes":"any"}],"name":"Home","short_name":"Home","start_url":"/"}`,
+			"application/manifest+json",
+		},
 	} {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, test.path, http.NoBody)

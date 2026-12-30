@@ -21,6 +21,7 @@ There is no list of the routes here. Read the one you need, such as with
 - `GET /auth/login` and `GET /auth/callback` are the OpenID Connect sign-in.
 - `GET /healthz` answers 200 and `{"status":"OK"}` if the database does, and otherwise 503 with no body, without a sign-in or any details.
 - `GET /favicon.ico` is `/favicon` again, as browsers look there when an answer isn't a page, such as `/healthz`.
+- `GET /manifest.webmanifest` and `GET /apple-touch-icon.png` give a phone's home screen the app's title and icon.
 - `GET /api/status` names a newer version only to administrators. It tells everybody whether there is an Apprise address, but never the address.
 
 ## Security

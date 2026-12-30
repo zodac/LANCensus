@@ -6,6 +6,9 @@
     <meta name="color-scheme" content="dark light">
     <title>LANCensus</title>
     <link rel="icon" href="/favicon">
+    <!-- For a phone's home screen. With the cookies, as a reverse proxy in front of the app may ask for its own sign-in -->
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
     <!-- What the scripts ask for first (src/state.ts), so that it doesn't wait for them -->
     <link rel="preload" href="/api/me" as="fetch" crossorigin>
     <link rel="preload" href="/src/fonts/chivo.woff2" as="font" type="font/woff2" crossorigin>

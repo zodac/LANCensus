@@ -24,22 +24,24 @@ func (m *routes) HandleFunc(pattern string, handler func(http.ResponseWriter, *h
 // open are the only routes that need no session: the health check, signing in and out, and the interface's own files, which
 // hold nothing about the network. A route that is missing here is protected.
 var open = map[string]bool{
-	"GET /healthz":        true,
-	"GET /auth/login":     true,
-	"GET /auth/callback":  true,
-	"POST /auth/logout":   true,
-	"POST /auth/password": true, // checks a password
-	"GET /api/me":         true, // says only whether the visitor is signed in
-	"GET /{$}":            true,
-	"GET /devices/{id}":   true,
-	"GET /labels":         true,
-	"GET /settings":       true,
-	"GET /api-docs":       true,
-	"GET /logo":           true,
-	"GET /favicon":        true,
-	"GET /favicon.ico":    true,
-	"GET /assets/{name}":  true,
-	"GET /icons/{name}":   true,
+	"GET /healthz":              true,
+	"GET /auth/login":           true,
+	"GET /auth/callback":        true,
+	"POST /auth/logout":         true,
+	"POST /auth/password":       true, // checks a password
+	"GET /api/me":               true, // says only whether the visitor is signed in
+	"GET /{$}":                  true,
+	"GET /devices/{id}":         true,
+	"GET /labels":               true,
+	"GET /settings":             true,
+	"GET /api-docs":             true,
+	"GET /logo":                 true,
+	"GET /favicon":              true,
+	"GET /favicon.ico":          true,
+	"GET " + touchIcon:          true,
+	"GET /manifest.webmanifest": true,
+	"GET /assets/{name}":        true,
+	"GET /icons/{name}":         true,
 }
 
 // adminOnly are the routes that a viewer can't even read: what the Settings and API pages show. The notification address can hold a password.

@@ -2,8 +2,10 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"html"
 	"io/fs"
 	"net/http"
@@ -45,6 +47,44 @@ func serveImage(files fs.FS, image *config.Image) http.HandlerFunc {
 		return notFound
 	}
 	return serveContent("image/svg+xml", logo)
+}
+
+// manifest is what a phone reads when somebody adds the app to its home screen. It doesn't ask for a window of its own ("display"), so the
+// app opens in the browser as before.
+func (b Brand) manifest() http.HandlerFunc {
+	type icon struct {
+		Source string `json:"src"`
+		Type   string `json:"type"`
+		Sizes  string `json:"sizes"`
+	}
+	icons := []icon{{"/favicon", "image/svg+xml", "any"}, {touchIcon, "image/png", "512x512"}}
+	if own := cmp.Or(b.Favicon, b.Logo); own != nil {
+		icons = []icon{{"/favicon", own.Type, "any"}}
+	}
+	title := cmp.Or(b.Title, "LANCensus")
+	content, err := json.Marshal(map[string]any{"name": title, "short_name": title, "start_url": "/", "icons": icons})
+	if err != nil {
+		return notFound
+	}
+	return serveContent("application/manifest+json", content)
+}
+
+// touchIcon is where an iPhone looks for the icon of the home screen, also without the page's link.
+const touchIcon = "/apple-touch-icon.png"
+
+// serveTouchIcon serves the favicon or logo to iPhones, which take no SVG or ICO. If the owner has only those there is none, rather than the
+// built-in one, which would be another app's to them.
+func (b Brand) serveTouchIcon(files fs.FS) http.HandlerFunc {
+	for _, own := range []*config.Image{b.Favicon, b.Logo} {
+		if own != nil && own.Type != "image/svg+xml" && own.Type != "image/x-icon" {
+			return serveContent(own.Type, own.Content)
+		}
+	}
+	logo, err := fs.ReadFile(files, "logo.png")
+	if err != nil || b.Favicon != nil || b.Logo != nil {
+		return notFound
+	}
+	return serveContent("image/png", logo)
 }
 
 // serveContent serves what can change with an update or a setting. A browser asks each time whether its copy is still right.

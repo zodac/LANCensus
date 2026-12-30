@@ -1,5 +1,6 @@
 # Only what the Dockerfile copies
 *
+!assets/logo.png
 !assets/logo.svg
 !backend
 !frontend

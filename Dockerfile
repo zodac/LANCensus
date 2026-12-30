@@ -5,7 +5,7 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 
-COPY assets/logo.svg /src/assets/
+COPY assets/logo.svg assets/logo.png /src/assets/
 COPY frontend/ .
 RUN npm run build
 

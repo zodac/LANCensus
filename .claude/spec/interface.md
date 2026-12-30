@@ -19,6 +19,8 @@
 - **Moving between pages:** the devices, labels, settings and API open with the animation of a [device's page](#device-page), but shorter (Decided).
 - **The browser's title** is the app's, after the device's name or that of the labels, settings or API page. For the list it has the number of new
   devices instead.
+- **On a phone's home screen** the app has its title and its favicon, or the logo without one (Decided). It still opens in the browser. An iPhone takes
+  no SVG or ICO, so with only such images of the owner's it draws an icon of its own.
 - **Tooltips** are the app's own everywhere, in 15 pixels, as the browser's are small, and missing on a phone and from the keyboard (Decided). They
   show under the mouse and on the keyboard's focus. Text that is cut short in the list or on a device's page, also in a field or menu, always has
   one with all of it (Decided), which a tap shows too, unless it is on a button, link, menu or field. A field's shows while it has the focus, until

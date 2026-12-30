@@ -45,6 +45,6 @@ export default defineConfig({
         rolldownOptions: { input: ["index.html", "swagger-ui.html"] },
     },
     // For `npm run dev`, with the app itself running on its usual port
-    server: { proxy: Object.fromEntries(["/api/", "/icons", "/logo", "/favicon"].map(path => [path, "http://127.0.0.1:8282"])) },
+    server: { proxy: Object.fromEntries(["/api/", "/icons", "/logo", "/favicon", "/apple-touch-icon.png", "/manifest.webmanifest"].map(path => [path, "http://127.0.0.1:8282"])) },
     test: { include: ["src/**/*.test.ts"], environment: "node" },
 })
