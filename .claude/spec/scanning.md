@@ -5,21 +5,7 @@
 A device is not a MAC address: it has one or more. Times are `timestamptz`, MACs use the `macaddr` type (which makes letter case irrelevant), and
 addresses use `inet`. The API and backups write a MAC in small letters. Pages, notifications and the log show it in capitals.
 
-| Table | Columns |
-| ----- | ------- |
-| `device` | `id`, `name`, `device_type_id`, `owner_id`, `room_id`, `vendor_name` (shown instead of its MACs' vendors, or empty), `dns_name` (the same for their DNS names), `notes`, `known`, `muted`, `open_ports`, `ports_scanned_at`, `ports_from` and `ports_to` (the last port scan and its range, or null), `offline_alert` (`sent` or `skipped` while it is offline for long, otherwise `none`), `created_at` |
-| `device_mac` | `mac` (primary key), `device_id`, `vendor`, `dns_name`, `first_seen`, `last_seen`, `tracked_from` (when the scans here first saw it) |
-| `mac_address` | `mac` and `target` (primary key together), `ip`, `last_seen`, `missed` (successful scans in a row without an answer) |
-| `presence` | `mac`, `online_from`, `online_until` (null while online) |
-| `coverage` | `target`, `covered_from`, `covered_until` |
-| `failure` | `target`, `failed_from`, `failed_until` (the first and the last failed scan in a row) |
-| `device_type` | `id`, `name` (unique), `icon`, `colour` |
-| `owner`, `room` | `id`, `name` (unique), `colour` |
-| `seeded` | One row, once the settings have filled the database with its first device types, owners and rooms |
-| `scanning` | One row: `interval`, as `SCAN_INTERVAL` has it |
-| `notification` | One row: `url`, `tag`, `events`, `offline_hours` |
-| `session` | `id` (hash of the cookie), `issuer`, `subject`, `display_name`, `role`, `expires_at` |
-| `api_key` | One row, once a key was made: `value` |
+The migrations in `backend/internal/database/migrations/` have the tables, with a comment on every column that needs one.
 
 - **Presence belongs to the MAC**, not the device. A device is online if any of its MACs is, and merging or splitting never rewrites history.
 - **Coverage** records when each scan target was being scanned successfully. It is what separates "offline" from "we weren't looking".
@@ -28,10 +14,8 @@ addresses use `inet`. The API and backups write a MAC in small letters. Pages, n
 - They are written only on a change, or by moving an end time forward. There is never a row per device per scan.
 - `target` is a scan target: an interface and a subnet. A MAC has one address for each target that has seen it, because a router often answers on
   several subnets with the same MAC. The MAC alone still identifies the device.
-- Migrations are never edited once released: a change is a new one. 1.0.0 began again with one, `0001_schema.sql`, so a database of a version
-  before it is refused (Decided).
-- An owner is a label for a person. It isn't linked to who signs in.
-- A room is where a device is. Like an owner it has a name and a colour, but no icon.
+- 1.0.0 began again with one migration, `0001_schema.sql`, so a database of a version before it is refused (Decided).
+- An owner is a label for a person. It isn't linked to who signs in. Only device types have an icon.
 - A colour is the name of one of ten presets, or a code such as `#1e90ff`.
 
 ## Scanning

@@ -42,17 +42,11 @@
 
 - **Error and warning:** something that failed or that the owner should fix. What stays wrong is logged once, not at every scan: a failing target when
   it begins, when its reason changes and when it works again, a database that doesn't answer likewise, and too many wrong passwords once.
-- **Info:** the start with its main settings, when it answers requests and how long that took, and the stop with how long it ran; each round of
-  scans that is the first (`startup`) or asked for (`manual`), when it starts and when it ends, with how many devices answered (each once),
-  how many were new, how many targets failed and how long it took, name lookups included. Each new device is logged as soon as its own name
-  lookup ends (Decided), and the round's end after the last lookup, but the next round doesn't wait; the scan targets, at first and when they
-  change; new devices, changed addresses and alerts; signing in and out; and everything that a person does in the app: adding, editing and deleting
-  devices and labels, merging, splitting, port scans, Wake-on-LAN, backup and restore, the scan interval, the notification settings and test
-  notifications. With a sign-in it names who did it. A test that fails is an error.
-- **Debug:** the start and end of each `scheduled` round of scans, as above (Decided), each target's scan and how long it took, when the next one is,
-  DNS servers that don't answer, devices that can't be asked for their name, and how many names were found, the groups and claims of somebody who
-  signed in with the provider but is in neither group, migrations, notifications sent, deleting old uptime data, and refused requests, which anybody
-  can cause. Ordinary requests aren't logged.
+- **Info:** the start and stop, what a round of scans finds, signing in and out, and everything that a person does in the app, with who did it if there
+  is a sign-in. Rounds are logged only if they are the first (`startup`) or asked for (`manual`). Each new device is logged as soon as its own name
+  lookup ends (Decided), and the round's end after the last lookup, but the next round doesn't wait. A test notification that fails is an error.
+- **Debug:** what repeats, such as each `scheduled` round (Decided) and each target's scan, and what anybody can cause, such as refused requests. Also
+  the groups and claims of somebody who signed in with the provider but is in neither group. Ordinary requests aren't logged.
 - No password, secret or notification address is ever logged.
 
 ## Update check

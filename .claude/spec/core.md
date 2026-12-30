@@ -4,7 +4,7 @@
 
 Decided.
 
-- **Minimal.** Anything that doesn't serve the purpose above needs a reason to be there, and so does every dependency.
+- **Minimal.** Anything that doesn't serve the purpose in `CLAUDE.md` needs a reason to be there, and so does every dependency.
 - **Environment variables configure a clean install, and administrators change settings in the app** (Decided). What the app can change is stored in
   the database: its variables only fill a new instance, and what was saved in the app wins from then on, also after a redeployment. So far these are
   the notifications and the scan interval. Device types, owners and rooms are data, not settings, and work the same way. The other settings are only
@@ -12,7 +12,7 @@ Decided.
 - **Go and PostgreSQL.** No other database, no cache, no metrics export.
 - **One container**, on the host's network, beside a PostgreSQL container.
 - **Works with no internet access.** No CDN, remote fonts or remote icons. Only the [update check](notifications.md#update-check), which is off, needs
-  it. The [inventory](devices.md#inventory) is on the local network, and off too.
+  it. The [inventory](inventory.md) is on the local network, and off too.
 
 | Limit | Value |
 | ----- | ----- |
@@ -39,7 +39,7 @@ Not planned: don't build them without asking.
 - **Latency and packet loss.** Ping the known address of a device a few times per scan. Chosen for each device, as a phone's power saving makes it
   look bad. Most of the work is to store and chart the results.
 - **AdGuard Home.** The owner means to add this eventually. A device's page would show its DNS queries, how many were blocked and its top domains.
-  Like the [inventory](devices.md#inventory): optional, on the local network, and read only. Proposed: only administrators see it, and nothing is
+  Like the [inventory](inventory.md): optional, on the local network, and read only. Proposed: only administrators see it, and nothing is
   stored, as it is browsing history. Domains are untrusted text. First check in its `openapi/openapi.yaml` what it can answer for one client, and how
   that matches a device with several addresses.
 
@@ -67,7 +67,7 @@ Go lives in `backend/` (module `github.com/zodac/LANCensus`, program `lancensus`
 
 As of December 2026:
 
-- **SolidJS 2** waits until it is more stable, and comes after the first release (Decided). It needs another Vite plugin: `@solidjs/vite-plugin`
+- **SolidJS 2** waits until it is more stable (Decided). It needs another Vite plugin: `@solidjs/vite-plugin`
   replaces `vite-plugin-solid`, whose stable versions only support SolidJS 1. `@solidjs/web` is new too, and `eslint-plugin-solid` has a `v2`
   configuration. The plugin's compiler, `@solidjs/compiler`, has no native build for Alpine (musl), which the Dockerfile builds the interface on. There
   it falls back to WebAssembly, with a warning that this is experimental. If that is still so, use a Debian image for that stage. A value that was

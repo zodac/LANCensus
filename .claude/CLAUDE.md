@@ -8,15 +8,19 @@ or a password. Go in `backend/`, SolidJS in `frontend/`, PostgreSQL, one contain
 ## Specification
 
 `.claude/spec/` is the source of truth. **Before any work, read the files that the task touches**, and only those. Update them when a decision
-changes. *(Decided)* is settled with the owner: don't change it without asking. **Proposed** can still change.
+changes. They hold decisions, reasons and limits, not what the code, its comments and its tests already show: replace text there rather than add to
+it. *(Decided)* is settled with the owner: don't change it without asking. **Proposed** can still change.
 
 | File | Read it for |
 | ---- | ----------- |
 | `core.md` | A new feature or dependency, what is left out on purpose, libraries, size limits, regressions that need a test |
 | `scanning.md` | Tables and migrations, the scanner, online, offline and unknown, coverage, uptime |
 | `devices.md` | Editing, merging and splitting devices, labels, port scan, Wake-on-LAN, backup and restore |
+| `inventory.md` | Homebox, and other inventory tools |
 | `notifications.md` | Apprise and its events, what is logged, the update check |
-| `interface.md` | Any page, the layout, colours, fonts, accessibility |
+| `interface.md` | The layout, tooltips, colours, fonts, accessibility, and the labels, settings and API pages |
+| `device-list.md` | The home page: its table, filters, columns, selection and shortcuts |
+| `device-page.md` | A device's page, editing in place, how a randomised MAC is shown |
 | `api-security.md` | Routes, sign-in, roles, sessions, headers, the container's hardening, accepted risks |
 | `settings.md` | Environment variables (the README lists them all) |
 | `release.md` | The gate, workflows, versions, screenshots, licences |

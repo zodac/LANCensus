@@ -58,7 +58,7 @@ Only the tool's API matters: it needs items with an ID, a search, and a key that
 
 In the pull request, say who will look after the tool. Nobody else may be able to try it, so one that is broken, and that nobody looks after, can be
 removed. Tools that can write, several tools at once, and plugins that are loaded while LANCensus runs are
-[left out on purpose](.claude/spec/devices.md#inventory).
+[left out on purpose](.claude/spec/inventory.md).
 
 ## Screenshots
 

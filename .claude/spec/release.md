@@ -7,20 +7,16 @@
   edit of `VERSION`.
 - **The example Compose files name the released version** (Decided), not `latest`. The release moves both with `.github/scripts/pin_example_version.sh`,
   in a commit before the tag, so they never name an image that isn't published. Don't change it by hand with `VERSION`.
-- **Before 1.0.0**, which the owner calls after a review, the GitHub release is a pre-release, and no image is published. From 1.0.0,
-  `zodac/lancensus:<version>` and `latest` go to Docker Hub.
-- **The image has an SBOM and is signed** (Decided), from 1.0.0. The SBOM lists the Go modules, but not the packages inside the interface, which
+- **Images:** `zodac/lancensus:<version>` and `latest` go to Docker Hub.
+- **The image has an SBOM and is signed** (Decided). The SBOM lists the Go modules, but not the packages inside the interface, which
   can't be seen in the image. `THIRD_PARTY_NOTICES.txt` has those too. The signature is a GitHub attestation of the image's digest, without a key to
   look after. Its job comes after the tag, so it can be run again.
 - The publish workflow can also be started by hand. It is then a dry run unless told otherwise: it releases nothing, but logs in to Docker Hub and
   pushes the image there without a tag. A push whose last commit has `[skip ci]` in its message starts no release, so that this can come first.
 - **A failed release keeps its version** (Decided). The tag is the last step of the release job, and each thing after it is a job that can be run
   again.
-- **The gate**, `.github/scripts/lint_and_tests.sh`, runs the same locally and on GitHub: workflows, shell, Go tests with the race detector and
-  `golangci-lint`, `govulncheck`, frontend types, lint and tests, licence notices, Dockerfile lint, image scan, size limits, Markdown,
-  and the image in a real browser on a network without internet access.
-- `--quiet` prints one line for each step, and only the end of the log of one that fails. The full logs stay in the cache directory.
-- Independent gate steps run at the same time. Tests that need PostgreSQL start a throwaway container.
+- **The gate**, `.github/scripts/lint_and_tests.sh`, runs the same locally and on GitHub, with the image in a real browser on a network without
+  internet access. Tests that need PostgreSQL start a throwaway container. The full logs of `--quiet` stay in the cache directory.
 - `.github/scripts/benchmark.sh` measures the speed, memory and processor time with a large home, or compares versions: `HEAD .` shows what uncommitted
   changes do. Run it for a change to a query, the device list, the limits or PostgreSQL's settings. It isn't in the gate, as its numbers depend on the
   machine. It uses the limits and settings of `doc/docker-compose-example-full.yml`.
@@ -40,7 +36,6 @@
 - **The Docker Hub overview** is only the README's introduction, its first screenshot and the list of features (Decided). Each release takes them
   from the README with `.github/scripts/generate_docker_hub_overview.sh`, so links in that part must be full addresses. The gate's `markdown` step
   checks that.
-- Commit messages are `[Category] message`. Work on `main`, without feature branches.
 
 ## Licence
 

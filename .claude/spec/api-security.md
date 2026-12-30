@@ -76,7 +76,7 @@ There is no list of the routes here. Read the one you need, such as with
     it and still use it later. A wrong one is ignored and not refused, as a reverse proxy may use that header itself.
 15. Without a sign-in, firewall the port or keep the app behind the sign-in of a reverse proxy.
 
-16. **The inventory's key** can often write too, as Homebox's can, though the app [only reads](devices.md#inventory). It is only in the environment,
+16. **The inventory's key** can often write too, as Homebox's can, though the app [only reads](inventory.md). It is only in the environment,
     as is the address, so that neither the database, a backup nor an administrator's stolen session gives it away. It is never logged. Redirects
     aren't followed, as an attachment can be a link to any address. A photo is only handed on if it is one of the device's item, so no receipt or
     other item can be reached.
