@@ -24,7 +24,8 @@ The gate enforces these. They are guidelines: raise one when a feature is worth 
 
 **Left out:** agents on other networks, VLAN tags, `nmap`, IPv6 discovery (for now), Home Assistant packaging, merge suggestions, bulk edit,
 importing from WatchYourLAN, CSV files, IP history, more than one API key, Linux packages, 32-bit builds, selectable themes, translations, a topology
-map, a list of the notifications sent, archived devices, writing to an inventory, several inventories at once.
+map, a list of the notifications sent, archived devices, writing to an inventory, several inventories at once, pointing out
+two devices that use one IP, which is up to the DHCP server, and deleting old devices by itself, as the goal is a full census.
 
 ### Future options
 

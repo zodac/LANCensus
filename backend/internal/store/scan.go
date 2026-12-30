@@ -202,12 +202,15 @@ func findChanges(ctx context.Context, tx pgx.Tx, target string, seen []Sighting,
 	return nil
 }
 
-// SetDNSName stores the name that DNS or mDNS gives a MAC's address. The device's own name is only ever a person's.
+// SetDNSName stores the name that DNS or mDNS gives a MAC's address. A device that is known keeps the one it has, as a person has confirmed it.
+// The device's own name is only ever a person's.
 func (s *Store) SetDNSName(ctx context.Context, mac, name string) error {
 	if err := validHost(name); err != nil {
 		return err
 	}
-	if _, err := s.pool.Exec(ctx, "UPDATE device_mac SET dns_name = $2 WHERE mac = $1::text::macaddr", mac, name); err != nil {
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE device_mac m SET dns_name = $2 FROM device d
+		WHERE m.mac = $1::text::macaddr AND d.id = m.device_id AND (m.dns_name = '' OR NOT d.known)`, mac, name); err != nil {
 		return fmt.Errorf("store a DNS name: %w", err)
 	}
 	return nil

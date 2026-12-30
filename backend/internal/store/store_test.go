@@ -302,6 +302,27 @@ func TestDNSName(t *testing.T) {
 	}
 }
 
+// What DNS says later doesn't rename a device that a person has confirmed.
+func TestKnownDevicesKeepTheirDNSName(t *testing.T) {
+	f := newFixture(t)
+	f.scan(0, lan, see(macA, "192.168.1.10"), see(macB, "192.168.1.11"), see(macC, "192.168.1.12"))
+	set := func(mac, name, want string) {
+		t.Helper()
+		if err := f.SetDNSName(t.Context(), mac, name); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.deviceOf(0, mac).MACs[0].DNSName; got != want {
+			t.Errorf("%s is called %q, want %q", mac, got, want)
+		}
+	}
+	set(macA, "old.lan", "old.lan")
+	set(macB, "old.lan", "old.lan")
+	f.known(macA, macC)
+	set(macA, "new.lan", "old.lan")
+	set(macB, "new.lan", "new.lan") // still new
+	set(macC, "new.lan", "new.lan") // known, but had no name yet
+}
+
 func TestNameless(t *testing.T) {
 	f := newFixture(t)
 	f.scan(0, lan, see(macA, "192.168.1.10"), see(macB, "192.168.1.11"))
