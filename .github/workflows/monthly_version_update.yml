@@ -54,7 +54,11 @@ jobs:
 
       - name: Make the patch
         id: patch
+        # The submodules first, with their SHA-1 IDs padded to SHA-256's length: git (2.56 on the runners) stores them so, but refuses to `add`
+        # one whose version changed
         run: |
+          # shellcheck disable=SC2016  # for the shell in each submodule
+          git submodule --quiet foreach 'printf "160000 %s%024d\t%s\n" "$(git rev-parse HEAD)" 0 "${sm_path}"' | git update-index --index-info
           git add -A
           git diff --cached --binary > "${RUNNER_TEMP}/update/update.patch"
           git diff --cached --stat
