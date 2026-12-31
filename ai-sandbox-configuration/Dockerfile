@@ -11,7 +11,7 @@
 # A Debian package needs a pinned version, between `# BEGIN DEBIAN PACKAGES` and `# END DEBIAN PACKAGES`.
 
 # The base image to build on - always passed by sandbox.sh.
-ARG BASE_IMAGE
+ARG BASE_IMAGE=ai-sandbox-base:unset
 
 # ── Toolchain source stages (their payload is copied into the shared base) ────
 # The newest Go, not go.mod's minimum: the app's own Dockerfile builds with `golang:alpine`.
