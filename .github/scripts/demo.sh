@@ -27,7 +27,7 @@ stop() {
 start() {
     local image="${1:?an image is required}" postgres_image last_scan=null status
     shift
-    postgres_image="$(grep -oP '^POSTGRES_IMAGE="\K[^"]+' .github/scripts/lint_and_tests.sh)"
+    postgres_image="$(grep -oP '^POSTGRES_IMAGE="\K[^"]+' .github/scripts/images.sh)"
 
     stop
     docker network create --internal --subnet "${subnet}.0/24" "${name}" >/dev/null

@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        steps: [ 'workflows shell markdown compose', 'go network vuln notices', 'frontend', 'image browser' ]
+        steps: [ 'workflows shell markdown overview compose docker', 'go network npm notices', 'frontend', 'image browser' ]
     steps:
       # submodules: code-quality-config holds the linters' rules
       - name: Checkout code

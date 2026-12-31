@@ -16,7 +16,7 @@ func Empty(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	address := os.Getenv("TEST_PG_CONNECT")
 	if address == "" {
-		t.Skip("TEST_PG_CONNECT isn't set: run .github/scripts/lint_and_tests.sh go")
+		t.Skip("TEST_PG_CONNECT isn't set: run .github/scripts/lint_and_tests.sh go:test")
 	}
 	config, err := pgxpool.ParseConfig(address)
 	if err != nil {

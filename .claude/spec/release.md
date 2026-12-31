@@ -16,7 +16,7 @@
 - **A failed release keeps its version** (Decided). The tag is the last step of the release job, and each thing after it is a job that can be run
   again.
 - **The gate**, `.github/scripts/lint_and_tests.sh`, runs the same locally and on GitHub, with the image in a real browser on a network without
-  internet access. Tests that need PostgreSQL start a throwaway container. The full logs of `--quiet` stay in the cache directory.
+  internet access. Tests that need PostgreSQL start a throwaway container. A failed run says where its full logs are.
 - `.github/scripts/benchmark.sh` measures the speed, memory and processor time with a large home, or compares versions: `HEAD .` shows what uncommitted
   changes do. Run it for a change to a query, the device list, the limits or PostgreSQL's settings. It isn't in the gate, as its numbers depend on the
   machine. It uses the limits and settings of `doc/docker-compose-example-full.yml`.
@@ -25,6 +25,8 @@
   or containers.
 - Linter settings come from the `code-quality-config` submodule, Go's too. Its Go file turns every linter on, except those that valid code breaks.
   The code has no `//nolint`: such a rule is changed in the shared file instead (Decided). A monthly workflow updates dependencies and the vendor list.
+- **The gate and the updater are the shared ones** of `code-quality-config` (Decided), with what is LANCensus's own in
+  `code-quality-config-overrides`.
 - Needed on GitHub: variables `DOCKERHUB_USERNAME` and `GH_INTEGRATION_APP_CLIENT_ID`, secrets `DOCKERHUB_TOKEN` and `APP_PRIVATE_KEY`, and the GitHub
   App installed on the repository.
 - The README's header is `assets/banner.svg`: the logo and the name in Chivo, made by `.github/scripts/generate_banner.sh`. It has its own
@@ -34,7 +36,7 @@
   "Immutable releases" setting must stay off for that.
 - **The README** follows diurnal's structure, and building and testing are in `CONTRIBUTING.md`.
 - **The Docker Hub overview** is only the README's introduction, its first screenshot and the list of features (Decided). Each release takes them
-  from the README with `.github/scripts/generate_docker_hub_overview.sh`, so links in that part must be full addresses. The gate's `markdown` step
+  from the README with `.github/scripts/generate_docker_hub_overview.sh`, so links in that part must be full addresses. The gate's `overview` step
   checks that.
 
 ## Licence

@@ -20,7 +20,7 @@ set -euo pipefail
 NOTICES_FILE="THIRD_PARTY_NOTICES.txt"
 CACHE_DIR="${GATE_CACHE_DIR:-${HOME}/.cache/lancensus-gate}"
 
-go_image="$(grep -oP '^GO_IMAGE="\K[^"]+' .github/scripts/lint_and_tests.sh)"
+go_image="$(grep -oP '^GO_IMAGE="\K[^"]+' .github/scripts/images.sh)"
 host_uid="$(id -u)"
 host_gid="$(id -g)"
 

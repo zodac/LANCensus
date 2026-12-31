@@ -17,8 +17,8 @@ MAX_IMAGE_BYTES=25000000
 MAX_GO_MODULES=15
 
 image="${1:?an image is required}"
-go_image="$(grep -oP '^GO_IMAGE="\K[^"]+' .github/scripts/lint_and_tests.sh)"
-postgres_image="$(grep -oP '^POSTGRES_IMAGE="\K[^"]+' .github/scripts/lint_and_tests.sh)"
+go_image="$(grep -oP '^GO_IMAGE="\K[^"]+' .github/scripts/images.sh)"
+postgres_image="$(grep -oP '^POSTGRES_IMAGE="\K[^"]+' .github/scripts/images.sh)"
 name="lancensus-gate-image-${$}"
 work_dir="$(mktemp -d)"
 subnet="10.213.77"

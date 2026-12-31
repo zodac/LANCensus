@@ -16,7 +16,7 @@ CACHE_DIR="${GATE_CACHE_DIR:-${HOME}/.cache/lancensus-gate}"
 
 image="${1:?an image is required}"
 node_image="$(grep -oP '^FROM .*\Knode:\S+' Dockerfile)"
-postgres_image="$(grep -oP '^POSTGRES_IMAGE="\K[^"]+' .github/scripts/lint_and_tests.sh)"
+postgres_image="$(grep -oP '^POSTGRES_IMAGE="\K[^"]+' .github/scripts/images.sh)"
 # The image with the browsers that belong to the version in package.json
 playwright_version="$(jq -r '.devDependencies["@playwright/test"]' frontend/package.json)"
 playwright_image="mcr.microsoft.com/playwright:v${playwright_version}-noble"

@@ -12,7 +12,7 @@
 # ------------------------------------------------------------------------------
 set -euo pipefail
 
-go_image="$(grep -oP '^GO_IMAGE="\K[^"]+' .github/scripts/lint_and_tests.sh)"
+go_image="$(grep -oP '^GO_IMAGE="\K[^"]+' .github/scripts/images.sh)"
 host_uid="$(id -u)"
 host_gid="$(id -g)"
 

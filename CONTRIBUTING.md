@@ -12,7 +12,7 @@ Docker and Git are all you need. From the repository root:
 ```sh
 git submodule update --init
 .github/scripts/lint_and_tests.sh          # everything
-.github/scripts/lint_and_tests.sh go       # one step: the names are at the top of the script
+.github/scripts/lint_and_tests.sh go       # one step, or a group of them: --list shows the names
 .github/scripts/lint_and_tests.sh --quiet  # only the results, and the end of the log of what fails
 ```
 

@@ -40,5 +40,5 @@ it. *(Decided)* is settled with the owner: don't change it without asking. **Pro
 
 - Search first, then read only the parts you need. Don't print several whole files at once.
 - Test with `.github/scripts/lint_and_tests.sh --quiet [step...]`, without filters or loops of your own: it runs the steps at the same time, and
-  prints one line for each and the end of a failed one's log. The steps are `workflows shell markdown compose go frontend network vuln notices image
-  browser`.
+  prints one line for each and the end of a failed one's log. `--list` names the steps. The shared ones and the options are
+  explained in `code-quality-config/scripts/README.md`, and the project's own are in `code-quality-config-overrides/gate.d`.
