@@ -58,7 +58,7 @@ jobs:
     name: Upload them
     needs: render
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -78,4 +78,13 @@ jobs:
             gh release create readme-assets --title "README assets" --latest=false \
               --notes "The screenshots in README.md. Not a software release: its files are replaced after every release."
           fi
-          gh release upload readme-assets --clobber readme-assets/*.png
+          # --clobber deletes the old file before it uploads the new one, so a failed request would leave the README without it
+          for file in readme-assets/*.png; do
+            for attempt in 1 2 3 4 5; do
+              gh release upload readme-assets --clobber "${file}" && continue 2
+              echo "::warning::Uploading ${file} failed (attempt ${attempt} of 5)"
+              sleep "$((attempt * 10))"
+            done
+            echo "::error::${file} could not be uploaded"
+            exit 1
+          done
