@@ -34,7 +34,7 @@ fi
 prev_tag="$(git describe --tags --abbrev=0 --match='[0-9]*' 2>/dev/null || true)"
 release=true
 if [[ "${1:-}" != "--force" && -n "${prev_tag}" ]]; then
-    next_patch="${prev_tag%.*}.$((${prev_tag##*.} + 1))" # what bump_version.sh left in VERSION
+    next_patch="${prev_tag%.*}.$((${prev_tag##*.} + 1))" # what the last release left in VERSION
     changed="$(git diff --name-only "${prev_tag}" HEAD -- "${IMAGE_FILES[@]}")"
     if [[ -z "${changed}" && "${version}" == "${next_patch}" ]]; then
         release=false

@@ -117,6 +117,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0 # the changelog needs the history and the tags
+          submodules: true # code-quality-config: the release scripts
 
       - name: Configure git user
         run: |
@@ -166,19 +167,20 @@ jobs:
             zodac/lancensus:${{ needs.plan.outputs.version }}
             zodac/lancensus:latest
 
-      - name: Generate categorised changelog
-        run: .github/scripts/generate_changelog.sh "${PREV_TAG}"
-
-      - name: Build release body
+      # The image is only on Docker Hub from 1.0.0
+      - name: Write the release's notes
         id: release_body
         env:
-          CHANGELOG_CONTENT: ${{ env.changelog_content }}
-        run: .github/scripts/generate_github_release_content.sh "${VERSION}" "${PREV_TAG}"
+          STABLE: ${{ needs.plan.outputs.stable }}
+        run: |
+          image=()
+          if [ "${STABLE}" = true ]; then image=(--image "zodac/lancensus:${VERSION}"); fi
+          code-quality-config/scripts/release/notes.sh "${image[@]}" "${PREV_TAG}"
 
       - name: Tag the release, and bump the version for the next one
         run: |
           git tag "${VERSION}"
-          .github/scripts/bump_version.sh "${VERSION}"
+          code-quality-config/scripts/release/bump.sh "${VERSION}"
 
       # The checkout left its token in place for this. All or nothing: if main moved during the run, nothing is pushed,
       # and the run for the newer push releases this version instead
