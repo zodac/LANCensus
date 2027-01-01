@@ -3,11 +3,30 @@
 
 It only reads: nothing is logged in to or changed. Python's standard library is all it needs, and root only for --dhcp.
 """
-import argparse, concurrent.futures, gzip, html, ipaddress, json, os, pathlib, re, socket, ssl, struct, subprocess, sys, threading, time
+import argparse
+import concurrent.futures
+import contextlib
+import gzip
+import html
+import ipaddress
+import json
+import os
+import pathlib
+import re
+import socket
+import ssl
+import struct
+import subprocess
+import sys
+import threading
+import time
 
 TIMEOUT = 2.0
 A, PTR, TXT, SRV = 1, 12, 16, 33
-SERVICES = ["_workstation", "_device-info", "_smb", "_ssh", "_sftp-ssh", "_http", "_ipp", "_printer", "_airplay", "_raop", "_googlecast", "_hap", "_companion-link", "_spotify-connect", "_esphomelib"]
+SERVICES = [
+    "_workstation", "_device-info", "_smb", "_ssh", "_sftp-ssh", "_http", "_ipp", "_printer", "_airplay", "_raop", "_googlecast", "_hap",
+    "_companion-link", "_spotify-connect", "_esphomelib",
+]
 
 
 def clean(text, limit=48):
@@ -32,10 +51,8 @@ def arp(interface, network, own):
         for ip in network.hosts():
             if str(ip) == own:
                 continue
-            try:
+            with contextlib.suppress(OSError):
                 s.sendto(b"", (str(ip), 9))
-            except OSError:
-                pass
             time.sleep(0.004)
     time.sleep(9)  # the kernel takes up to 8 seconds to give up on an address that it knew before
     found = {}
@@ -159,6 +176,7 @@ def dns(ip, net):
                 return name
         except OSError:
             continue
+    return ""
 
 
 @quiet
@@ -167,7 +185,7 @@ def router_dns(ip, net):
 
 
 @quiet
-def mdns(ip, net):
+def mdns(ip, _net):
     return ptr(ask(dns_query([reverse(ip)]), ip, 5353), ip)
 
 
@@ -186,7 +204,7 @@ def mdns_services(ip, net):
     if not any(True for _ in dns_records(data)):
         data = ask(query, "224.0.0.251", 5353, ip, net["own"])
     names = []
-    for owner, kind, value in dns_records(data):
+    for _, kind, value in dns_records(data):
         if kind == TXT:
             names += [v[3:] for v in value if v.startswith("fn=")]
         elif kind == SRV:
@@ -197,7 +215,7 @@ def mdns_services(ip, net):
 
 
 @quiet
-def llmnr(ip, net):
+def llmnr(ip, _net):
     query = dns_query([reverse(ip)])
     try:
         if name := ptr(ask(query, ip, 5355, wait=1), ip):
@@ -210,7 +228,7 @@ def llmnr(ip, net):
 
 
 @quiet
-def netbios(ip, net):
+def netbios(ip, _net):
     query = os.urandom(2) + struct.pack(">HHHHH", 0, 1, 0, 0, 0) + b"\x20CK" + b"A" * 30 + b"\0" + struct.pack(">HH", 0x21, 1)
     data = ask(query, ip, 137)
     at = 12 + 34 + 10
@@ -218,10 +236,11 @@ def netbios(ip, net):
         entry = data[at + 1 + 18 * i:at + 1 + 18 * (i + 1)]
         if len(entry) == 18 and entry[15] == 0 and not entry[16] & 0x80:  # the computer's own name, not its workgroup's
             return entry[:15].decode("cp437").strip()
+    return ""
 
 
 @quiet
-def smb(ip, net):
+def smb(ip, _net):
     """Starts a login as far as the server's greeting, which has its name, and leaves. No user name or password is sent."""
     def header(command, number):
         return b"\xfeSMB" + struct.pack("<HHIHHIIQIIQ16s", 64, 0, 0, command, 1, 0, 0, number, 0, 0, 0, b"")
@@ -264,15 +283,12 @@ def upnp(ip, net):
 
 
 def http_get(ip, port, path="/", tls=False):
-    with socket.create_connection((ip, port), TIMEOUT) as s:
-        if tls:
-            s = tls_context().wrap_socket(s)
-        with s:
-            s.sendall(f"GET {path} HTTP/1.0\r\nHost: {ip}\r\nConnection: close\r\n\r\n".encode())
-            data, end = b"", time.monotonic() + 2 * TIMEOUT
-            while len(data) < 65536 and time.monotonic() < end and (part := s.recv(8192)):
-                data += part
-            return data
+    with socket.create_connection((ip, port), TIMEOUT) as plain, (tls_context().wrap_socket(plain) if tls else plain) as s:
+        s.sendall(f"GET {path} HTTP/1.0\r\nHost: {ip}\r\nConnection: close\r\n\r\n".encode())
+        data, end = b"", time.monotonic() + 2 * TIMEOUT
+        while len(data) < 65536 and time.monotonic() < end and (part := s.recv(8192)):
+            data += part
+        return data
 
 
 def tls_context():
@@ -282,7 +298,7 @@ def tls_context():
 
 
 @quiet
-def web_title(ip, net):
+def web_title(ip, _net):
     for port, tls in ((80, False), (443, True)):
         try:
             title = re.search(rb"(?is)<title[^>]*>(.*?)</title>", http_get(ip, port, tls=tls))
@@ -290,10 +306,11 @@ def web_title(ip, net):
             continue
         if title and title[1].strip():
             return html.unescape(title[1].decode("utf-8", "replace"))
+    return ""
 
 
 @quiet
-def certificate(ip, net):
+def certificate(ip, _net):
     with socket.create_connection((ip, 443), TIMEOUT) as s, tls_context().wrap_socket(s) as t:
         der = t.getpeercert(binary_form=True)
     names = [der[m.end() + 2:m.end() + 2 + der[m.end() + 1]] for m in re.finditer(rb"\x06\x03\x55\x04\x03", der)]
@@ -301,7 +318,7 @@ def certificate(ip, net):
 
 
 @quiet
-def ssh_banner(ip, net):
+def ssh_banner(ip, _net):
     with socket.create_connection((ip, 22), TIMEOUT) as s:
         s.settimeout(TIMEOUT)
         return s.recv(255).split(b"\n")[0].decode("utf-8", "replace")
@@ -352,7 +369,7 @@ def listen_dhcp(s, heard, until):
 
 def table(rows):
     widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
-    lines = ["| " + " | ".join(cell.ljust(w) for cell, w in zip(row, widths)) + " |" for row in rows]
+    lines = ["| " + " | ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)) + " |" for row in rows]
     lines.insert(1, "|" + "|".join("-" * (w + 2) for w in widths) + "|")
     return "\n".join(lines)
 
@@ -373,7 +390,8 @@ def main():
     network = ipaddress.ip_network(f"{own}/{addresses[0]['prefixlen']}", strict=False)
     if network.prefixlen < 22:
         sys.exit(f"{network} is too large for this script: it takes a /22 or smaller")
-    servers = [w[1] for line in open("/etc/resolv.conf") if len(w := line.split()) > 1 and w[0] == "nameserver" and ":" not in w[1]]
+    settings = [line.split() for line in pathlib.Path("/etc/resolv.conf").read_text(encoding="utf-8").splitlines()]
+    servers = [w[1] for w in settings if len(w) > 1 and w[0] == "nameserver" and ":" not in w[1]]
     net = {"own": own, "dns": servers, "gateway": next((r.get("gateway") for r in routes if r["dev"] == interface), None)}
 
     heard, listener = {}, None
@@ -404,7 +422,8 @@ def main():
     ways = {way: (hostname, about) for way, (_, hostname, about) in WAYS.items()} | ({"DHCP": (True, DHCP)} if options.dhcp else {})
     used = [way for way in ways if any(way in names for names in found.values())]
     print("\n## Devices\n")
-    print(table([["IP", "MAC", "Vendor", *used]] + [[ip, mac, clean(vendor(vendors, mac), 24), *(found[ip].get(way, "") for way in used)] for ip, mac in devices.items()]))
+    print(table([["IP", "MAC", "Vendor", *used]] + [
+        [ip, mac, clean(vendor(vendors, mac), 24), *(found[ip].get(way, "") for way in used)] for ip, mac in devices.items()]))
     unnamed = [ip for ip in devices if "DNS" not in found[ip]]
     print(f"\n## Ways\n\n{len(devices)} devices, {len(unnamed)} of them without a name from DNS, which is all that LANCensus asks now\n")
     print(table([["Way", "Answers", "Adds to DNS", "Host name", "What it is"]] + [
