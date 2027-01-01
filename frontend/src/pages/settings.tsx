@@ -5,7 +5,7 @@ import type { Option } from "../devices"
 import { count, exact, lengthOfTime } from "../format"
 import { Ago, Choice, createAction } from "../parts"
 import { me, refresh, state } from "../state"
-import { ApiKey } from "./api-key"
+import { ApiKeys } from "./api-keys"
 import { Backup } from "./backup"
 import { InventorySettings } from "./inventory-settings"
 import { Notifications } from "./notifications"
@@ -90,7 +90,7 @@ export function Settings(): JSX.Element {
             <Show when={state.status?.inventory}><InventorySettings /></Show>
             <Backup />
             {/* Without a sign-in the API needs no key */}
-            <Show when={me()?.signIn}><ApiKey /></Show>
+            <Show when={me()?.signIn}><ApiKeys /></Show>
         </>
     )
 }

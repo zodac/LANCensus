@@ -1726,14 +1726,58 @@
         }
       }
     },
-    "/api/api-key": {
+    "/api/api-keys": {
       "get": {
         "tags": [
           "Sign-in"
         ],
-        "summary": "Get the API key",
+        "summary": "Get the API keys",
         "security": [{"session": []}],
-        "description": "Only for administrators, and not with the key itself. Only exists if there is a way to sign in.",
+        "description": "Only for administrators, and not with an API key. Only exists if there is a way to sign in.",
+        "responses": {
+          "200": {
+            "description": "The keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "readOnly",
+                    "readWrite"
+                  ],
+                  "properties": {
+                    "readOnly": {
+                      "type": "string",
+                      "description": "Empty: none was made"
+                    },
+                    "readWrite": {
+                      "type": "string",
+                      "description": "Empty: none was made"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/api-keys/{access}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/access"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Make a new API key",
+        "security": [{"session": []}],
+        "description": "The old one with the same access stops working at once. Only for administrators, and not with an API key. Only exists if there is a way to sign in.",
         "responses": {
           "200": {
             "description": "The key",
@@ -1746,8 +1790,7 @@
                   ],
                   "properties": {
                     "key": {
-                      "type": "string",
-                      "description": "Empty: none was made yet"
+                      "type": "string"
                     }
                   }
                 }
@@ -1759,32 +1802,16 @@
           }
         }
       },
-      "post": {
+      "delete": {
         "tags": [
           "Sign-in"
         ],
-        "summary": "Make a new API key",
+        "summary": "Delete an API key",
         "security": [{"session": []}],
-        "description": "The old one stops working at once. Not with the key itself. Only exists if there is a way to sign in.",
+        "description": "It stops working at once. Only for administrators, and not with an API key. Only exists if there is a way to sign in.",
         "responses": {
-          "200": {
-            "description": "The key",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "key"
-                  ],
-                  "properties": {
-                    "key": {
-                      "type": "string",
-                      "description": "Empty: none was made yet"
-                    }
-                  }
-                }
-              }
-            }
+          "204": {
+            "description": "Deleted, or there was none"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -1941,10 +1968,23 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The API key from the Settings page, for scripts: `Authorization: Bearer <key>`. It may do everything but read or replace itself."
+        "description": "An API key from the Settings page, for scripts: `Authorization: Bearer <key>`. A read-only key may look at the devices and download a backup, and a read-write key may do everything except manage the keys."
       }
     },
     "parameters": {
+      "access": {
+        "name": "access",
+        "in": "path",
+        "required": true,
+        "description": "What the key may do",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "read-only",
+            "read-write"
+          ]
+        }
+      },
       "photo": {
         "name": "photo",
         "in": "path",

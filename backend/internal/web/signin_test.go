@@ -64,7 +64,7 @@ func TestEveryRouteIsProtected(t *testing.T) {
 	}
 	for _, pattern := range mux.patterns {
 		method, path, _ := strings.Cut(pattern, " ")
-		path = strings.NewReplacer("{$}", "", "{id}", "999", "{name}", "x", "{photo}", "x").Replace(path)
+		path = strings.NewReplacer("{$}", "", "{id}", "999", "{name}", "x", "{photo}", "x", "{access}", "read-only").Replace(path)
 		if open[pattern] {
 			if got := ask(method, path, ""); got == http.StatusUnauthorized || got == http.StatusForbidden {
 				t.Errorf("%s gave %d", pattern, got)
@@ -77,7 +77,7 @@ func TestEveryRouteIsProtected(t *testing.T) {
 			}
 		}
 		refused := method != http.MethodGet || slices.Contains([]string{
-			"GET /api/notifications", "GET /api/backup", "GET /api/api-key", "GET /api/openapi.json", "GET /swagger-ui",
+			"GET /api/notifications", "GET /api/backup", "GET /api/api-keys", "GET /api/openapi.json", "GET /swagger-ui",
 			"GET /api/inventory/fields", "GET /api/inventory/items",
 		}, pattern)
 		if got := ask(method, path, "viewer"); (got == http.StatusForbidden) != refused || got == http.StatusUnauthorized {

@@ -64,6 +64,11 @@
     visibility: hidden;
 }
 
+/* As wide as the longer one, so that the keys are below each other */
+.key-name {
+    min-width: 80px;
+}
+
 .panel p {
     margin-top: 6px;
 }

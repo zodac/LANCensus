@@ -136,7 +136,9 @@ func (m memory) DeleteSession(_ context.Context, id []byte) error {
 	return nil
 }
 
-func (memory) APIKey(context.Context) (string, error) { return "", nil }
+func (memory) APIKeys(context.Context) (map[Access]string, error) {
+	return make(map[Access]string), nil
+}
 
 type app struct {
 	*Auth

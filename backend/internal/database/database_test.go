@@ -156,15 +156,15 @@ func TestOpenGivesUp(t *testing.T) {
 	}
 }
 
-// TestInventoryKeepsWhatHomeboxHad is about databases from before an item could be in another tool.
-func TestInventoryKeepsWhatHomeboxHad(t *testing.T) {
-	pool := testdb.Empty(t)
+// migrateFirst runs only the oldest migrations, as an earlier version did.
+func migrateFirst(t *testing.T, pool *pgxpool.Pool, count int) {
+	t.Helper()
 	files := fstest.MapFS{}
 	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range names[:5] {
+	for _, name := range names[:count] {
 		content, readErr := migrationFiles.ReadFile(name)
 		if readErr != nil {
 			t.Fatal(readErr)
@@ -174,19 +174,44 @@ func TestInventoryKeepsWhatHomeboxHad(t *testing.T) {
 	if err = migrate(t.Context(), pool, files); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// TestTheAPIKeySoFarMayStillWrite is about databases from before there were read-only keys.
+func TestTheAPIKeySoFarMayStillWrite(t *testing.T) {
+	pool := testdb.Empty(t)
+	migrateFirst(t, pool, 6)
+	if _, err := pool.Exec(t.Context(), "INSERT INTO api_key (value) VALUES ('old')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(t.Context(), pool); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := pool.QueryRow(t.Context(), "SELECT string_agg(access || ' ' || value, ',') FROM api_key").Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "read-write old" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// TestInventoryKeepsWhatHomeboxHad is about databases from before an item could be in another tool.
+func TestInventoryKeepsWhatHomeboxHad(t *testing.T) {
+	pool := testdb.Empty(t)
+	migrateFirst(t, pool, 5)
 	const item, photo = "aaaaaaaa-0000-0000-0000-000000000001", "bbbbbbbb-0000-0000-0000-000000000001"
-	if _, err = pool.Exec(t.Context(), `
+	if _, err := pool.Exec(t.Context(), `
 		UPDATE homebox SET fields = '{notes,custom:Ports}';
 		INSERT INTO device (name) VALUES ('NAS');
 		INSERT INTO homebox_item (device_id, item, content, fetched_at) SELECT id, '`+item+`', '{"name":"NAS"}', now() FROM device;
 		INSERT INTO homebox_thumbnail (device_id, photo, content) SELECT id, '`+photo+`', 'x' FROM device`); err != nil {
 		t.Fatal(err)
 	}
-	if err = Migrate(t.Context(), pool); err != nil {
+	if err := Migrate(t.Context(), pool); err != nil {
 		t.Fatal(err)
 	}
 	var got string
-	if err = pool.QueryRow(t.Context(), `
+	if err := pool.QueryRow(t.Context(), `
 		SELECT concat_ws(' ', i.tool, i.item, i.content->>'name', i.fetched_at IS NOT NULL, t.photo, f.fields::text)
 		FROM inventory_item i JOIN inventory_thumbnail t USING (device_id) JOIN inventory_fields f USING (tool)`).Scan(&got); err != nil {
 		t.Fatal(err)

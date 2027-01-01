@@ -107,6 +107,7 @@ func TestDescriptionIsOfThisApp(t *testing.T) {
 
 var (
 	photoInPath = regexp.MustCompile(`/photos/[0-9a-f-]+`)
+	keyInPath   = regexp.MustCompile(`/api-keys/[a-z-]+`)
 	idInPath    = regexp.MustCompile(`/\d+`)
 )
 
@@ -115,6 +116,7 @@ func checkDescribed(t *testing.T, method, path, body string, response *http.Resp
 	t.Helper()
 	document := described(t)
 	path, _, _ = strings.Cut(path, "?")
+	path = keyInPath.ReplaceAllString(path, "/api-keys/{access}")
 	path = idInPath.ReplaceAllString(photoInPath.ReplaceAllString(path, "/photos/{photo}"), "/{id}")
 	operation := at(document, document, "paths", path, strings.ToLower(method))
 	if operation == nil {

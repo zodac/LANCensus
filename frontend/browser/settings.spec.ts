@@ -139,45 +139,53 @@ test("the scan interval can be changed, also to a cron schedule", async ({ page,
     await request.patch("/api/scanning", { data: { interval: "5s" } }) // as the other tests expect
 })
 
-test("without a sign-in there is no API key", async ({ page }) => {
+test("without a sign-in there are no API keys", async ({ page }) => {
     await page.goto("/settings")
     await expect(page.getByRole("heading", { name: "Backup" })).toBeVisible()
-    await expect(page.getByRole("heading", { name: "API Key" })).toHaveCount(0)
+    await expect(page.getByRole("heading", { name: "API Keys" })).toHaveCount(0)
 })
 
-// The app of these tests has no sign-in, and so no key: the answers are invented.
-test("the API key is masked, and can be shown, copied and regenerated", async ({ page }) => {
+// The app of these tests has no sign-in, and so no keys: the answers are invented.
+test("an API key is masked, and can be shown, copied, regenerated and deleted", async ({ page }) => {
     const keys = ["FIRSTKEYFIRSTKEYFIRSTKEY22", "SECONDKEYSECONDKEYSECOND33"]
+    const asked: string[] = []
     let made = 0
     await page.clock.install()
     await pretendToBe(page, { name: "Zoë", role: "admin" })
-    await page.route("**/api/api-key", async route => {
-        if (route.request().method() === "POST") {
-            made++
+    await page.route("**/api/api-keys", async route => { await route.fulfill({ json: { readOnly: "", readWrite: "OTHERKEYOTHERKEYOTHERKEY44" } }) })
+    await page.route("**/api/api-keys/*", async route => {
+        asked.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`)
+        if (route.request().method() === "DELETE") {
+            await route.fulfill({ status: 204 })
+            return
         }
+        made++
         await route.fulfill({ json: { key: keys[made - 1] ?? "" } })
     })
     await page.goto("/settings")
-    const panel = page.locator(".panel", { has: page.getByRole("heading", { name: "API Key" }) })
-    const field = panel.getByLabel("API key")
+    const panel = page.getByRole("group", { name: "Read-only" })
+    const other = page.getByRole("group", { name: "Read-write" }).getByLabel("Read-write key")
+    const field = panel.getByLabel("Read-only key")
+    await expect(page.getByRole("heading", { name: "API Keys" })).toBeVisible()
+    await expect(other).toHaveValue("•".repeat(26))
     const outcome = panel.getByRole("status")
     const copied = async (): Promise<string> => {
         await panel.getByRole("button", { name: "Copy" }).click()
-        await expect(outcome).toHaveText("API key copied to clipboard")
+        await expect(outcome).toHaveText("Read-only key copied to clipboard")
         await page.getByLabel("Apprise address").fill("")
         await page.getByLabel("Apprise address").press("Control+v")
         return await page.getByLabel("Apprise address").inputValue()
     }
     await expect(field).toHaveCount(0)
     await panel.getByRole("button", { name: "Generate" }).click()
-    await expect(outcome).toHaveText("API key generated")
+    await expect(outcome).toHaveText("Read-only key generated")
     await expect(field).toHaveValue("•".repeat(26))
     await expect(field).toHaveAttribute("readonly")
     // Each message has its own 10 seconds
     await page.clock.runFor(8000)
     expect(await copied()).toBe(keys[0])
     await page.clock.runFor(8000)
-    await expect(outcome).toHaveText("API key copied to clipboard")
+    await expect(outcome).toHaveText("Read-only key copied to clipboard")
     await page.clock.runFor(3000)
     await expect(outcome).toHaveText("")
     const width = async (name: string): Promise<number | undefined> => (await panel.getByRole("button", { name, exact: true }).boundingBox())?.width
@@ -195,7 +203,16 @@ test("the API key is masked, and can be shown, copied and regenerated", async ({
     await panel.getByRole("button", { name: "Regenerate" }).click()
     await page.getByRole("dialog").getByRole("button", { name: "Regenerate" }).click()
     await expect(page.getByRole("dialog")).toHaveCount(0)
-    await expect(outcome).toHaveText("API key regenerated")
+    await expect(outcome).toHaveText("Read-only key regenerated")
     expect(made).toBe(2)
     expect(await copied()).toBe(keys[1])
+
+    await panel.getByRole("button", { name: "Delete" }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(outcome).toHaveText("Read-only key deleted")
+    await expect(field).toHaveCount(0)
+    await expect(panel.getByRole("button", { name: "Generate" })).toBeVisible()
+    await expect(other).toHaveValue("•".repeat(26))
+    expect(asked).toEqual(["POST /api/api-keys/read-only", "POST /api/api-keys/read-only", "DELETE /api/api-keys/read-only"])
 })

@@ -48,17 +48,24 @@ var open = map[string]bool{
 var adminOnly = map[string]bool{
 	"GET /api/notifications":    true,
 	"GET /api/backup":           true,
-	"GET /api/api-key":          true,
+	"GET /api/api-keys":         true,
 	"GET /api/inventory/fields": true,
 	"GET /api/inventory/items":  true,
 	"GET /api/openapi.json":     true,
 	"GET /swagger-ui":           true,
 }
 
-// personOnly are the routes that the API key can't use. Whoever has found it could otherwise replace it, and go on with one of their own.
+// keyReads are those of them that any API key can read, as scripts need them, and they hold no secrets.
+var keyReads = map[string]bool{
+	"GET /api/backup":       true,
+	"GET /api/openapi.json": true,
+}
+
+// personOnly are the routes that no API key can use. Whoever has found one could otherwise replace it, and go on with one of their own.
 var personOnly = map[string]bool{
-	"GET /api/api-key":  true,
-	"POST /api/api-key": true,
+	"GET /api/api-keys":             true,
+	"POST /api/api-keys/{access}":   true,
+	"DELETE /api/api-keys/{access}": true,
 }
 
 // sessionKey is where a request's context has the session of who sent it.
@@ -108,10 +115,10 @@ func allowed(w http.ResponseWriter, r *http.Request, a *auth.Auth, mux *routes) 
 		writeError(w, r, err)
 	case session.Role != auth.Admin && r.Method != http.MethodGet && r.Method != http.MethodHead:
 		writeError(w, r, problem{http.StatusForbidden, "you may look, but not change anything"})
-	case session.Role != auth.Admin && adminOnly[pattern]:
+	case session.Role != auth.Admin && adminOnly[pattern] && (!session.WithAPIKey() || !keyReads[pattern]):
 		writeError(w, r, problem{http.StatusForbidden, "only an administrator may see this"})
 	case session.WithAPIKey() && personOnly[pattern]:
-		writeError(w, r, problem{http.StatusForbidden, "the API key can't be used for this: sign in instead"})
+		writeError(w, r, problem{http.StatusForbidden, "an API key can't be used for this: sign in instead"})
 	default:
 		return r.WithContext(context.WithValue(r.Context(), sessionKey{}, session)), true
 	}
@@ -147,9 +154,10 @@ func (a *API) registerSignIn(mux *routes) {
 	if a.Auth == nil {
 		return
 	}
-	// Without a sign-in everybody could read the key, and still use it once there is one
-	mux.HandleFunc("GET /api/api-key", endpoint(a.getAPIKey).answer)
-	mux.HandleFunc("POST /api/api-key", endpoint(a.newAPIKey).answer)
+	// Without a sign-in everybody could read the keys, and still use them once there is one
+	mux.HandleFunc("GET /api/api-keys", endpoint(a.getAPIKeys).answer)
+	mux.HandleFunc("POST /api/api-keys/{access}", endpoint(a.newAPIKey).answer)
+	mux.HandleFunc("DELETE /api/api-keys/{access}", endpoint(a.deleteAPIKey).answer)
 	if a.Auth.HasProvider() {
 		mux.HandleFunc("GET /auth/login", a.Auth.Begin)
 		mux.HandleFunc("GET /auth/callback", a.Auth.Finish)

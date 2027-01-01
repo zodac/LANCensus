@@ -26,7 +26,7 @@ There is no list of the routes here. Read the one you need, such as with
 
 ## Security
 
-1. Everything needs a session, or the API key, except `/healthz`, the login routes, `/api/me` (which says only whether the visitor is signed in)
+1. Everything needs a session, or an API key, except `/healthz`, the login routes, `/api/me` (which says only whether the visitor is signed in)
    and the interface's own files. A route that nobody listed as open is protected. A test walks every route and proves it.
 2. OIDC uses the authorisation code flow with PKCE, `state` and `nonce`. A user is identified by issuer and subject, never by email.
    Nothing is specific to one provider, and a real Authelia was tried. There is one provider at a time (Decided), and a second would need only its
@@ -70,10 +70,12 @@ There is no list of the routes here. Read the one you need, such as with
     an answer for a minute is closed, 4 codes at once are exchanged with the OIDC provider, and texts from outside are cut short in the log of a
     sign-in. At most 5 failed sign-ins with the provider are logged in a minute (Decided), except those of people who are in neither group. Limits for
     each address are left to the reverse proxy, as the app sees only the proxy's own.
-14. **The API key** lets scripts in without signing in, also with only OIDC: `Authorization: Bearer`. There is one, made in the app, with full access
-    (Decided). It can't read or replace itself, so that regenerating it always ends a leak. It is stored as it is, not as a hash, as the Settings page
-    shows it again (Decided), so a dump of the database has it. A backup file doesn't. It doesn't exist without a sign-in, as anybody could then read
-    it and still use it later. A wrong one is ignored and not refused, as a reverse proxy may use that header itself.
+14. **The API keys** let scripts in without signing in, also with only OIDC: `Authorization: Bearer`. There are at most two, made in the app
+    (Decided): a read-write one with full access, and a read-only one, which may do what a viewer may, and also read the backup, the same as with the
+    other key, and the description of the API. Left out: named keys, an expiry, and permissions for each. Neither can read, replace or delete a key,
+    so that regenerating or deleting one always ends a leak. They are stored as they are, not as a hash, as the Settings page shows them again
+    (Decided), so a dump of the database has them. A backup file doesn't. They don't exist without a sign-in, as anybody could then read them and
+    still use them later. A wrong one is ignored and not refused, as a reverse proxy may use that header itself.
 15. Without a sign-in, firewall the port or keep the app behind the sign-in of a reverse proxy.
 
 16. **The inventory's key** can often write too, as Homebox's can, though the app [only reads](inventory.md). It is only in the environment,

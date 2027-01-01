@@ -227,10 +227,15 @@ The application's Swagger API is available for administrators.
 
 </details>
 
-#### API Key
+#### API Keys
 
-If password or OIDC [sign-in](#sign-in) has been configured, scripts need an API key to use the API. You can generate one under **Settings > API
-Key**, and send it with each request:
+If password or OIDC [sign-in](#sign-in) has been configured, scripts need an API key to use the API. You can generate two under **Settings > API
+Keys**:
+
+- **Read-only:** looks at the devices, and downloads a [backup](#automated-export). Use this one unless a script has to change something
+- **Read-write:** does everything that an administrator can, except manage the API keys
+
+Send the key with each request:
 
 ```sh
 curl -H "Authorization: Bearer YOUR_API_KEY" http://127.0.0.1:8282/api/devices
@@ -545,7 +550,7 @@ device types, owners and rooms. You may use this as a backup, or **Import** puts
 
 #### Automated Export
 
-A script can download the same file, with the [API key](#api-key) if you use a sign-in:
+A script can download the same file, with a read-only [API key](#api-keys) if you use a sign-in:
 
 ```sh
 curl -fsS -H "Authorization: Bearer YOUR_API_KEY" -o "lancensus-$(date +%F).json" http://127.0.0.1:8282/api/backup

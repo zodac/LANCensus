@@ -47,7 +47,7 @@ type Sessions interface {
 	SaveSession(ctx context.Context, id []byte, session Session, now time.Time) error
 	Session(ctx context.Context, id []byte, issuer string, now time.Time) (Session, error)
 	DeleteSession(ctx context.Context, id []byte) error
-	APIKey(ctx context.Context) (string, error) // empty: there is none
+	APIKeys(ctx context.Context) (map[Access]string, error) // only those that were made
 }
 
 const (
