@@ -3,7 +3,7 @@
 services:
 
   lancensus:
-    image: zodac/lancensus:1.4.4
+    image: zodac/lancensus:2.0.0
     environment:
       DB_PASSWORD: "${POSTGRES_PASSWORD}"
     network_mode: host  # needed to scan the network
