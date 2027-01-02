@@ -260,9 +260,9 @@ func TestBadRequests(t *testing.T) {
 		{"PATCH", "/api/devices/x", `{}`, 404},
 		{"POST", "/api/devices/1/merge", `{"ids":[]}`, 400},
 		{"POST", "/api/devices/1/wake", ``, 404},
-		{"POST", "/api/devices/1/port-scan", `{"from":1,"to":2}`, 404},
-		{"POST", "/api/devices/1/port-scan", `{"from":0,"to":2}`, 400},
-		{"POST", "/api/devices/1/port-scan", `{"from":1,"to":70000}`, 400},
+		{"POST", "/api/port-scan", `{"deviceId":1,"from":1,"to":2}`, 404},
+		{"POST", "/api/port-scan", `{"deviceId":1,"from":3,"to":2}`, 400},
+		{"POST", "/api/port-scan", `{"deviceId":1,"from":1,"to":70000}`, 400},
 		{"POST", "/api/device-types", `{"name":""}`, 400},
 		{"POST", "/api/device-types", `{"name":"x","colour":"url(x)"}`, 400},
 		{"DELETE", "/api/owners/1", ``, 404},
@@ -295,7 +295,8 @@ func TestStatusAndNotifications(t *testing.T) {
 	s := newSite(t)
 	got := s.ask("GET", "/api/status", "", 200)
 	if !strings.Contains(got, `"scanning":false`) ||
-		!strings.Contains(got, `"version":"1.2.3","newerVersion":"1.3.0","scanInterval":"5m","notifications":false,"inventory":null`) {
+		!strings.Contains(got, `"version":"1.2.3","newerVersion":"1.3.0","scanInterval":"5m",`+
+			`"notifications":false,"portScanning":false,"inventory":null`) {
 		t.Errorf("got %s", got)
 	}
 	s.ask("PATCH", "/api/notifications", `{"url":"http://apprise.example/notify/secret"}`, 200)
@@ -406,7 +407,7 @@ func TestPortScanOnlyOfScannedNetworks(t *testing.T) {
 	if len(devices) != 1 || devices[0].IP != "127.0.1.1" {
 		t.Fatalf("got %+v", devices)
 	}
-	got := s.ask("POST", fmt.Sprintf("/api/devices/%d/port-scan", devices[0].ID), `{"from":1,"to":2}`, 409)
+	got := s.ask("POST", "/api/port-scan", fmt.Sprintf(`{"deviceId":%d,"from":1,"to":2}`, devices[0].ID), 409)
 	if !strings.Contains(got, "being scanned") {
 		t.Errorf("got %s", got)
 	}
@@ -415,20 +416,26 @@ func TestPortScanOnlyOfScannedNetworks(t *testing.T) {
 func TestPortScan(t *testing.T) {
 	s := newSite(t)
 	d := decode[store.Device](t, s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0a"}`, 201))
-	path := fmt.Sprintf("/api/devices/%d/port-scan", d.ID)
-	s.ask("POST", path, `{"from":1,"to":2}`, 409) // no address yet
+	s.ask("POST", "/api/port-scan", fmt.Sprintf(`{"deviceId":%d}`, d.ID), 409) // no address yet
 	s.seen("02:00:00:00:00:0a")
 	port := netip.MustParseAddrPort(s.server.Listener.Addr().String()).Port()
-	body := fmt.Sprintf(`{"from":%d,"to":%d}`, port, port)
+	scan := func() scannedDevice {
+		t.Helper()
+		s.ask("POST", "/api/port-scan", fmt.Sprintf(`{"deviceId":%d,"from":%d,"to":%d}`, d.ID, port, port), 202)
+		ended := decode[portReport](t, s.ask("GET", "/api/port-scan?wait=45", "", 200))
+		if ended.Running || ended.Stopped || ended.ID != d.ID || ended.Now != nil || len(ended.Devices) != 1 {
+			t.Fatalf("got %+v", ended)
+		}
+		return ended.Devices[0]
+	}
 	scanned := func() *store.PortScan {
 		return decode[store.Device](t, s.ask("GET", fmt.Sprintf("/api/devices/%d", d.ID), "", 200)).PortScan
 	}
 	if got := scanned(); got != nil {
 		t.Errorf("got %+v before any scan", got)
 	}
-	got := s.ask("POST", path, body, 200)
-	if want := fmt.Sprintf("{\"port\":%d}\n{\"done\":true,\"saved\":true}\n", port); got != want {
-		t.Errorf("got %q, want %q", got, want)
+	if got := scan(); !got.Saved || !slices.Equal(got.Open, []uint16{port}) {
+		t.Errorf("got %+v", got)
 	}
 	first := scanned()
 	if first == nil || first.From != port || first.To != port || !slices.Equal(first.Open, []uint16{port}) {
@@ -441,8 +448,8 @@ func TestPortScan(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got = s.ask("POST", path, body, 200); !strings.HasSuffix(got, "{\"done\":true,\"saved\":false}\n") {
-		t.Errorf("got %q for a device that is offline", got)
+	if got := scan(); got.Saved || got.Problem != "" {
+		t.Errorf("got %+v for a device that is offline", got)
 	}
 	if again := scanned(); again == nil || !again.At.Equal(first.At) {
 		t.Errorf("got %+v, want %+v", again, first)

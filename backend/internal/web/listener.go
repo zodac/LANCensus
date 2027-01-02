@@ -13,7 +13,7 @@ const (
 )
 
 // limitedListener has at most so many connections open at once, and closes those that stall. A server's own WriteTimeout is
-// for a whole answer, and would also end a long one, such as a port scan's.
+// for a whole answer, and would also end a long one, such as a backup's.
 type limitedListener struct {
 	net.Listener
 

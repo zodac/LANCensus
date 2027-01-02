@@ -40,7 +40,7 @@ func TestMCPPortScan(t *testing.T) {
 			t.Errorf("%s %v: got %q, error %t", tool, arguments, text, failed)
 		}
 	}
-	refused("port_scan_status", nil, "no port scan was started in the background")
+	refused("port_scan_status", nil, "no port scan was started")
 	refused("scan_ports", map[string]any{"allDevices": true}, "no device is online")
 	s.seen("02:00:00:00:00:0a")
 	refused("scan_ports", map[string]any{"name": "TV", "from": 5, "to": 4}, "the lower one first")
@@ -91,33 +91,42 @@ func TestPortScanInTheBackground(t *testing.T) {
 	s.ask("GET", "/api/port-scan?wait=46", "", 400)
 	s.ask("GET", "/api/port-scan?wait=x", "", 400)
 
+	status := func(want string) {
+		t.Helper()
+		if got := s.ask("GET", "/api/status", "", 200); !strings.Contains(got, want) {
+			t.Errorf("%s isn't in %s", want, got)
+		}
+	}
+	status(`"portScanning":false`)
+	s.ask("POST", "/api/devices", `{"mac":"02:00:00:00:00:0c","name":"Away"}`, 201)
 	started := decode[portReport](t, s.ask("POST", "/api/port-scan", `{"deviceId":1}`, 202))
-	if !started.Running || started.From != 1 || started.To != 65535 || started.Total != 1 || started.Devices != nil {
+	if !started.Running || started.ID != 1 || started.From != 1 || started.To != 65535 || started.Total != 1 || started.Devices != nil {
 		t.Fatalf("started, it is %+v", started)
 	}
-	s.ask("POST", "/api/port-scan", `{"deviceId":1}`, 409)
-	s.ask("POST", "/api/devices/1/port-scan", `{"from":1,"to":2}`, 409)
+	if started.Now == nil || started.Now.ID != 1 || started.Now.Device != "TV" {
+		t.Errorf("started, it is at %+v", started.Now)
+	}
+	status(`"portScanning":true`)
+	if got := s.ask("POST", "/api/port-scan", `{"allDevices":true}`, 409); !strings.Contains(got, "of TV:") {
+		t.Errorf("got %s", got)
+	}
 	stopped := decode[portReport](t, s.ask("DELETE", "/api/port-scan", "", 200))
-	if stopped.Running || !stopped.Stopped || stopped.Scanned != 0 {
+	if stopped.Running || !stopped.Stopped || stopped.Scanned != 0 || stopped.Now == nil {
 		t.Errorf("stopped, it is %+v", stopped)
 	}
 	if saved := decode[store.Device](t, s.ask("GET", "/api/devices/1", "", 200)).PortScan; saved != nil {
 		t.Errorf("a stopped scan saved %+v", saved)
 	}
 
-	if err := s.api.portJobs.take(nil); err != nil { // as a scan from the app does
-		t.Fatal(err)
-	}
-	s.ask("POST", "/api/port-scan", `{"allDevices":true}`, 409)
-	s.api.portJobs.release()
+	status(`"portScanning":false`)
 
 	port := listen(t)
-	for range 2 { // one from the app leaves room for the next
-		s.ask("POST", "/api/devices/1/port-scan", fmt.Sprintf(`{"from":%d,"to":%d}`, port, port), 200)
-	}
 	s.ask("POST", "/api/port-scan", fmt.Sprintf(`{"allDevices":true,"from":%d,"to":%d}`, port, port), 202)
 	ended := decode[portReport](t, s.ask("GET", "/api/port-scan?wait=45", "", 200))
-	if ended.Running || len(ended.Devices) != 1 || !ended.Devices[0].Saved || !slices.Equal(ended.Devices[0].Open, []uint16{port}) {
+	if ended.Running || ended.ID != 0 || ended.Skipped != 1 {
+		t.Errorf("ended, it is %+v", ended)
+	}
+	if len(ended.Devices) != 1 || !ended.Devices[0].Saved || !slices.Equal(ended.Devices[0].Open, []uint16{port}) {
 		t.Errorf("ended, it is %+v", ended)
 	}
 }
@@ -128,7 +137,7 @@ func TestMCPPortScanProgress(t *testing.T) {
 	server, keys := s.serveMCP()
 	s.api.portJobs.last = &portJob{cancel: func() {}, done: make(chan struct{}), report: portReport{
 		Running: true, From: 1, To: 65535, Total: 2, Scanned: 1,
-		Now: &portProgress{"NAS", 7, 65535}, Devices: []scannedDevice{{ID: 1, Name: "TV", Open: []uint16{80}, Saved: true}},
+		Now: &portProgress{2, "NAS", 7, 65535, []uint16{443, 22}}, Devices: []scannedDevice{{ID: 1, Name: "TV", Open: []uint16{80}, Saved: true}},
 	}}
 	began := time.Now()
 	text, failed := call(t, connectMCP(t, server, keys[auth.ReadOnly]), "port_scan_status", nil)
@@ -136,7 +145,7 @@ func TestMCPPortScanProgress(t *testing.T) {
 		t.Errorf("the answer took %s", took)
 	}
 	got := decode[portReport](t, text)
-	if failed || !got.Running || got.Now == nil || got.Now.Device != "NAS" {
+	if failed || !got.Running || got.Now == nil || got.Now.Device != "NAS" || !slices.Equal(got.Now.Open, []uint16{22, 443}) {
 		t.Errorf("got %s", text)
 	}
 	if len(got.Devices) != 1 || !slices.Equal(got.Devices[0].Open, []uint16{80}) {

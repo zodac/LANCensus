@@ -11,15 +11,11 @@ list of devices.
 `backend/internal/web/openapi.json` describes all of it, by hand, for the [API page](interface.md#api-page). Change it with the API: the tests compare
 it with every route, and with the requests and answers of the other tests.
 
-A port scan answers with a line of JSON for each open port as it is found, `{"checked": 12400}` about once a second with how many ports are
-done, then `{"done": true, "saved": true}`. `saved` is false if the device isn't online. Closing the request stops it. Viewers can't scan, but see
-the saved ports in the list, as they do every other detail.
-
-`/api/port-scan` is the same scan in the background, of one device or of all that are online, as all ports of all devices can take hours. It has the
-progress, and the open ports of every device that was scanned so far. Starting one answers at once (Decided), for one device too. Only the request for
-the progress can wait for the end, but at most 45 seconds, as reverse proxies and scripts often give up after a minute. One port scan runs at a time
-in all of LANCensus (Decided), also with those of the app, and another is refused. Only the last in the background is kept, in memory. Viewers can see
-it, and not start or stop it.
+`/api/port-scan` has the port scan, of one device or of all that are online, for the app, scripts and AI agents alike. It runs in the background, as
+all ports of all devices can take hours: starting one answers at once (Decided), and the progress has the open ports found so far. Only the request
+for the progress can wait for the end, but at most 45 seconds, as reverse proxies and scripts often give up after a minute. One port scan runs at a
+time in all of LANCensus (Decided), and another is refused. Only the last is kept, in memory. Viewers can see it, and not start or stop it.
+`/api/status` tells whether one is running, so that the app knows when to ask for it.
 
 There is no list of the routes here. Read the one you need, such as with
 `jq '.paths["/api/devices/{id}"]' backend/internal/web/openapi.json`, and never the whole file. What it leaves out:

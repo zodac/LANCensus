@@ -1,3 +1,10 @@
+## Breaking Changes
+
+Anything using the following APIs will API need a change:
+
+- `/api/devices/{id}/port-scan` is removed: start a scan with `POST /api/port-scan` and a `deviceId`, then get its result with `GET /api/port-scan`
+- `/api/api-key` is now `/api/api-keys`, and a key is regenerated or deleted with `/api/api-keys/read-only` or `/api/api-keys/read-write`
+
 ## MCP Server
 
 - Added an MCP server, so that an AI agent can answer questions about your devices (off by default, set `MCP_ENABLED` to `true` to enable it)
@@ -7,6 +14,7 @@
 
 ## Port Scans
 
+- A port scan now continues when you close the page, and its progress is shown when you open it again
 - Only one port scan can now run at a time
 
 ## Settings Page
@@ -18,4 +26,3 @@
 ## API
 
 - Added `/api/port-scan`, to scan the ports of one device or all online devices in the background, see the progress and result, or stop it
-- `/api/api-key` is now `/api/api-keys`, and a key is regenerated or deleted with `/api/api-keys/read-only` or `/api/api-keys/read-write`

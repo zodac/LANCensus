@@ -19,7 +19,7 @@ type portScanWait struct {
 	Wait bool `json:"waitForEnd,omitempty" jsonschema:"true to wait up to 45 seconds for the end. Not for all devices, unless asked"`
 }
 
-// addPortScanTools adds the port scans in the background that the API has too.
+// addPortScanTools adds the port scans that the API has too.
 func (a *API) addPortScanTools(server *mcp.Server) {
 	addTool(server, "scan_ports", &mcp.ToolAnnotations{Title: "Scan ports", DestructiveHint: new(false), OpenWorldHint: new(false)},
 		"Looks for open TCP ports on one device, by its name or its id, or on every device that is online. Only use it when the user asks for a "+
@@ -29,7 +29,7 @@ func (a *API) addPortScanTools(server *mcp.Server) {
 			"minutes, and of all devices hours. Only one port scan can run at a time. Needs the administrator API key of LANCensus.",
 		a.scanPortsForAgent)
 	addTool(server, "port_scan_status", reads("See the port scan"),
-		"How far the last port scan in the background is, and the open ports of every device that it has scanned so far, so that no other tool "+
+		"How far the last port scan is, and the open ports of every device that it has scanned so far, so that no other tool "+
 			"is needed for those. saved is false for a device that wasn't online, whose result says nothing. It answers at once, unless "+
 			"waitForEnd is true. If the scan is still running, tell the user how far it is, and ask again only when they "+
 			"want to know.",
@@ -41,7 +41,7 @@ func (a *API) addPortScanTools(server *mcp.Server) {
 		})
 	addTool(server, "stop_port_scan",
 		&mcp.ToolAnnotations{Title: "Stop the port scan", IdempotentHint: true, DestructiveHint: new(false), OpenWorldHint: new(false)},
-		"Stops the port scan in the background. Devices that were already scanned keep their results. Only use it when the user asks. "+
+		"Stops the port scan. Devices that were already scanned keep their results. Only use it when the user asks. "+
 			"Needs the administrator API key of LANCensus.",
 		func(r *http.Request, _ struct{}) (any, error) {
 			if !isAdmin(r) {

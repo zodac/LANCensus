@@ -102,9 +102,22 @@ export interface AppStatus {
     scanInterval: string // a time such as 5m, or a cron schedule
     notifications: boolean // there is an address to send them to
     inventory: { id: string, name: string } | null // the tool with items that devices can be linked to
+    portScanning: boolean
     scanning: boolean
     lastScan: string | null
     targets: Target[]
+}
+
+// The last port scan, of one device or of all that were online
+export interface PortScanReport extends PortRange {
+    running: boolean
+    stopped: boolean
+    deviceId?: number // none: of all devices
+    totalDevices: number
+    scannedDevices: number
+    skippedDevices: number // that weren't online when it started
+    now?: { id: number, device: string, checkedPorts: number, ofPorts: number, openPorts: number[] } // also where it was stopped
+    devices?: Array<{ id: number, openPorts: number[], saved: boolean, problem?: string }> // those that were scanned
 }
 
 export interface InventoryPhoto {
@@ -158,19 +171,15 @@ export class SignedOutError extends Error {
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
-async function send(method: Method, path: string, body?: object, signal?: AbortSignal): Promise<Response> {
+async function send(method: Method, path: string, body?: object): Promise<Response> {
     let response: Response
     try {
         response = await fetch(path, {
             method,
-            signal,
             headers: body ? { "Content-Type": "application/json" } : {},
             body: body ? JSON.stringify(body) : undefined,
         })
     } catch (error) {
-        if (signal?.aborted === true) {
-            throw error
-        }
         throw new Error("LANCensus can't be reached", { cause: error })
     }
     if (response.status === 401) {
@@ -183,12 +192,17 @@ async function send(method: Method, path: string, body?: object, signal?: AbortS
     return response
 }
 
+// What the server says is wrong, as it writes that in lower case.
+export function sentence(problem: string): string {
+    return problem.charAt(0).toUpperCase() + problem.slice(1)
+}
+
 // The app explains its errors. A reverse proxy in front of it may answer with something else.
 async function problemIn(response: Response): Promise<string> {
     try {
         const { error } = await response.json() as { error?: unknown }
         if (typeof error === "string" && error !== "") {
-            return error.charAt(0).toUpperCase() + error.slice(1)
+            return sentence(error)
         }
     } catch {
         // Not JSON
@@ -225,39 +239,4 @@ export async function patch<T>(path: string, body: object): Promise<T> {
 // For requests whose answer is empty, or isn't needed.
 export async function change(method: Method, path: string, body?: object): Promise<void> {
     await send(method, path, body)
-}
-
-interface PortScanEvents {
-    port?(port: number): void // an open one
-    checked?(ports: number): void // how many are done, about once a second
-}
-
-// Tells of each open port as it is found, and of how far the scan is. The result of a scan that got to its end is saved if the device is online.
-export async function scanPorts(id: number, range: PortRange, signal: AbortSignal, on: PortScanEvents): Promise<"saved" | "not saved" | "cut off"> {
-    const response = await send("POST", `${deviceApi(id)}/port-scan`, range, signal)
-    let result: "saved" | "not saved" | "cut off" = "cut off"
-    for await (const line of lines(response)) {
-        const { port, checked, done, saved } = JSON.parse(line) as { port?: number, checked?: number, done?: boolean, saved?: boolean }
-        if (port !== undefined) {
-            on.port?.(port)
-        }
-        if (checked !== undefined) {
-            on.checked?.(checked)
-        }
-        if (done === true) {
-            result = saved === true ? "saved" : "not saved"
-        }
-    }
-    return result
-}
-
-async function* lines(response: Response): AsyncGenerator<string> {
-    const reader = response.body?.getReader()
-    const decoder = new TextDecoder()
-    let rest = ""
-    for (let part = await reader?.read(); part?.done === false; part = await reader?.read()) {
-        const pieces = (rest + decoder.decode(part.value, { stream: true })).split("\n")
-        rest = pieces.pop() ?? ""
-        yield* pieces.filter(piece => piece !== "")
-    }
 }

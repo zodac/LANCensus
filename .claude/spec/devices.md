@@ -32,12 +32,14 @@ the settings, gets the next preset.
 
 - **Port scan:** TCP connect, from the server, for a range of ports on one device, with a limit on simultaneous connections and a way to stop. Open
   ports are links, in one line of text with commas, so that they can be copied. It takes a device ID, never an address, and the device's address
-  must be in a subnet that is being scanned, as a restored backup can hold any address. So the app can't be used to probe other machines. Stopping
-  the app stops it.
+  must be in a subnet that is being scanned, as a restored backup can hold any address. So the app can't be used to probe other machines.
+- **It runs in the server**, through [`/api/port-scan`](api-security.md#api), so leaving the page or closing the tab doesn't stop it, and stopping
+  LANCensus does. A page that is opened or looked at again finds the scan that is running, whoever started it: an administrator, a script or an AI
+  agent. Its progress is on the page of its device, or on the Settings page for all devices. Only one runs at a time (Decided).
 - **While it runs**, it shows how many ports the server has checked, such as "12,400 of 65,535 (18%)", and only the percentage in a scan of all
   devices (Decided). A clock or moving dots would go on even if the scan hung. Screen readers aren't told of each change.
 - **Its result is saved** (Decided). A finished scan replaces the open ports in its own range and leaves the others (Decided), so these can be older
-  than the date shown, which is the last scan's. One that was stopped or cut off saves nothing. Nor does one of a device that isn't online: nothing
+  than the date shown, which is the last scan's. A device whose scan was stopped saves nothing. Nor does one of a device that isn't online: nothing
   answers there, or another device has the address by now. Merging keeps the result of the device that is kept, and a device that is split off
   starts without one.
 - **What changed** since the last scan is shown on the device's page when a scan was saved, such as "Since the last scan: 23 opened; 8080 closed", in
@@ -45,9 +47,8 @@ the settings, gets the next preset.
   changed. Changes send no notification (Decided).
 - **The range** is every port, 1 to 65535, unless somebody types another (Decided). A field takes five digits at most, and a range that is wrong is
   refused when the scan starts (Decided).
-- **All devices** can be scanned at once (Decided), from the Settings page. The browser asks for one device after another, and only for those that are
-  online, so closing the app's tab ends it. What was scanned until then is saved. There are no automatic port scans (Decided). The API also has one
-  that [runs in the server](api-security.md#api), for scripts and AI agents.
+- **All devices** can be scanned with one click (Decided), from the Settings page: one after another, and only those that are online. What was scanned
+  before it is stopped is saved. There are no automatic port scans (Decided).
 - **Wake-on-LAN:** a magic packet for a device's MAC, broadcast on the interface that last saw it. It also takes a device ID.
 
 ## Backup and restore

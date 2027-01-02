@@ -265,7 +265,11 @@ func TestActionsAreLogged(t *testing.T) {
 	do("a", "POST", tv+"/split", `{"mac":"02:00:00:00:00:0b"}`, `"Split a device"`, "macs=02:00:00:00:00:0B", "by=Zoe")
 	do("a", "POST", tv+"/wake", "", "level=WARN", `error="cable out"`, `"Sent a Wake-on-LAN packet"`, "by=Zoe")
 	s.seen("02:00:00:00:00:0c")
-	do("a", "POST", tv+"/port-scan", `{"from":1,"to":1}`, `"Starting a port scan"`, "ip=127.0.0.1", "by=Zoe")
+	do("a", "POST", "/api/port-scan", `{"deviceId":`+strings.TrimPrefix(tv, "/api/devices/")+`,"to":1}`,
+		`"Starting a port scan"`, "name=Telly", "ip=127.0.0.1", "by=Zoe")
+	do("a", "GET", "/api/port-scan?wait=45", "")
+	do("a", "POST", "/api/port-scan", `{"allDevices":true,"to":1}`, `"Starting a port scan of all devices"`, "devices=1", "by=Zoe")
+	do("a", "GET", "/api/port-scan?wait=45", "")
 	do("a", "DELETE", tv, "", "level=INFO", `"Deleted a device"`, "name=Telly", "macs=02:00:00:00:00:0C", "by=Zoe")
 	do("a", "GET", "/api/backup", "", `"Sending a backup"`, "by=Zoe")
 

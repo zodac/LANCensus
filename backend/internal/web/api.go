@@ -138,7 +138,6 @@ func (a *API) register(mux *routes) {
 	mux.HandleFunc("GET /api/devices/{id}/inventory/photos/{photo}", a.photo)
 	mux.HandleFunc("GET /api/devices/{id}/inventory/photos/{photo}/thumbnail", a.thumbnail)
 	mux.HandleFunc("GET /api/backup", a.backup)
-	mux.HandleFunc("POST /api/devices/{id}/port-scan", a.scanPorts)
 }
 
 func pathID(r *http.Request) (int64, error) {

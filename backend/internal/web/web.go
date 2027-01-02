@@ -118,7 +118,7 @@ func localHost(host, appURL string) bool {
 var localDomains = []string{".home", ".home.arpa", ".internal", ".lan", ".local", ".localdomain", ".localhost"}
 
 // limitBody ends a request whose body doesn't arrive in time, whether or not its handler reads the body. The server's own
-// ReadTimeout would also end a long answer, such as a port scan's.
+// ReadTimeout would also end a long answer, such as a backup's.
 func limitBody(timeout time.Duration, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength != 0 { // -1: not known yet

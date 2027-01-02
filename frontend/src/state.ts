@@ -1,7 +1,9 @@
 // What the whole app shares: the last answers of the server, and keeping them fresh.
 import { batch, createMemo, createRoot, createSignal } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
-import { get, post, setSignedOut, signedOut, SignedOutError, type AppStatus, type Device, type DeviceType, type Label, type Me } from "./api"
+import {
+    change, get, post, setSignedOut, signedOut, SignedOutError, type AppStatus, type Device, type DeviceType, type Label, type Me, type PortRange, type PortScanReport,
+} from "./api"
 import { listAddress, readAddress } from "./address"
 import { arrange, drawnColumns, usualColumns, type ColumnChoice } from "./columns"
 import { pageSizes, usualPageSize, type Column, type Filters, type Sort } from "./devices"
@@ -98,7 +100,12 @@ const readers: Record<Part, () => Promise<() => void>> = {
     },
     status: async () => {
         const found = await get<AppStatus>("/api/status")
-        return () => { setState("status", reconcile(found)) }
+        return () => {
+            setState("status", reconcile(found))
+            if (found.portScanning && mayEdit() && portScan()?.running !== true) {
+                void followPortScan()
+            }
+        }
     },
 }
 const everything = Object.keys(readers) as Part[]
@@ -200,6 +207,60 @@ export async function scanNow(): Promise<string> {
     }
     const fresh = state.devices.filter(device => !device.known && !listed.has(device.id)).length
     return `${count(working.reduce((sum, target) => sum + target.found, 0), "device")} answered, ${fresh === 0 ? "none" : String(fresh)} new`
+}
+
+// The last port scan that this page saw running, whoever started it: it runs in the server, so it goes on without the page.
+// lost: why the page doesn't know how it is any more
+export const [portScan, setPortScan] = createSignal<PortScanReport & { lost?: string }>()
+
+const PORT_SCAN = "/api/port-scan"
+
+export async function startPortScan(wanted: PortRange & ({ deviceId: number } | { allDevices: true })): Promise<void> {
+    try {
+        void followPortScan(await post<PortScanReport>(PORT_SCAN, wanted))
+    } catch (error) {
+        void refresh("status") // another one can be running
+        throw error
+    }
+}
+
+export async function stopPortScan(): Promise<void> {
+    await change("DELETE", PORT_SCAN)
+}
+
+const savedIn = (report: PortScanReport): number => report.devices?.filter(device => device.saved).length ?? 0
+
+let followed = 0
+
+// Shows how the port scan is until it ends. Without a report, it looks for one that is running.
+async function followPortScan(started?: PortScanReport): Promise<void> {
+    const turn = ++followed
+    try {
+        let report = started ?? await get<PortScanReport>(PORT_SCAN)
+        while (report.running && turn === followed) {
+            setPortScan(report)
+            await untilVisible()
+            const next = await get<PortScanReport>(`${PORT_SCAN}?wait=1`) // a second, or less if it ends
+            if (savedIn(next) !== savedIn(report)) {
+                await refresh("devices") // before the end shows, so that what was saved is there by then
+            }
+            if (!next.running && turn === followed) {
+                setPortScan(next)
+            }
+            report = next
+        }
+    } catch (error) {
+        // The next look at the server's status finds it again
+        if (turn === followed) {
+            setPortScan(last => last && { ...last, running: false, lost: error instanceof SignedOutError ? "" : messageOf(error) })
+        }
+    }
+}
+
+async function untilVisible(): Promise<void> {
+    if (document.visibilityState !== "visible") {
+        await new Promise(resolve => { document.addEventListener("visibilitychange", resolve, { once: true }) })
+    }
 }
 
 // ── The list's search, filters, sort, columns and pages. They outlive a visit to another page, and all but the search and the page a visit to the app ──

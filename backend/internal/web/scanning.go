@@ -24,9 +24,10 @@ func (a *API) status(r *http.Request) (int, any, error) {
 		NewerVersion  string `json:"newerVersion"` // only for administrators
 		ScanInterval  string `json:"scanInterval"`
 		Notifications bool   `json:"notifications"` // never the address, which can hold a password
+		PortScanning  bool   `json:"portScanning"`
 
 		Inventory *inventoryTool `json:"inventory"` // nil: devices can't be linked to items
-	}{a.Scans.State(), a.Version, newer, a.Scans.Interval().String(), settings.URL != "", a.inventoryTool()}, nil
+	}{a.Scans.State(), a.Version, newer, a.Scans.Interval().String(), settings.URL != "", a.portJobs.running(), a.inventoryTool()}, nil
 }
 
 func (a *API) scanNow(*http.Request) (int, any, error) {

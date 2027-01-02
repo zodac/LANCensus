@@ -118,6 +118,8 @@ is, so check whether it's one that you already have:
 For each device, you may scan it for open TCP ports from its page (or scan all online devices in the **Settings** page). Port scans are not scheduled,
 and must be run manually. Only one can run at a time.
 
+A port scan continues if you close the page, and you can see its progress or stop it when you come back.
+
 ### Labels
 
 Add, change, and delete device types, owners and rooms on the **Labels** page. Device types also have icons using Lucide,

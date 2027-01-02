@@ -799,85 +799,6 @@
         }
       }
     },
-    "/api/devices/{id}/port-scan": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/id"
-        }
-      ],
-      "post": {
-        "tags": [
-          "Network Tools"
-        ],
-        "summary": "Scan a device's TCP ports",
-        "description": "Once it finishes, the open ports replace those in the device's `portScan` that are in the same range. Nothing is saved if the device isn't online. Closing the request stops the scan, and then nothing is saved either. The device's address must be in a network that is being scanned. Only one port scan can run at a time.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "from",
-                  "to"
-                ],
-                "properties": {
-                  "from": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 65535
-                  },
-                  "to": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 65535
-                  }
-                }
-              },
-              "example": {
-                "from": 1,
-                "to": 65535
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "A line of JSON for each open port as it is found, about once a second one with how many ports were checked, and then `{\"done\": true, \"saved\": true}`",
-            "content": {
-              "application/x-ndjson": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "port": {
-                      "type": "integer"
-                    },
-                    "checked": {
-                      "type": "integer",
-                      "description": "How many ports of the range were checked so far"
-                    },
-                    "done": {
-                      "type": "boolean"
-                    },
-                    "saved": {
-                      "type": "boolean",
-                      "description": "With `done`. False: the device wasn't online"
-                    }
-                  }
-                },
-                "example": "{\"port\":80}\n{\"checked\":12400}\n{\"done\":true,\"saved\":true}\n"
-              }
-            }
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
     "/api/device-types": {
       "get": {
         "tags": [
@@ -1365,7 +1286,7 @@
         "tags": [
           "Network Tools"
         ],
-        "summary": "See the port scan in the background",
+        "summary": "See the port scan",
         "description": "The last one that was started, also after it ended, until LANCensus restarts.",
         "parameters": [
           {
@@ -1400,8 +1321,8 @@
         "tags": [
           "Network Tools"
         ],
-        "summary": "Scan the TCP ports of one or all devices in the background",
-        "description": "It answers at once, and `GET` has the progress and the open ports. Only one port scan can run at a time, also with those of `/api/devices/{id}/port-scan`. Every port of one device can take 5 minutes. Results are saved as with a scan of one device, and a device whose address isn't in a network that is being scanned is refused.",
+        "summary": "Scan the TCP ports of one or all devices",
+        "description": "It answers at once, and `GET` has the progress and the open ports. Only one port scan can run at a time. Every port of one device can take 5 minutes. Once a device is done, its open ports replace those in its `portScan` that are in the same range, unless it isn't online. A device whose address isn't in a network that is being scanned is refused.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1459,8 +1380,8 @@
         "tags": [
           "Network Tools"
         ],
-        "summary": "Stop the port scan in the background",
-        "description": "Devices that were already scanned keep their results. Does nothing if it has ended.",
+        "summary": "Stop the port scan",
+        "description": "Devices that were already scanned keep their results, and nothing is saved for the one that it was at. Does nothing if it has ended.",
         "responses": {
           "200": {
             "description": "How the scan was",
@@ -2563,7 +2484,8 @@
           "from",
           "to",
           "totalDevices",
-          "scannedDevices"
+          "scannedDevices",
+          "skippedDevices"
         ],
         "properties": {
           "running": {
@@ -2572,6 +2494,10 @@
           "stopped": {
             "type": "boolean",
             "description": "It ended before every device was scanned"
+          },
+          "deviceId": {
+            "type": "integer",
+            "description": "The one device that it is a scan of. Left out for all devices"
           },
           "from": {
             "type": "integer"
@@ -2585,15 +2511,24 @@
           "scannedDevices": {
             "type": "integer"
           },
+          "skippedDevices": {
+            "type": "integer",
+            "description": "That weren't online when a scan of all devices started"
+          },
           "now": {
             "type": "object",
-            "description": "While it runs: the device that is being scanned",
+            "description": "The device that is being scanned, or was when the scan was stopped",
             "required": [
+              "id",
               "device",
               "checkedPorts",
-              "ofPorts"
+              "ofPorts",
+              "openPorts"
             ],
             "properties": {
+              "id": {
+                "type": "integer"
+              },
               "device": {
                 "type": "string"
               },
@@ -2602,6 +2537,13 @@
               },
               "ofPorts": {
                 "type": "integer"
+              },
+              "openPorts": {
+                "type": "array",
+                "description": "Those found so far",
+                "items": {
+                  "type": "integer"
+                }
               }
             }
           },
@@ -2782,6 +2724,7 @@
           "newerVersion",
           "scanInterval",
           "notifications",
+          "portScanning",
           "inventory",
           "scanning",
           "lastScan",
@@ -2802,6 +2745,10 @@
           "notifications": {
             "type": "boolean",
             "description": "There is an Apprise address to send notifications to"
+          },
+          "portScanning": {
+            "type": "boolean",
+            "description": "A port scan is running, and `/api/port-scan` has its progress"
           },
           "inventory": {
             "type": [

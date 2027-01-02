@@ -50,7 +50,7 @@ for that is left out (Decided): it would ask for the session's cookie, which no 
 ## Settings page
 
 - It has a form for the notifications, with the test; one for the scan interval, as a number with a unit or as a cron schedule, above the scan targets
-  with the state of the last scan; a port scan of all devices, with its progress and **Stop**, which goes on while other pages of the app are open;
+  with the state of the last scan; a port scan of all devices, with its progress and **Stop**, which goes on without the page;
   with `INVENTORY_TOOL`, which [inventory](inventory.md) fields to show; **Export** and **Import** for a backup; and, with a sign-in, the two API
   keys: masked, with **Show**, **Copy**, and a red **Regenerate** and **Delete**, which ask first (Decided). Nothing else is explained than what each
   key can do, and no environment variable is named (Decided). A message that something worked, such as "Saved", fades after 10 seconds, and a failure

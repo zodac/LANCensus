@@ -18,10 +18,9 @@ import (
 // longestWait is for one request. Reverse proxies, scripts and AI agents often give up after a minute.
 const longestWait = 45 * time.Second
 
-// portJobs holds the last port scan in the background. It goes on without whoever asked for it, as all ports of all devices can take hours.
+// portJobs holds the last port scan. It goes on without whoever asked for it, as all ports of all devices can take hours.
 type portJobs struct {
 	lock sync.Mutex
-	busy bool // also with a scan from the app, which isn't a job
 	last *portJob
 }
 
@@ -36,19 +35,23 @@ type portJob struct {
 // portReport is how a port scan is, with what it has found so far.
 type portReport struct {
 	Running bool            `json:"running"`
-	Stopped bool            `json:"stopped"` // before it was through
+	Stopped bool            `json:"stopped"`            // before it was through
+	ID      int64           `json:"deviceId,omitempty"` // none: of all devices
 	From    uint16          `json:"from"`
 	To      uint16          `json:"to"`
 	Total   int             `json:"totalDevices"`
 	Scanned int             `json:"scannedDevices"`
-	Now     *portProgress   `json:"now,omitempty"`
+	Skipped int             `json:"skippedDevices"` // that weren't online when it started
+	Now     *portProgress   `json:"now,omitempty"`  // also where it was stopped
 	Devices []scannedDevice `json:"devices,omitempty"`
 }
 
 type portProgress struct {
-	Device  string `json:"device"`
-	Checked int    `json:"checkedPorts"`
-	Of      int    `json:"ofPorts"`
+	ID      int64    `json:"id"`
+	Device  string   `json:"device"`
+	Checked int      `json:"checkedPorts"`
+	Of      int      `json:"ofPorts"`
+	Open    []uint16 `json:"openPorts"` // so far
 }
 
 type scannedDevice struct {
@@ -60,7 +63,7 @@ type scannedDevice struct {
 	Problem string   `json:"problem,omitempty"` // why it wasn't scanned
 }
 
-// portsWanted is a request for a port scan in the background.
+// portsWanted is a request for a port scan.
 type portsWanted struct {
 	DeviceID   int64  `json:"deviceId"`
 	AllDevices bool   `json:"allDevices"`
@@ -93,7 +96,7 @@ func (a *API) stopPortScan(r *http.Request) (int, any, error) {
 		return 0, nil, err
 	}
 	if job.now().Running {
-		logAction(r, "Stopping the port scan in the background")
+		logAction(r, "Stopping the port scan")
 	}
 	job.cancel()
 	return http.StatusOK, job.wait(r.Context(), longestWait), nil
@@ -124,29 +127,48 @@ func (p *portJobs) latest() (*portJob, error) {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 	if p.last == nil {
-		return nil, problem{http.StatusNotFound, "no port scan was started in the background since LANCensus started"}
+		return nil, problem{http.StatusNotFound, "no port scan was started since LANCensus started"}
 	}
 	return p.last, nil
 }
 
-// take lets a port scan begin, unless another is running, in the background or from the app. Each needs release at its end.
+// take makes this the port scan, unless another is running.
 func (p *portJobs) take(job *portJob) error {
 	p.lock.Lock()
 	defer p.lock.Unlock()
-	if p.busy {
-		return problem{http.StatusConflict, "another port scan is running: wait for its end, or stop it where it was started"}
+	if p.last != nil {
+		if last := p.last.now(); last.Running {
+			return problem{http.StatusConflict, "another port scan is running, of " + last.of() + ": wait for its end, or stop it first"}
+		}
 	}
-	p.busy = true
-	if job != nil {
-		p.last = job
-	}
+	p.last = job
 	return nil
 }
 
-func (p *portJobs) release() {
-	p.lock.Lock()
-	defer p.lock.Unlock()
-	p.busy = false
+func (p *portJobs) running() bool {
+	job, err := p.latest()
+	return err == nil && job.now().Running
+}
+
+// of tells what a scan that runs is a scan of.
+func (r *portReport) of() string {
+	if r.ID == 0 || r.Now == nil {
+		return "all devices"
+	}
+	return r.Now.Device
+}
+
+// begin turns to the next device, if there is one.
+func (r *portReport) begin(devices []store.Device) {
+	r.Now = nil
+	if r.Scanned < len(devices) {
+		next := devices[r.Scanned]
+		r.Now = &portProgress{ID: next.ID, Device: nameToShow(next), Of: int(r.To) - int(r.From) + 1}
+	}
+}
+
+func nameToShow(device store.Device) string {
+	return cmp.Or(device.Name, dnsNameOf(device), device.IP)
 }
 
 func (j *portJob) update(change func(report *portReport)) {
@@ -161,6 +183,8 @@ func (j *portJob) now() portReport {
 	report := j.report
 	if report.Now != nil {
 		report.Now = new(*report.Now)
+		report.Now.Open = append([]uint16{}, report.Now.Open...)
+		slices.Sort(report.Now.Open)
 	}
 	return report
 }
@@ -182,74 +206,75 @@ func (a *API) startPortScan(r *http.Request, in portsWanted) (portReport, error)
 	if to < from {
 		return portReport{}, errPortRange
 	}
-	devices, err := a.devicesToScan(r, in)
+	devices, skipped, err := a.devicesToScan(r, in)
 	if err != nil {
 		return portReport{}, err
 	}
+	report := portReport{Running: true, ID: in.DeviceID, From: from, To: to, Total: len(devices), Skipped: skipped}
+	report.begin(devices)
 	// It outlives the request, and the Scanner ends it when the app stops
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
-	job := &portJob{cancel: cancel, done: make(chan struct{}), report: portReport{Running: true, From: from, To: to, Total: len(devices)}}
+	job := &portJob{cancel: cancel, done: make(chan struct{}), report: report}
 	if err = a.portJobs.take(job); err != nil {
 		cancel()
 		return portReport{}, err
 	}
-	go a.runPortScan(r.WithContext(ctx), job, devices, from, to)
-	return job.now(), nil
+	if in.AllDevices {
+		logAction(r, "Starting a port scan of all devices", "devices", len(devices), "from", from, "to", to)
+	} else {
+		logAction(r, "Starting a port scan", "id", in.DeviceID, "name", devices[0].Name, "ip", devices[0].IP, "from", from, "to", to)
+	}
+	started := job.now() // before it can end
+	go a.runPortScan(r.WithContext(ctx), job, devices)
+	return started, nil
 }
 
-// devicesToScan returns the IDs of the one device that was chosen, or of all that are online.
-func (a *API) devicesToScan(r *http.Request, in portsWanted) ([]int64, error) {
+// devicesToScan returns the one device that was chosen, or all that are online, and how many aren't.
+func (a *API) devicesToScan(r *http.Request, in portsWanted) ([]store.Device, int, error) {
 	if in.AllDevices == (in.DeviceID != 0) {
-		return nil, problem{http.StatusBadRequest, "choose either a deviceId or allDevices"}
+		return nil, 0, problem{http.StatusBadRequest, "choose either a deviceId or allDevices"}
 	}
 	if !in.AllDevices {
-		_, err := a.portTarget(r, in.DeviceID) // so that what is wrong with it is an answer, and not a result
-		return []int64{in.DeviceID}, err
+		target, err := a.portTarget(r, in.DeviceID) // so that what is wrong with it is an answer, and not a result
+		return []store.Device{target.device}, 0, err
 	}
 	devices, err := a.Store.Devices(r.Context(), time.Now(), a.Scans.Rules())
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	ids := []int64{}
-	for _, device := range devices {
-		if device.Status == store.Online {
-			ids = append(ids, device.ID)
-		}
+	all := len(devices)
+	devices = slices.DeleteFunc(devices, func(device store.Device) bool { return device.Status != store.Online })
+	if len(devices) == 0 {
+		return nil, 0, problem{http.StatusConflict, "no device is online"}
 	}
-	if len(ids) == 0 {
-		return nil, problem{http.StatusConflict, "no device is online"}
-	}
-	return ids, nil
+	return devices, all - len(devices), nil
 }
 
 // runPortScan scans one device after another, and keeps what it finds in the job.
-func (a *API) runPortScan(r *http.Request, job *portJob, devices []int64, from, to uint16) {
+func (a *API) runPortScan(r *http.Request, job *portJob, devices []store.Device) {
 	defer close(job.done)
 	defer job.cancel()
-	for _, id := range devices {
-		result, err := a.scanForJob(r, job, id, from, to)
+	for _, device := range devices {
+		result, err := a.scanForJob(r, job, device)
 		if err != nil { // it was stopped
 			break
 		}
 		job.update(func(report *portReport) {
 			report.Scanned++
 			report.Devices = append(report.Devices, result)
+			report.begin(devices)
 		})
 	}
-	a.portJobs.release() // first, so that whoever sees the end can start another
-	job.update(func(report *portReport) {
-		report.Running, report.Now, report.Stopped = false, nil, report.Scanned < report.Total
-	})
+	job.update(func(report *portReport) { report.Running, report.Stopped = false, report.Scanned < report.Total })
 }
 
 // scanForJob scans a device. What is wrong with only that device is in its result, and an error ends the whole job.
-func (a *API) scanForJob(r *http.Request, job *portJob, id int64, from, to uint16) (scannedDevice, error) {
-	result := scannedDevice{ID: id, Open: []uint16{}}
-	target, err := a.portTarget(r, id) // again, as its address can be another one by now
+func (a *API) scanForJob(r *http.Request, job *portJob, device store.Device) (scannedDevice, error) {
+	result := scannedDevice{ID: device.ID, Name: nameToShow(device), IP: device.IP, Open: []uint16{}}
+	target, err := a.portTarget(r, device.ID) // again, as its address can be another one by now
 	if r.Context().Err() != nil {
 		return result, r.Context().Err()
 	}
-	result.Name, result.IP = cmp.Or(target.device.Name, dnsNameOf(target.device), target.device.IP), target.device.IP
 	var known problem
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -259,20 +284,41 @@ func (a *API) scanForJob(r *http.Request, job *portJob, id int64, from, to uint1
 		result.Problem = known.text
 		return result, nil
 	case err != nil:
-		slog.Error("A device's ports couldn't be scanned", "id", id, "error", err)
+		slog.Error("A device's ports couldn't be scanned", "id", device.ID, "error", err)
 		result.Problem = "LANCensus failed, and its log has the reason"
 		return result, nil
 	}
-	target.from, target.to = from, to
-	progress := func(ports int) {
-		job.update(func(report *portReport) { report.Now = &portProgress{result.Name, ports, int(to) - int(from) + 1} })
-	}
-	progress(0)
-	logPortScan(r, target)
-	if result.Open, result.Saved, err = a.scanAndSave(r.Context(), target, func(uint16) {}, progress); errors.Is(err, errNotSaved) {
+	result.IP = target.device.IP
+	result.Open, result.Saved, err = a.scanAndSave(r.Context(), target, job)
+	if errors.Is(err, errNotSaved) {
 		result.Problem = "the result couldn't be saved"
 		err = nil
 	}
-	slices.Sort(result.Open)
 	return result, err
+}
+
+// scanAndSave scans the ports of a device. It returns those that are open, and whether they were saved. The error is errNotSaved if they should have
+// been, and otherwise means that the scan was stopped.
+func (a *API) scanAndSave(ctx context.Context, target scanTarget, job *portJob) ([]uint16, bool, error) {
+	wanted := job.now()
+	open := []uint16{}
+	if err := a.Ports.Scan(ctx, target.ip, wanted.From, wanted.To, func(port uint16) {
+		open = append(open, port)
+		job.update(func(report *portReport) { report.Now.Open = append(report.Now.Open, port) })
+	}, func(ports int) {
+		job.update(func(report *portReport) { report.Now.Checked = ports })
+	}); err != nil {
+		return open, false, err
+	}
+	slices.Sort(open)
+	// Nothing answers at the address of a device that is away, or another device does by now
+	if target.device.Status != store.Online {
+		return open, false, nil
+	}
+	scan := store.PortScan{At: time.Now(), From: wanted.From, To: wanted.To, Open: open}
+	if err := a.Store.SavePortScan(ctx, target.device.ID, scan); err != nil {
+		slog.Error("The result of a port scan couldn't be saved", "id", target.device.ID, "error", err)
+		return open, false, errNotSaved
+	}
+	return open, true, nil
 }
