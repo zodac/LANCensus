@@ -261,3 +261,25 @@ func TestHostileAnswers(t *testing.T) {
 		t.Errorf("got %d custom fields, error %v", len(found), err)
 	}
 }
+
+func TestFile(t *testing.T) {
+	for content, want := range map[string]struct {
+		kind string
+		err  error
+	}{
+		png:                            {"image/png", nil},
+		"%PDF-1.7":                     {inventory.TypePDF, nil},
+		"Keep dry":                     {inventory.TypeText, nil},
+		"<html><script>":               {"", inventory.ErrOtherType},
+		"PK\x03\x04":                   {"", inventory.ErrOtherType},
+		strings.Repeat("a", 5<<20):     {inventory.TypeText, nil},
+		strings.Repeat("a", (5<<20)+1): {"", inventory.ErrTooLarge},
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, content) }))
+		kind, got, err := inventory.New(shelf{inventory.NewClient(server.URL, "k")}).File(t.Context(), "1", "2")
+		server.Close()
+		if kind != want.kind || !errors.Is(err, want.err) || err == nil && string(got) != content {
+			t.Errorf("%.20q gave %q, error %v", content, kind, err)
+		}
+	}
+}

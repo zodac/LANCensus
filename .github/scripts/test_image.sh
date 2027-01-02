@@ -12,9 +12,9 @@
 # ------------------------------------------------------------------------------
 set -euo pipefail
 
-MAX_PROGRAM_BYTES=15000000
+MAX_PROGRAM_BYTES=20000000
 MAX_IMAGE_BYTES=25000000
-MAX_GO_MODULES=15
+MAX_GO_MODULES=20
 
 image="${1:?an image is required}"
 go_image="$(grep -oP '^GO_IMAGE="\K[^"]+' .github/scripts/images.sh)"

@@ -20,6 +20,7 @@ const (
 	pictureTimeout   = 2 * time.Minute
 	largestThumbnail = 1 << 20
 	largestPicture   = 50 << 20
+	largestFile      = 5 << 20  // that is handed to an AI agent, as all of it is in memory, more than once
 	mostThumbnails   = 16 << 20 // bytes of all of an item's
 	mostPhotos       = 50
 	photosAtOnce     = 6 // to ask for, so that many of them fit in the time for an item
@@ -38,6 +39,18 @@ const (
 )
 
 var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
+
+// The types that File returns, besides those of pictures.
+const (
+	TypePDF  = "application/pdf"
+	TypeText = "text/plain; charset=utf-8"
+)
+
+// Why File doesn't hand on a file that the tool has.
+var (
+	ErrTooLarge  = errors.New("the file is larger than 5 MB")
+	ErrOtherType = errors.New("the file isn't a picture, a PDF or plain text")
+)
 
 // Item is what is kept of an item, clean and limited.
 type Item struct {
@@ -229,6 +242,32 @@ func (i *Inventory) Picture(ctx context.Context, item, id string) (string, io.Re
 	}
 	opened.Reader = io.LimitReader(io.MultiReader(bytes.NewReader(start), body), largestPicture)
 	return kind, opened, nil
+}
+
+// File reads a photo or a document whole, for an AI agent, and returns its type. It is only ever a picture, a PDF or plain text, by what it holds.
+func (i *Inventory) File(ctx context.Context, item, id string) (string, []byte, error) {
+	if !ValidID(item) || !ValidID(id) {
+		return "", nil, ErrNotFound
+	}
+	ctx, cancel := context.WithTimeout(ctx, itemTimeout)
+	defer cancel()
+	body, err := i.tool.Open(ctx, item, id)
+	if err != nil {
+		return "", nil, err
+	}
+	defer func() { _ = body.Close() }()
+	content, err := io.ReadAll(io.LimitReader(body, largestFile+1))
+	if err != nil {
+		return "", nil, errors.Join(ErrUnavailable, err)
+	}
+	if len(content) > largestFile {
+		return "", nil, ErrTooLarge
+	}
+	kind := http.DetectContentType(content)
+	if PictureType(content) == "" && kind != TypePDF && kind != TypeText {
+		return "", nil, ErrOtherType
+	}
+	return kind, content, nil
 }
 
 // rank puts the primary photo before all others.

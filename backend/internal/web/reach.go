@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -62,6 +63,11 @@ func (a *API) interfacesOf(m store.MAC) []string {
 	return names
 }
 
+var (
+	errPortRange = problem{http.StatusBadRequest, "choose ports from 1 to 65535, the lower one first"}
+	errNotSaved  = errors.New("the result of a port scan couldn't be saved")
+)
+
 // portRequest is a request for a port scan that may go on.
 type portRequest struct {
 	device   store.Device
@@ -78,39 +84,57 @@ func (a *API) scanPorts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	if err = a.portJobs.take(nil); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	logPortScan(r, wanted)
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no") // or nginx holds the lines back
 	controller, encoder := http.NewResponseController(w), json.NewEncoder(w)
 	send := func(line any) {
-		if err := errors.Join(encoder.Encode(line), controller.Flush()); err != nil {
-			slog.Debug("A port scan's answer wasn't sent", "error", err)
+		if failure := errors.Join(encoder.Encode(line), controller.Flush()); failure != nil {
+			slog.Debug("A port scan's answer wasn't sent", "error", failure)
 		}
 	}
 	w.WriteHeader(http.StatusOK)
 	_ = controller.Flush()
-	open := []uint16{}
-	if err := a.Ports.Scan(r.Context(), wanted.ip, wanted.from, wanted.to, func(port uint16) {
-		open = append(open, port)
+	_, saved, err := a.scanAndSave(r.Context(), wanted, func(port uint16) {
 		send(map[string]uint16{"port": port})
 	}, func(ports int) {
 		send(map[string]int{"checked": ports})
-	}); err != nil {
+	})
+	a.portJobs.release() // before the last line, as the app then starts with the next device
+	if err != nil {
 		return
 	}
-	// Nothing answers at the address of a device that is away, or another device does by now
-	online := wanted.device.Status == store.Online
-	if online {
-		scan := store.PortScan{At: time.Now(), From: wanted.from, To: wanted.to, Open: open}
-		if err := a.Store.SavePortScan(r.Context(), wanted.device.ID, scan); err != nil {
-			slog.Error("The result of a port scan couldn't be saved", "id", wanted.device.ID, "error", err)
-			return
-		}
-	}
-	send(map[string]bool{"done": true, "saved": online})
+	send(map[string]bool{"done": true, "saved": saved})
 }
 
-// portsToScan checks a request for a port scan, and logs one that may go on.
+// scanAndSave scans the ports of a device. It returns those that are open, and whether they were saved. The error is errNotSaved if they should have
+// been, and otherwise means that the scan was stopped.
+func (a *API) scanAndSave(ctx context.Context, wanted portRequest, found func(port uint16), checked func(ports int)) ([]uint16, bool, error) {
+	open := []uint16{}
+	if err := a.Ports.Scan(ctx, wanted.ip, wanted.from, wanted.to, func(port uint16) {
+		open = append(open, port)
+		found(port)
+	}, checked); err != nil {
+		return open, false, err
+	}
+	// Nothing answers at the address of a device that is away, or another device does by now
+	if wanted.device.Status != store.Online {
+		return open, false, nil
+	}
+	scan := store.PortScan{At: time.Now(), From: wanted.from, To: wanted.to, Open: open}
+	if err := a.Store.SavePortScan(ctx, wanted.device.ID, scan); err != nil {
+		slog.Error("The result of a port scan couldn't be saved", "id", wanted.device.ID, "error", err)
+		return open, false, errNotSaved
+	}
+	return open, true, nil
+}
+
+// portsToScan checks a request for a port scan.
 func (a *API) portsToScan(r *http.Request) (portRequest, error) {
 	id, err := pathID(r)
 	if err != nil {
@@ -124,23 +148,36 @@ func (a *API) portsToScan(r *http.Request) (portRequest, error) {
 		return portRequest{}, err
 	}
 	if body.From == 0 || body.To < body.From {
-		return portRequest{}, problem{http.StatusBadRequest, "choose ports from 1 to 65535, the lower one first"}
+		return portRequest{}, errPortRange
 	}
+	wanted, err := a.portTarget(r, id)
+	if err != nil {
+		return portRequest{}, err
+	}
+	wanted.from, wanted.to = body.From, body.To
+	return wanted, nil
+}
+
+func logPortScan(r *http.Request, scan portRequest) {
+	logAction(r, "Starting a port scan", "id", scan.device.ID, "name", scan.device.Name, "ip", scan.ip, "from", scan.from, "to", scan.to)
+}
+
+// portTarget returns a device whose ports may be scanned, and where. If they may not, it still returns the device.
+func (a *API) portTarget(r *http.Request, id int64) (portRequest, error) {
 	device, err := a.device(r, id)
 	if err != nil {
 		return portRequest{}, err
 	}
 	if device.IP == "" {
-		return portRequest{}, problem{http.StatusConflict, "this device has never been seen, so its address isn't known"}
+		return portRequest{device: device}, problem{http.StatusConflict, "this device has never been seen, so its address isn't known"}
 	}
 	ip, err := netip.ParseAddr(device.IP)
 	if err != nil {
-		return portRequest{}, err
+		return portRequest{device: device}, err
 	}
 	// A restored backup can give a device any address, also one of a machine that isn't on the network
 	if !a.Scans.State().Covers(ip) {
-		return portRequest{}, problem{http.StatusConflict, "this device's address isn't in a network that is being scanned"}
+		return portRequest{device: device}, problem{http.StatusConflict, "this device's address isn't in a network that is being scanned"}
 	}
-	logAction(r, "Starting a port scan", "id", id, "name", device.Name, "ip", ip, "from", body.From, "to", body.To)
-	return portRequest{device, ip, body.From, body.To}, nil
+	return portRequest{device: device, ip: ip}, nil
 }

@@ -143,6 +143,9 @@ func configure() (config.Config, *inventory.Inventory, error) {
 	if !settings.OIDC.Enabled && !settings.Password.Enabled {
 		slog.Warn("There is no sign-in: everybody who can reach this address is an administrator", "address", settings.Listen)
 	}
+	if settings.MCP {
+		slog.Info("The MCP server is enabled", "path", "/mcp")
+	}
 	var items *inventory.Inventory
 	if from := settings.Inventory; from.Tool != "" {
 		if items, err = tools.New(from.Tool, from.URL, from.Key); err != nil {
@@ -157,6 +160,7 @@ func configure() (config.Config, *inventory.Inventory, error) {
 func newAPI(settings config.Config, devices *store.Store) *web.API {
 	api := &web.API{
 		Version: version, AppURL: settings.AppURL, Store: devices, Wake: arp.Wake,
+		MCP:   settings.MCP,
 		Brand: web.Brand{Title: settings.Title, Logo: settings.Logo, Favicon: settings.Favicon},
 	}
 	if !settings.OIDC.Enabled && !settings.Password.Enabled {

@@ -17,6 +17,7 @@
     - [Notifications](#notifications)
     - [Integrations](#integrations)
     - [API](#api)
+    - [MCP Server](#mcp-server)
 - [Quick Start](#quick-start)
     - [The Full Compose File](#the-full-compose-file)
 - [Environment Variables](#environment-variables)
@@ -61,6 +62,7 @@ devices, and stores uptime stats for each. You can name and categorise devices, 
 - OIDC and password authentication
 - Name devices automatically, if your DNS server knows their name, or optionally by asking them using `mDNS`
 - Point out devices that use a randomised MAC address, which may be a device that you already have
+- An optional MCP server so your AI agents can look up your devices
 - Trigger Wake-on-LAN or a port scan for a device, or scan the ports of all devices at once
 
 ### Device List
@@ -114,7 +116,7 @@ is, so check whether it's one that you already have:
 ### Port Scans
 
 For each device, you may scan it for open TCP ports from its page (or scan all online devices in the **Settings** page). Port scans are not scheduled,
-and must be run manually.
+and must be run manually. Only one can run at a time.
 
 ### Labels
 
@@ -183,7 +185,7 @@ Homebox.
 To set it up, with Homebox (v0.27.0 or later):
 
 1. Create an API key in your Homebox profile (please review [the risk](#the-risk-of-the-api-key) first)
-2. Set the [variables](#inventory-variables) in your Compose file, and restart LANCensus:
+2. Set the [variables](#inventory-variables) in your Compose file, and redeploy LANCensus:
 
    ```yaml
    INVENTORY_API_KEY: "${INVENTORY_API_KEY:-}"
@@ -196,7 +198,7 @@ To set it up, with Homebox (v0.27.0 or later):
 
 LANCensus keeps a copy of each linked item. If it is more than 7 days old when somebody opens the device's page, the item is read again, or you can
 click **Refresh** to force a re-sync. Please note that 'Viewers' in LANCensus can see device pages, including fields from Homebox. Documents (such as
-receipts) are not shown.
+receipts) are not shown to them, but an [API key](#api-keys) can read their names.
 
 ##### The Risk of the API Key
 
@@ -232,14 +234,67 @@ The application's Swagger API is available for administrators.
 If password or OIDC [sign-in](#sign-in) has been configured, scripts need an API key to use the API. You can generate two under **Settings > API
 Keys**:
 
-- **Read-only:** looks at the devices, and downloads a [backup](#automated-export). Use this one unless a script has to change something
-- **Read-write:** does everything that an administrator can, except manage the API keys
+- **Viewer:** reads devices, and downloads a [backup](#automated-export)
+- **Administrator:** does everything that an administrator can, except manage the API keys
 
 Send the key with each request:
 
 ```sh
 curl -H "Authorization: Bearer YOUR_API_KEY" http://127.0.0.1:8282/api/devices
 ```
+
+### MCP Server
+
+An AI agent that supports the [Model Context Protocol](https://modelcontextprotocol.io) can answer questions about your network, such as "which
+devices in the Office are offline?". It can list devices and labels, look at one device (with its uptime, open ports, and Homebox entry and photos),
+scan the network, and scan ports.
+
+The MCP server is off by default. To use it:
+
+1. Generate a viewer [API key](#api-keys) (requires a [sign-in](#sign-in) to be enabled)
+2. Set `MCP_ENABLED: "true"`, and redeploy LANCensus
+3. Add the address and the key to your agent, such as for Claude Code:
+
+   ```sh
+   claude mcp add --transport http lancensus http://192.168.1.5:8282/mcp --header "Authorization: Bearer YOUR_API_KEY"
+   ```
+
+What the agent can do depends on its key:
+
+| Action                                                  | Viewer key | Administrator key |
+|---------------------------------------------------------|------------|-------------------|
+| Find devices, and see their details, uptime and labels  | Yes        | Yes               |
+| See the Homebox entry, and the names of its documents   | Yes        | Yes               |
+| Open Homebox photos                                     | Yes        | Yes               |
+| Open Homebox documents, such as receipts, of up to 5 MB | No         | Yes               |
+| Scan the network                                        | No         | Yes               |
+| See the progress and result of the last port scan       | Yes        | Yes               |
+| Scan the ports of one device, or of all online devices  | No         | Yes               |
+| Edit or delete devices, labels and settings             | No         | No                |
+
+LANCensus tells the agent to open photos and documents only when you ask for what is in them, but can't enforce it. To have Claude Code ask you before
+it opens one, add this to `.claude/settings.json` in the directory that you start it in, or to `~/.claude/settings.json` for all of them (`lancensus`
+is the name that you gave the server above):
+
+```json
+{
+  "permissions": {
+    "ask": [
+      "mcp__lancensus__open_file"
+    ]
+  }
+}
+```
+
+Use `deny` instead of `ask` to never let it open any.
+
+Before you turn it on:
+
+- A device configures its own DNS name, which could hold instructions meant for the AI
+    - LANCensus tells the agent not to follow them, but that is no guarantee
+- The administrator key can also change everything through the [API](#api-keys), outside the MCP server. Use a **Viewer** key unless necessary
+- LANCensus logs when an agent connects, but individual requests are logged at **DEBUG** log level
+- An agent in the cloud, such as a connector on claude.ai, can only reach LANCensus if it is open to the internet
 
 ## Quick Start
 
@@ -305,6 +360,7 @@ The full example publishes no port, and gives the database the address `172.16.8
 | `APP_URL`                  |             | The address in your browser, such as `https://lancensus.example.com` |
 | `HOST`                     | `0.0.0.0`   | IP address to listen on. See [Reverse Proxy](#reverse-proxy)         |
 | `LOG_LEVEL`                | `INFO`      | `DEBUG`, `INFO`, `WARN` or `ERROR`                                   |
+| `MCP_ENABLED`              | `false`     | Let AI agents look up devices, with the [MCP server](#mcp-server)    |
 | `PORT`                     | `8282`      | Port to listen on                                                    |
 | `TZ`                       | `UTC`       | Time zone, such as `Europe/London`                                   |
 
@@ -550,7 +606,7 @@ device types, owners and rooms. You may use this as a backup, or **Import** puts
 
 #### Automated Export
 
-A script can download the same file, with a read-only [API key](#api-keys) if you use a sign-in:
+A script can download the same file, with the viewer [API key](#api-keys) if you use a sign-in:
 
 ```sh
 curl -fsS -H "Authorization: Bearer YOUR_API_KEY" -o "lancensus-$(date +%F).json" http://127.0.0.1:8282/api/backup

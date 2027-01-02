@@ -43,6 +43,7 @@ func newHandler(database Pinger, api *API, ui fs.FS) (http.Handler, *routes) {
 	api.register(mux)
 	registerUI(mux, ui, api.Brand, api.Icons)
 	api.registerSignIn(mux)
+	api.registerMCP(mux)
 	protection := http.NewCrossOriginProtection()
 	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, problem{http.StatusForbidden, "requests from other sites are refused"})

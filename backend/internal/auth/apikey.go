@@ -11,11 +11,19 @@ import (
 // Access is what an API key may do. There is at most one key with each.
 type Access string
 
-// The access of the keys. A read-only one may do what a viewer may, and read a few things more.
+// The access of the keys. A read-only one may do what a viewer may, and read a few things more. People see the names of the roles instead.
 const (
 	ReadOnly  Access = "read-only"
 	ReadWrite Access = "read-write"
 )
+
+// Name returns what people know a key with this access by.
+func (a Access) Name() string {
+	if a == ReadWrite {
+		return "administrator"
+	}
+	return "viewer"
+}
 
 // keyIssuer marks the session of a request with an API key, which exists only for that request.
 const keyIssuer = "api-key"
@@ -46,7 +54,7 @@ func (a *Auth) keySession(r *http.Request) (Session, error) {
 			role = Admin
 		}
 		return Session{
-			Issuer: keyIssuer, Subject: string(access), Name: string(access) + " API key", Role: role, ExpiresAt: time.Now().Add(a.length),
+			Issuer: keyIssuer, Subject: string(access), Name: access.Name() + " API key", Role: role, ExpiresAt: time.Now().Add(a.length),
 		}, nil
 	}
 	return Session{}, ErrNoSession

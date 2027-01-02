@@ -52,6 +52,7 @@ type Config struct {
 	SessionLength time.Duration // of a sign-in, however it was made
 	AppURL        string
 
+	MCP         bool // let AI agents read the devices, with an API key
 	UpdateCheck bool // ask GitHub at startup whether there is a newer version
 
 	Title   string
@@ -168,6 +169,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		AppURL:                  strings.TrimRight(r.webAddress("APP_URL"), "/"),
 		MDNSNames:               r.boolean("ENABLE_MDNS_SCAN_FOR_DEVICE_NAMES"),
 		NamesAtOnce:             r.number("MDNS_SCAN_DEVICES_AT_ONCE", 8, 256),
+		MCP:                     r.boolean("MCP_ENABLED"),
 		UpdateCheck:             r.boolean("APP_UPDATE_CHECK_ENABLED"),
 		Title:                   r.text("APP_TITLE", "LANCensus"),
 		Logo:                    r.image("APP_LOGO"),
@@ -178,6 +180,9 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if address, err := url.Parse(c.AppURL); c.OIDC.Enabled && err == nil && address.Scheme == "http" { // address refuses all but http and https
 		r.problemf("APP_URL", "must start with https:// when OIDC_ENABLED is true: over http, others could read the sign-in cookie")
+	}
+	if c.MCP && !c.OIDC.Enabled && !c.Password.Enabled {
+		r.problemf("MCP_ENABLED", "needs a way to sign in, as its API keys only exist with one: set OIDC_ENABLED or PASSWORD_AUTH_ENABLED to true")
 	}
 	if len(r.problems) > 0 {
 		return Config{}, errors.Join(r.problems...)

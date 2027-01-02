@@ -84,7 +84,7 @@ func TestAPIKeys(t *testing.T) {
 	// Both read, and get the same backup
 	s.seen("aa:bb:cc:00:11:22")
 	backups := map[string]store.Backup{}
-	for name, key := range map[string]string{"read-only": read, "read-write": write} {
+	for name, key := range map[string]string{"viewer": read, "administrator": write} {
 		ask("GET", "/api/devices", "", "bearer "+key, 200)
 		ask("GET", "/api/openapi.json", "", "Bearer "+key, 200)
 		backup := decode[store.Backup](t, ask("GET", "/api/backup", "", "Bearer "+key, 200))
@@ -94,7 +94,7 @@ func TestAPIKeys(t *testing.T) {
 			t.Errorf("the log doesn't say that the %s key did it: %s", name, logged.String())
 		}
 	}
-	if len(backups["read-only"].Devices) != 1 || !reflect.DeepEqual(backups["read-only"], backups["read-write"]) {
+	if len(backups["viewer"].Devices) != 1 || !reflect.DeepEqual(backups["viewer"], backups["administrator"]) {
 		t.Errorf("the backups differ: %+v", backups)
 	}
 

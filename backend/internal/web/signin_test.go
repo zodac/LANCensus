@@ -27,6 +27,7 @@ var boss = config.Password{Enabled: true, Username: "boss", Password: "twelve ch
 func TestEveryRouteIsProtected(t *testing.T) {
 	s := newSite(t)
 	s.api.Auth = auth.New(config.OIDC{Enabled: true, IssuerURL: testIssuer, AdminGroup: "admins"}, boss, "http://app.example", time.Hour, s.api.Store)
+	s.api.MCP = true
 	handler, mux := newHandler(s.api.Store, s.api, fstest.MapFS{"index.html": {}})
 	now := time.Now()
 	for cookie, session := range map[string]auth.Session{
@@ -76,7 +77,7 @@ func TestEveryRouteIsProtected(t *testing.T) {
 				t.Errorf("%s with cookie %q gave %d", pattern, cookie, got)
 			}
 		}
-		refused := method != http.MethodGet || slices.Contains([]string{
+		refused := (method != http.MethodGet && pattern != "POST /mcp") || slices.Contains([]string{
 			"GET /api/notifications", "GET /api/backup", "GET /api/api-keys", "GET /api/openapi.json", "GET /swagger-ui",
 			"GET /api/inventory/fields", "GET /api/inventory/items",
 		}, pattern)

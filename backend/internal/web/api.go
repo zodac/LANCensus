@@ -48,8 +48,10 @@ type API struct {
 	Auth      *auth.Auth // nil: there is no sign-in, and everybody is an administrator
 	Notifier  Notifier
 	Inventory *inventory.Inventory // nil: there is none
+	MCP       bool                 // let AI agents read the devices, if there is a sign-in
 
 	inventoryOutage outage
+	portJobs        portJobs
 	restoring       sync.Mutex // held by the only restore that may run
 }
 
@@ -112,6 +114,10 @@ func (a *API) register(mux *routes) {
 		"POST /api/scan":  a.scanNow,
 
 		"PATCH /api/scanning": a.editScanning,
+
+		"GET /api/port-scan":    a.getPortScan,
+		"POST /api/port-scan":   a.newPortScan,
+		"DELETE /api/port-scan": a.stopPortScan,
 
 		"GET /api/notifications":       a.getNotifications,
 		"PATCH /api/notifications":     a.editNotifications,

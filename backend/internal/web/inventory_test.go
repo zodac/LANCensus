@@ -24,6 +24,7 @@ const (
 	nasThumb   = "cccccccc-0000-0000-0000-000000000001"
 	nasReceipt = "dddddddd-0000-0000-0000-000000000001"
 	picture    = "\x89PNG\r\n\x1a\n"
+	receipt    = "%PDF-1.7 paid"
 )
 
 type fakeHomebox struct {
@@ -55,7 +56,9 @@ func (f *fakeHomebox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"name":"`+f.name.Load().(string)+`","manufacturer":"Acme","serialNumber":"S1","attachments":[
 			{"id":"`+nasPhoto+`","type":"photo","title":"a.png","mimeType":"image/png","thumbnail":{"id":"`+nasThumb+`"}},
 			{"id":"`+nasReceipt+`","type":"receipt","title":"shop.pdf"}]}`)
-	default: // any attachment, the receipt too
+	case strings.HasSuffix(path, nasReceipt):
+		_, _ = io.WriteString(w, receipt)
+	default: // any other attachment
 		_, _ = io.WriteString(w, picture)
 	}
 }

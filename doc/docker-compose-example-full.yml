@@ -54,6 +54,7 @@ services:
       HOST: "0.0.0.0"  # 127.0.0.1 if the only way in is a reverse proxy on this machine, outside Docker
       # HOST: "172.16.82.1"  # instead of the line above, for a reverse proxy in Docker: the gateway of lancensus-proxy
       LOG_LEVEL: "INFO"  # DEBUG, INFO, WARN or ERROR, in capitals or not
+      MCP_ENABLED: "false"  # let AI agents look up devices at /mcp, with an API key. Needs a way to sign in, below
       PORT: "8282"
       TZ: "UTC"  # such as Europe/London
       # What to scan. With no subnets or interfaces, that is the network this machine uses to reach the internet: normally your home network

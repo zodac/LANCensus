@@ -810,7 +810,7 @@
           "Network Tools"
         ],
         "summary": "Scan a device's TCP ports",
-        "description": "Once it finishes, the open ports replace those in the device's `portScan` that are in the same range. Nothing is saved if the device isn't online. Closing the request stops the scan, and then nothing is saved either. The device's address must be in a network that is being scanned.",
+        "description": "Once it finishes, the open ports replace those in the device's `portScan` that are in the same range. Nothing is saved if the device isn't online. Closing the request stops the scan, and then nothing is saved either. The device's address must be in a network that is being scanned. Only one port scan can run at a time.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1360,6 +1360,124 @@
         }
       }
     },
+    "/api/port-scan": {
+      "get": {
+        "tags": [
+          "Network Tools"
+        ],
+        "summary": "See the port scan in the background",
+        "description": "The last one that was started, also after it ended, until LANCensus restarts.",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "How many seconds to wait for the scan to end, before the answer says how far it is",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 45,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How the scan is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortScanReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Network Tools"
+        ],
+        "summary": "Scan the TCP ports of one or all devices in the background",
+        "description": "It answers at once, and `GET` has the progress and the open ports. Only one port scan can run at a time, also with those of `/api/devices/{id}/port-scan`. Every port of one device can take 5 minutes. Results are saved as with a scan of one device, and a device whose address isn't in a network that is being scanned is refused.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deviceId": {
+                    "type": "integer",
+                    "description": "The one device to scan"
+                  },
+                  "allDevices": {
+                    "type": "boolean",
+                    "description": "Scan every device that is online instead"
+                  },
+                  "from": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "default": 1
+                  },
+                  "to": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "default": 65535
+                  }
+                }
+              },
+              "example": {
+                "allDevices": true,
+                "from": 1,
+                "to": 1024
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "How the scan is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortScanReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Network Tools"
+        ],
+        "summary": "Stop the port scan in the background",
+        "description": "Devices that were already scanned keep their results. Does nothing if it has ended.",
+        "responses": {
+          "200": {
+            "description": "How the scan was",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortScanReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/scan": {
       "post": {
         "tags": [
@@ -1748,11 +1866,11 @@
                   "properties": {
                     "readOnly": {
                       "type": "string",
-                      "description": "Empty: none was made"
+                      "description": "The viewer key. Empty: none was made"
                     },
                     "readWrite": {
                       "type": "string",
-                      "description": "Empty: none was made"
+                      "description": "The administrator key. Empty: none was made"
                     }
                   }
                 }
@@ -1968,7 +2086,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An API key from the Settings page, for scripts: `Authorization: Bearer <key>`. A read-only key may look at the devices and download a backup, and a read-write key may do everything except manage the keys."
+        "description": "An API key from the Settings page, for scripts: `Authorization: Bearer <key>`. The viewer key may look at the devices and download a backup, and the administrator key may do everything except manage the keys."
       }
     },
     "parameters": {
@@ -1976,7 +2094,7 @@
         "name": "access",
         "in": "path",
         "required": true,
-        "description": "What the key may do",
+        "description": "Which key: `read-only` is the viewer key, and `read-write` the administrator key",
         "schema": {
           "type": "string",
           "enum": [
@@ -2108,7 +2226,7 @@
           },
           "documents": {
             "type": "array",
-            "description": "The other attachments. Empty for viewers",
+            "description": "The other attachments. Empty for viewers who signed in, but not for an API key",
             "items": {
               "type": "object",
               "required": [
@@ -2434,6 +2552,97 @@
           "lastSeen": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "PortScanReport": {
+        "type": "object",
+        "required": [
+          "running",
+          "stopped",
+          "from",
+          "to",
+          "totalDevices",
+          "scannedDevices"
+        ],
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "stopped": {
+            "type": "boolean",
+            "description": "It ended before every device was scanned"
+          },
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          },
+          "totalDevices": {
+            "type": "integer"
+          },
+          "scannedDevices": {
+            "type": "integer"
+          },
+          "now": {
+            "type": "object",
+            "description": "While it runs: the device that is being scanned",
+            "required": [
+              "device",
+              "checkedPorts",
+              "ofPorts"
+            ],
+            "properties": {
+              "device": {
+                "type": "string"
+              },
+              "checkedPorts": {
+                "type": "integer"
+              },
+              "ofPorts": {
+                "type": "integer"
+              }
+            }
+          },
+          "devices": {
+            "type": "array",
+            "description": "What was found so far, for each device that was scanned",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "ip",
+                "openPorts",
+                "saved"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "ip": {
+                  "type": "string"
+                },
+                "openPorts": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                "saved": {
+                  "type": "boolean",
+                  "description": "False: the device wasn't online, or there is a problem"
+                },
+                "problem": {
+                  "type": "string",
+                  "description": "Why it wasn't scanned or saved"
+                }
+              }
+            }
           }
         }
       },

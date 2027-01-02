@@ -15,11 +15,13 @@ interface Keys {
 interface KeyProps {
     access: "read-only" | "read-write"
     name: string
+    can: string
     initial: string
 }
 
 function KeyForm(props: KeyProps): JSX.Element {
     const label = createUniqueId()
+    const can = createUniqueId()
     const [key, setKey] = createSignal(props.initial)
     const [shown, setShown] = createSignal(false)
     const [asking, setAsking] = createSignal<"Regenerate" | "Delete">()
@@ -50,22 +52,25 @@ function KeyForm(props: KeyProps): JSX.Element {
         return `${props.name} key copied to clipboard`
     }
     return (
-        <div class="tool" role="group" aria-labelledby={label}>
-            <span id={label} class="key-name">{props.name}</span>
-            <Show when={key() !== ""} fallback={<button type="button" class="main" disabled={busy()} onClick={() => void run(generate)}>Generate</button>}>
-                <input class="mono" aria-label={`${props.name} key`} size="28" readonly autocomplete="off" spellcheck={false} value={shown() ? key() : "•".repeat(key().length)} />
-                <button type="button" class="either" onClick={() => setShown(now => !now)}>
-                    <span classList={{ unseen: shown() }}>Show</span><span classList={{ unseen: !shown() }}>Hide</span>
-                </button>
-                <button type="button" disabled={busy()} onClick={() => void run(copy)}>Copy</button>
-                <button type="button" class="danger" disabled={busy()} onClick={() => setAsking("Regenerate")}>Regenerate</button>
-                <button type="button" class="danger" disabled={busy()} onClick={() => setAsking("Delete")}>Delete</button>
-            </Show>
-            <Outcome />
+        <div role="group" aria-labelledby={label} aria-describedby={can}>
+            <div class="tool">
+                <span id={label} class="key-name">{props.name}</span>
+                <Show when={key() !== ""} fallback={<button type="button" class="main" disabled={busy()} onClick={() => void run(generate)}>Generate</button>}>
+                    <input class="mono" aria-label={`${props.name} key`} size="28" readonly autocomplete="off" spellcheck={false} value={shown() ? key() : "•".repeat(key().length)} />
+                    <button type="button" class="either" onClick={() => setShown(now => !now)}>
+                        <span classList={{ unseen: shown() }}>Show</span><span classList={{ unseen: !shown() }}>Hide</span>
+                    </button>
+                    <button type="button" disabled={busy()} onClick={() => void run(copy)}>Copy</button>
+                    <button type="button" class="danger" disabled={busy()} onClick={() => setAsking("Regenerate")}>Regenerate</button>
+                    <button type="button" class="danger" disabled={busy()} onClick={() => setAsking("Delete")}>Delete</button>
+                </Show>
+                <Outcome />
+            </div>
+            <p id={can} class="quiet">{props.can}</p>
             <Show when={asking()}>
                 {what => (
                     <FormDialog
-                        title={`${what()} the ${props.access} key?`}
+                        title={`${what()} the ${props.name.toLowerCase()} key?`}
                         submit={what()}
                         danger
                         onSubmit={what() === "Delete" ? remove : regenerate}
@@ -84,8 +89,8 @@ export function ApiKeys(): JSX.Element {
         <LoadedPanel<Keys> title="API Keys" path={path}>
             {found => (
                 <>
-                    <KeyForm access="read-only" name="Read-only" initial={found.readOnly} />
-                    <KeyForm access="read-write" name="Read-write" initial={found.readWrite} />
+                    <KeyForm access="read-only" name="Viewer" can="Looks at the devices, and downloads backups. Can't change anything, start a scan or open documents." initial={found.readOnly} />
+                    <KeyForm access="read-write" name="Administrator" can="Does everything that an administrator can, except manage these keys." initial={found.readWrite} />
                 </>
             )}
         </LoadedPanel>

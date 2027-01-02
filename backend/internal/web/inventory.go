@@ -198,7 +198,7 @@ type itemAnswer struct {
 
 func (a *API) shown(r *http.Request, item store.InventoryItem, failure error) (int, any, error) {
 	answer := shownItem{Item: item.Item, Link: a.Inventory.Link(item.ID), FetchedAt: item.FetchedAt}
-	if a.Auth != nil && !isAdmin(r) {
+	if a.Auth != nil && !seesDocuments(r) {
 		answer.Documents = []inventory.Document{} // the name of a receipt can tell enough
 	}
 	for i := range answer.Documents {

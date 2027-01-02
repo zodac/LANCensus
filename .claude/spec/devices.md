@@ -46,7 +46,8 @@ the settings, gets the next preset.
 - **The range** is every port, 1 to 65535, unless somebody types another (Decided). A field takes five digits at most, and a range that is wrong is
   refused when the scan starts (Decided).
 - **All devices** can be scanned at once (Decided), from the Settings page. The browser asks for one device after another, and only for those that are
-  online, so closing the app's tab ends it. What was scanned until then is saved. There are no automatic port scans (Decided).
+  online, so closing the app's tab ends it. What was scanned until then is saved. There are no automatic port scans (Decided). The API also has one
+  that [runs in the server](api-security.md#api), for scripts and AI agents.
 - **Wake-on-LAN:** a magic packet for a device's MAC, broadcast on the interface that last saw it. It also takes a device ID.
 
 ## Backup and restore

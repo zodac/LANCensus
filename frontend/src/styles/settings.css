@@ -66,7 +66,7 @@
 
 /* As wide as the longer one, so that the keys are below each other */
 .key-name {
-    min-width: 80px;
+    min-width: 100px;
 }
 
 .panel p {

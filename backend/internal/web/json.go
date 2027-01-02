@@ -100,8 +100,14 @@ func isPlainLiteral(literal []byte) bool {
 	return !bytes.ContainsFunc(literal, func(r rune) bool { return r < ' ' || r > '~' || r == '\\' })
 }
 
-// writeError tells the user what they can act on, and logs the rest.
+// writeError answers with what went wrong.
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
+	status, text := explain(r, err)
+	writeJSON(w, r, status, map[string]string{"error": text})
+}
+
+// explain returns a status and what a user can act on, and logs the rest.
+func explain(r *http.Request, err error) (int, string) {
 	status, text := http.StatusInternalServerError, "something went wrong: see the app's log"
 	if p, ok := errors.AsType[problem](err); ok {
 		status, text = p.status, p.text
@@ -117,7 +123,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	if status == http.StatusForbidden { // not higher, as anybody can cause these
 		slog.Debug("A request was refused", "method", r.Method, "path", r.URL.Path, "host", r.Host, "from", r.RemoteAddr, "reason", text)
 	}
-	writeJSON(w, r, status, map[string]string{"error": text})
+	return status, text
 }
 
 // readJSON reads a request's body strictly: a misspelt field is an error, not silently nothing.

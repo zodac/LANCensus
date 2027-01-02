@@ -21,7 +21,7 @@ it. *(Decided)* is settled with the owner: don't change it without asking. **Pro
 | `interface.md` | The layout, tooltips, colours, fonts, accessibility, and the labels, settings and API pages |
 | `device-list.md` | The home page: its table, filters, columns, selection and shortcuts |
 | `device-page.md` | A device's page, editing in place, how a randomised MAC is shown |
-| `api-security.md` | Routes, sign-in, roles, sessions, headers, the container's hardening, accepted risks |
+| `api-security.md` | Routes, the MCP server, sign-in, roles, sessions, headers, the container's hardening, accepted risks |
 | `settings.md` | Environment variables (the README lists them all) |
 | `release.md` | The gate, workflows, versions, screenshots, licences |
 

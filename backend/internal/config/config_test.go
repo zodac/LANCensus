@@ -375,3 +375,16 @@ func TestInventory(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPNeedsASignIn(t *testing.T) {
+	if c, err := loadWith(); err != nil || c.MCP {
+		t.Errorf("by default got %t, error %v", c.MCP, err)
+	}
+	if _, err := loadWith("MCP_ENABLED", "true"); err == nil || !strings.Contains(err.Error(), "MCP_ENABLED needs a way to sign in") {
+		t.Errorf("without a sign-in got %v", err)
+	}
+	c, err := loadWith("MCP_ENABLED", "true", "PASSWORD_AUTH_ENABLED", "true", "ADMIN_USERNAME", "boss", "ADMIN_PASSWORD", "twelve chars")
+	if err != nil || !c.MCP {
+		t.Errorf("with a password got %t, error %v", c.MCP, err)
+	}
+}

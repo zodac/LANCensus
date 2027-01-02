@@ -61,6 +61,11 @@ var keyReads = map[string]bool{
 	"GET /api/openapi.json": true,
 }
 
+// readingPosts are the routes that viewers can use too, although their method is another one. They only read, or check who asks for anything else.
+var readingPosts = map[string]bool{
+	"POST " + mcpPath: true,
+}
+
 // personOnly are the routes that no API key can use. Whoever has found one could otherwise replace it, and go on with one of their own.
 var personOnly = map[string]bool{
 	"GET /api/api-keys":             true,
@@ -100,6 +105,13 @@ func isAdmin(r *http.Request) bool {
 	return session.Role == auth.Admin
 }
 
+// seesDocuments tells whether the names of an item's documents are for who sent a request. Viewers don't see them, but API keys do, as an
+// administrator made those.
+func seesDocuments(r *http.Request) bool {
+	session, _ := r.Context().Value(sessionKey{}).(auth.Session)
+	return session.Role == auth.Admin || session.WithAPIKey()
+}
+
 // allowed tells whether a request may go on, and otherwise answers it. Viewers may only read, and not everything. The request
 // that it returns knows who sent it.
 func allowed(w http.ResponseWriter, r *http.Request, a *auth.Auth, mux *routes) (*http.Request, bool) {
@@ -113,7 +125,7 @@ func allowed(w http.ResponseWriter, r *http.Request, a *auth.Auth, mux *routes) 
 		writeError(w, r, problem{http.StatusUnauthorized, "you aren't signed in, or your sign-in has ended"})
 	case err != nil:
 		writeError(w, r, err)
-	case session.Role != auth.Admin && r.Method != http.MethodGet && r.Method != http.MethodHead:
+	case session.Role != auth.Admin && r.Method != http.MethodGet && r.Method != http.MethodHead && !readingPosts[pattern]:
 		writeError(w, r, problem{http.StatusForbidden, "you may look, but not change anything"})
 	case session.Role != auth.Admin && adminOnly[pattern] && (!session.WithAPIKey() || !keyReads[pattern]):
 		writeError(w, r, problem{http.StatusForbidden, "only an administrator may see this"})

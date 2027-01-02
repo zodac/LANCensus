@@ -36,6 +36,7 @@ A device can be linked to an item in an inventory tool, whose fields, photos and
   and without one they are listed with the documents. Homebox calls photos from before its v0.20 `application/octet-stream`, so the start of those is
   read to know.
 - **Documents** are links to the files in Homebox (Decided), whose own sign-in then decides: the browser sends Homebox's cookie, and LANCensus hands
-  none on. Homebox shows a PDF and downloads what it doesn't know the type of. Only administrators see their names.
+  none on. Homebox shows a PDF and downloads what it doesn't know the type of. Administrators and API keys see their names, but viewers
+  don't. An AI agent with the administrator key can [open them](api-security.md#mcp-server) through LANCensus (Decided).
 - **Links:** a field whose value is a web address as a whole, or `[text](address)` as in Homebox, is listed under **Links** by its name (Decided),
   beside the photos and documents. Only `http` and `https` are links.

@@ -31,7 +31,7 @@ func (a *API) newAPIKey(r *http.Request) (int, any, error) {
 	if err = a.Store.SetAPIKey(r.Context(), access, key); err != nil {
 		return 0, nil, err
 	}
-	logAction(r, "Made a new API key", "access", access)
+	logAction(r, "Made a new API key", "access", access.Name())
 	return http.StatusOK, apiKey{key}, nil
 }
 
@@ -43,14 +43,14 @@ func (a *API) deleteAPIKey(r *http.Request) (int, any, error) {
 	if err = a.Store.DeleteAPIKey(r.Context(), access); err != nil {
 		return 0, nil, err
 	}
-	logAction(r, "Deleted an API key", "access", access)
+	logAction(r, "Deleted an API key", "access", access.Name())
 	return http.StatusNoContent, nil, nil
 }
 
 func accessIn(r *http.Request) (auth.Access, error) {
 	access := auth.Access(r.PathValue("access"))
 	if access != auth.ReadOnly && access != auth.ReadWrite {
-		return "", problem{http.StatusNotFound, "an API key is either read-only or read-write"}
+		return "", problem{http.StatusNotFound, "an API key is either read-only (the viewer key) or read-write (the administrator key)"}
 	}
 	return access, nil
 }

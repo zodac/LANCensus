@@ -16,9 +16,9 @@ Decided.
 
 | Limit | Value |
 | ----- | ----- |
-| Program | 15 MB |
+| Program | 20 MB |
 | Image, unpacked | 25 MB |
-| Third-party Go modules | 15 |
+| Third-party Go modules | 20 |
 
 The gate enforces these. They are guidelines: raise one when a feature is worth it.
 
@@ -52,6 +52,7 @@ ICMP pings to find IPv4 devices or tell whether they are online add nothing to A
 | Web server | `net/http` |
 | Database | `jackc/pgx/v5` with plain SQL. Numbered migrations embedded in the program and run at startup. Built with the tag `nopgxregisterdefaulttypes`, which saves 1.4 MB (Decided): so never use `QueryExecModeExec` or `QueryExecModeSimpleProtocol`, which need what it leaves out |
 | Sign-in | `coreos/go-oidc` and `golang.org/x/oauth2`. Sign-ins at the same time share one request for the provider's configuration, with `golang.org/x/sync`, which `pgx` needs anyway |
+| MCP | `modelcontextprotocol/go-sdk`, the official one, for the [MCP server](api-security.md#mcp-server). It adds about 2 MB, also when that is off. Writing the protocol by hand would take less, but it still changes too often |
 | Cron schedules | `robfig/cron/v3`, only to read them and find the next time. It has no dependencies |
 | Logging | `log/slog` |
 | Unicode | `golang.org/x/text`, only to join letters with their accents. `pgx` needs it anyway |

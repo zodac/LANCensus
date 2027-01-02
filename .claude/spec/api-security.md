@@ -15,6 +15,12 @@ A port scan answers with a line of JSON for each open port as it is found, `{"ch
 done, then `{"done": true, "saved": true}`. `saved` is false if the device isn't online. Closing the request stops it. Viewers can't scan, but see
 the saved ports in the list, as they do every other detail.
 
+`/api/port-scan` is the same scan in the background, of one device or of all that are online, as all ports of all devices can take hours. It has the
+progress, and the open ports of every device that was scanned so far. Starting one answers at once (Decided), for one device too. Only the request for
+the progress can wait for the end, but at most 45 seconds, as reverse proxies and scripts often give up after a minute. One port scan runs at a time
+in all of LANCensus (Decided), also with those of the app, and another is refused. Only the last in the background is kept, in memory. Viewers can see
+it, and not start or stop it.
+
 There is no list of the routes here. Read the one you need, such as with
 `jq '.paths["/api/devices/{id}"]' backend/internal/web/openapi.json`, and never the whole file. What it leaves out:
 
@@ -23,6 +29,29 @@ There is no list of the routes here. Read the one you need, such as with
 - `GET /favicon.ico` is `/favicon` again, as browsers look there when an answer isn't a page, such as `/healthz`.
 - `GET /manifest.webmanifest` and `GET /apple-touch-icon.png` give a phone's home screen the app's title and icon.
 - `GET /api/status` names a newer version only to administrators. It tells everybody whether there is an Apprise address, but never the address.
+
+## MCP server
+
+`POST /mcp`, for AI agents, only with `MCP_ENABLED` (Decided). Off, the route doesn't exist.
+
+- **It only reads**, except that the administrator key can scan the network, and start and stop a port scan (Decided), and has few tools with short
+  answers, as a model has to read all of an answer: no raw copy of the API. Filtering is done here and not by the model. Another tool that changes
+  something needs the owner's word, as text from the network reaches the same model.
+- It needs a session like every other route, and a viewer's is enough, though it is a `POST`. Without a sign-in there would be no keys, and it would
+  be open to the whole network, so startup stops. What only administrators see elsewhere needs the administrator key here too.
+- **Photos and documents:** either key lists both and opens photos, as viewers see those. Only the administrator key opens documents (Decided), which
+  LANCensus then reads with Homebox's key. They must be of the device's own item, at most 5 MB as they are held in memory, and a picture, PDF or plain
+  text by what they hold. A photo that doesn't fit this is sent as its thumbnail. The tools tell an agent to list files by title, and to open one only
+  when the user asks for what is in it, as files take many tokens (Decided).
+- They also tell it to report only what LANCensus answered, without adding what it knows or looking things up, unless the user asks (Decided). The
+  server can't enforce either, as it doesn't see what the user asked.
+- What a tool does is in the API too, such as the port scan in the background and its progress: nothing is made only for agents (Decided).
+- A key that may not do something gets an ordinary answer that says so, as agents show an error as if something had broken.
+- An agent that connects is logged, with its name and version. Each use of a tool is logged only for debugging, with what was asked for, as one
+  question can take many (Decided).
+- There is no state between requests, so nothing is kept for an agent. OAuth is left out: a fixed `Authorization` header is enough for a home.
+- The SDK's own check of the `Host` is off, as it refuses a reverse proxy on the same machine. The key does its work.
+- It isn't in `openapi.json`, as agents ask the server itself for its tools.
 
 ## Security
 
@@ -71,8 +100,9 @@ There is no list of the routes here. Read the one you need, such as with
     sign-in. At most 5 failed sign-ins with the provider are logged in a minute (Decided), except those of people who are in neither group. Limits for
     each address are left to the reverse proxy, as the app sees only the proxy's own.
 14. **The API keys** let scripts in without signing in, also with only OIDC: `Authorization: Bearer`. There are at most two, made in the app
-    (Decided): a read-write one with full access, and a read-only one, which may do what a viewer may, and also read the backup, the same as with the
-    other key, and the description of the API. Left out: named keys, an expiry, and permissions for each. Neither can read, replace or delete a key,
+    (Decided): an **administrator** key with full access, and a **viewer** key (Decided: named as the roles, though the API says `read-write` and
+    `read-only`), which may do what a viewer may, and also read the backup, the same as with the other key, the names of an item's documents
+    (Decided), and the description of the API. Left out: named keys, an expiry, and permissions for each. Neither can read, replace or delete a key,
     so that regenerating or deleting one always ends a leak. They are stored as they are, not as a hash, as the Settings page shows them again
     (Decided), so a dump of the database has them. A backup file doesn't. They don't exist without a sign-in, as anybody could then read them and
     still use them later. A wrong one is ignored and not refused, as a reverse proxy may use that header itself.
@@ -80,8 +110,8 @@ There is no list of the routes here. Read the one you need, such as with
 
 16. **The inventory's key** can often write too, as Homebox's can, though the app [only reads](inventory.md). It is only in the environment,
     as is the address, so that neither the database, a backup nor an administrator's stolen session gives it away. It is never logged. Redirects
-    aren't followed, as an attachment can be a link to any address. A photo is only handed on if it is one of the device's item, so no receipt or
-    other item can be reached.
+    aren't followed, as an attachment can be a link to any address. A photo is only handed on if it is one of the device's item, so no
+    other item can be reached, and a document only to an [AI agent](#mcp-server) with the administrator key.
 
 Accepted risks (Decided), after a review in December 2026:
 
@@ -100,8 +130,8 @@ There is one way in and one way out, both in `backend/internal/untrusted` (Decid
   `Line` for any other text, and `Lines` for a long one, such as notes. A new source must do the same. ARP itself brings no text: its addresses are
   parsed as numbers. The scanned names and vendors in a backup go through it again.
 - **Out:** `Readable` makes text fit to be seen, in the only function that writes the API's answers (`writeJSON`), for every field without exception,
-  and in the one that puts text in a notification (`plain`). It repairs UTF-8 that was read as Windows-1252, joins letters with their accents, and
-  removes broken, invisible and private characters, those that turn the direction of text, and accents beyond 4 on one letter. Every language, emoji
-  and line breaks stay. So it covers what people type too, which is stored as it was typed.
+  in the one that answers an AI agent (`addTool`), and in the one that puts text in a notification (`plain`). It repairs UTF-8 that was read as
+  Windows-1252, joins letters with their accents, and removes broken, invisible and private characters, those that turn the direction of text, and
+  accents beyond 4 on one letter. Every language, emoji and line breaks stay. So it covers what people type too, which is stored as it was typed.
 - A backup file holds what is stored, unchanged, so that a restore loses nothing.
 - The interface only ever shows text as text, never as HTML.
