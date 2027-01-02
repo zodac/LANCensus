@@ -125,16 +125,19 @@ func TestServeAndCheckHealth(t *testing.T) {
 
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
+	ready := make(chan struct{})
 	go func() {
-		done <- Serve(ctx, address, Handler(fakeDatabase{}, &API{AppURL: testAppURL}, fstest.MapFS{}), time.Now())
+		done <- Serve(ctx, address, Handler(fakeDatabase{}, &API{AppURL: testAppURL}, fstest.MapFS{}), time.Now(), func() { close(ready) })
 	}()
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if err = CheckHealth(t.Context(), address); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal(err)
-		}
+	select {
+	case <-ready:
+	case err = <-done:
+		t.Fatalf("it ended before it was ready: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("it is never ready")
+	}
+	if err = CheckHealth(t.Context(), address); err != nil {
+		t.Errorf("it can't be reached when it is ready: %v", err)
 	}
 	stop()
 	if err = <-done; err != nil {

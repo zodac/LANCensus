@@ -42,13 +42,14 @@
 
 - **Error and warning:** something that failed or that the owner should fix. What stays wrong is logged once, not at every scan: a failing target when
   it begins, when its reason changes and when it works again, a database that doesn't answer likewise, and too many wrong passwords once.
-- **Info:** the start and stop, what a round of scans finds, signing in and out, and everything that a person does in the app, with who did it if there
-  is a sign-in. Rounds are logged only if they are the first (`startup`) or asked for (`manual`). Each new device is logged as soon as its own name
-  lookup ends (Decided), and the round's end after the last lookup, but the next round doesn't wait. An AI
-  agent that connects is logged, but the tools that it uses only for debugging (Decided). A test notification that fails is an error.
+- **Info:** the start and stop, what a round of scans finds, signing in and out, and everything that a person does in the app, with who did it if
+  there is a sign-in. The first round begins only once the app can be reached (Decided). Rounds are logged only if they are the first (`startup`) or
+  asked for (`manual`). Each new device is logged as soon as its own name lookup ends (Decided), and the round's end after the last lookup, but the
+  next round doesn't wait. An AI agent that connects is logged, but the tools that it uses only for debugging (Decided). A test notification that
+  fails is an error.
 - **Debug:** what repeats, such as each `scheduled` round (Decided) and each target's scan, and what anybody can cause, such as refused requests. Also
   the groups and claims of somebody who signed in with the provider but is in neither group. Ordinary requests aren't logged.
-- No password, secret or notification address is ever logged.
+- No password or secret is ever logged. The notification address is, only at the start and without its password (Decided).
 
 ## Update check
 

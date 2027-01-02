@@ -147,8 +147,8 @@ func (b *timedBody) Read(into []byte) (int, error) {
 }
 
 // Serve answers requests until the context ends, then lets the ones in progress finish. It logs how long the app took to get here
-// since it started, and how long it ran.
-func Serve(ctx context.Context, address string, handler http.Handler, started time.Time) error {
+// since it started, and how long it ran. Once it can be reached, it calls ready, which mustn't block.
+func Serve(ctx context.Context, address string, handler http.Handler, started time.Time, ready func()) error {
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", address)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", address, err)
@@ -164,6 +164,7 @@ func Serve(ctx context.Context, address string, handler http.Handler, started ti
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(limitConnections(listener, mostConnections, stalledAfter)) }()
 	slog.Info("Started LANCensus", "address", listener.Addr().String(), "took", time.Since(started).Round(time.Millisecond))
+	ready()
 	select {
 	case err = <-failed:
 		return fmt.Errorf("serve: %w", err)

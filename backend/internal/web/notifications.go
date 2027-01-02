@@ -45,7 +45,7 @@ func (a *API) editNotifications(r *http.Request) (int, any, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	logAction(r, "Changed the notification settings", "on", settings.URL != "", "addressChanged", body.URL != nil,
+	logAction(r, "Changed the notification settings", "enabled", settings.URL != "", "addressChanged", body.URL != nil,
 		"tag", settings.Tag, "events", settings.Events, "offlineHours", settings.OfflineHours)
 	return http.StatusOK, shown(settings), nil
 }

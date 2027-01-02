@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -113,8 +114,9 @@ func run(ctx context.Context, started time.Time) error {
 	if settings.UpdateCheck {
 		group.Go(func() { updates.Check(ctx, version) })
 	}
-	group.Go(func() { scans.Run(ctx) })
-	return web.Serve(ctx, settings.Listen, web.Handler(devices, api, ui), started)
+	return web.Serve(ctx, settings.Listen, web.Handler(devices, api, ui), started, func() {
+		group.Go(func() { scans.Run(ctx) })
+	})
 }
 
 // scanOptions returns what the settings say about scanning.
@@ -151,7 +153,7 @@ func configure() (config.Config, *inventory.Inventory, error) {
 		if items, err = tools.New(from.Tool, from.URL, from.Key); err != nil {
 			return config.Config{}, nil, fmt.Errorf("LANCensus can't start, as this setting is wrong:\n  - %w", err)
 		}
-		slog.Info("Devices can be linked to items in an inventory, which is only read", "tool", items.Name(), "address", from.URL)
+		slog.Info("Linked to inventory tool", "tool", items.Name(), "address", from.URL)
 	}
 	return settings, items, nil
 }
@@ -240,6 +242,25 @@ func seedScanInterval(ctx context.Context, devices *store.Store, setting schedul
 	return used, nil
 }
 
+// notificationFields returns what is logged about the settings: nothing that is empty, or that does nothing while notifications are off.
+func notificationFields(used config.Notifications) []any {
+	if used.URL == "" {
+		return []any{"enabled", false}
+	}
+	address := "invalid"
+	if parsed, err := url.Parse(used.URL); err == nil {
+		address = parsed.Redacted() // without its password
+	}
+	fields := []any{"enabled", true, "url", address}
+	if used.Tag != "" {
+		fields = append(fields, "tag", used.Tag)
+	}
+	if len(used.Events) > 0 {
+		fields = append(fields, "events", used.Events)
+	}
+	return append(fields, "offlineHours", used.OfflineHours)
+}
+
 // seedNotifications stores the settings of a new instance, and logs those in use.
 func seedNotifications(ctx context.Context, devices *store.Store, settings config.Notifications) error {
 	seeded, err := devices.SeedNotifications(ctx, settings)
@@ -250,7 +271,7 @@ func seedNotifications(ctx context.Context, devices *store.Store, settings confi
 	if err != nil {
 		return err
 	}
-	slog.Info("Notifications", "on", used.URL != "", "tag", used.Tag, "events", used.Events, "offlineHours", used.OfflineHours)
+	slog.Info("Notifications", notificationFields(used)...)
 	if !seeded && settings.URL != "" && settings.URL != used.URL {
 		slog.Info("APPRISE_URL isn't used, as it only counts at the first start. The address is changed on the Settings page")
 	}

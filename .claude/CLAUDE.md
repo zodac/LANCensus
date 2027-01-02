@@ -30,7 +30,8 @@ it. *(Decided)* is settled with the owner: don't change it without asking. **Pro
 - Minimal: every feature and dependency needs a reason. No config file, and nothing that needs internet access.
 - What is saved in the app wins over its environment variable, which only fills a new instance.
 - A failed scan never makes a device offline.
-- Every route needs a session unless it is listed as open. Never log a password, secret or notification address.
+- Every route needs a session unless it is listed as open. Never log a password or secret.
+  The notification address is logged only at the start, without its password.
 - Names, DNS names and vendors are untrusted text.
 - Never edit a released migration: add one.
 - A change to the API changes `backend/internal/web/openapi.json` too, and one that users notice changes the README.
