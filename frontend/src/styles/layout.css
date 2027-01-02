@@ -146,7 +146,7 @@ progress::-moz-progress-bar {
     align-items: center;
     gap: 6px;
     margin-top: auto;
-    padding: 16px 16px 16px 24px;
+    padding: 16px 16px 36px 24px; /* above the address that a browser shows in this corner for a link under the mouse */
     font-size: 12px;
 }
 

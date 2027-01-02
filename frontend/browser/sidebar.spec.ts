@@ -45,6 +45,23 @@ test("the sidebar is as wide as its longest row, which a title can be", async ({
     expect(await cut(page)).toBeGreaterThan(0)
 })
 
+test("the title has a tooltip only while it is cut short, as zooming in can do", async ({ page }) => {
+    const title = "The Smiths' Quite Long Home Network"
+    const tooltip = page.getByRole("tooltip")
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await openWith(page, title)
+    await expect.poll(async () => await cut(page)).toBe(0)
+    await page.locator(".brand").hover()
+    await page.waitForTimeout(500) // longer than a tooltip takes
+    await expect(tooltip).toBeHidden()
+    await page.mouse.move(600, 400)
+
+    await page.setViewportSize({ width: 853, height: 533 }) // what 150% leaves of that window
+    await expect.poll(async () => await cut(page)).toBeGreaterThan(0)
+    await page.locator(".brand").hover()
+    await expect(tooltip).toHaveText(title)
+})
+
 test("the sidebar collapses to its icons, and stays so", async ({ page }) => {
     await page.route("**/api/status", async route => {
         const response = await route.fetch()

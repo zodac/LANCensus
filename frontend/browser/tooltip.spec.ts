@@ -1,6 +1,6 @@
 // The app's tooltip, which has the whole of every text that is cut short.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test"
-import { opened, watchForProblems, type FoundDevice } from "./app"
+import { opened, watchForProblems, type FoundDevice, pretendToBe } from "./app"
 
 watchForProblems()
 
@@ -70,6 +70,26 @@ test("every text that is cut short has a tooltip with all of it", async ({ page 
     await page.getByLabel("Search devices").fill(long)
     await page.getByLabel("Search devices").hover()
     await expect(tooltip(page)).toHaveText(long)
+})
+
+test("an API key that is shown has a tooltip where a phone cuts it short", async ({ page }) => {
+    const key = "FIRSTKEYFIRSTKEYFIRSTKEY22"
+    await page.setViewportSize({ width: 390, height: 844 })
+    await pretendToBe(page, { name: "Zoë", role: "admin" })
+    await page.route("**/api/api-keys", async route => { await route.fulfill({ json: { readOnly: key, readWrite: "" } }) })
+    await page.goto("/settings")
+    await page.getByRole("button", { name: "Show", exact: true }).click()
+    await page.getByLabel("Viewer key", { exact: true }).hover()
+    await expect(tooltip(page)).toHaveText(key)
+})
+
+test("the sidebar's title, repository and collapse button have no tooltips", async ({ page }) => {
+    await page.goto("/")
+    for (const one of [page.locator(".brand"), page.locator(".version a").first(), page.getByRole("button", { name: "Collapse the sidebar" })]) {
+        await one.hover()
+        await page.waitForTimeout(500) // longer than a tooltip takes
+        await expect(tooltip(page)).toBeHidden()
+    }
 })
 
 test("a text that isn't cut short has no tooltip", async ({ page, request }) => {

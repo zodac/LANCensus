@@ -57,9 +57,10 @@ export function deviceId(address: string): number | undefined {
     return id === undefined ? undefined : Number(id)
 }
 
-type LinkProps = ParentProps<{ to: string, class?: string, current?: boolean, label?: string, tip?: string, back?: boolean }>
+type LinkProps = ParentProps<{ to: string, class?: string, current?: boolean, label?: string, tip?: string, cut?: boolean, back?: boolean }>
 
-// An ordinary link, except that a plain click doesn't load the whole app again. back: to the device list, where it was.
+// An ordinary link, except that a plain click doesn't load the whole app again. back: to the device list, where it was. cut: with a tooltip of its
+// text, but only while that is cut short.
 export function Link(props: LinkProps): JSX.Element {
     const follow = (event: MouseEvent): void => {
         if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
@@ -72,7 +73,10 @@ export function Link(props: LinkProps): JSX.Element {
         }
     }
     return (
-        <a href={props.to} class={props.class} onClick={follow} data-tip={props.tip} aria-label={props.label} aria-current={props.current === true ? "page" : undefined}>
+        <a
+            href={props.to} class={props.class} onClick={follow} data-tip={props.tip} data-cut={props.cut === true ? "" : undefined} aria-label={props.label}
+            aria-current={props.current === true ? "page" : undefined}
+        >
             {props.children}
         </a>
     )

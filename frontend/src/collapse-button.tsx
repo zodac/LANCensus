@@ -16,7 +16,7 @@ export function CollapseButton(): JSX.Element {
         remember(KEY, String(sidebarCollapsed()))
     }
     return (
-        <button type="button" class="plain collapse-button" data-tip={label()} onClick={toggle}>
+        <button type="button" class="plain collapse-button" onClick={toggle}>
             <Icon name="chevron-left" /><span class="hidden">{label()}</span>
         </button>
     )

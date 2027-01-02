@@ -22,9 +22,10 @@
 - **On a phone's home screen** the app has its title and its favicon, or the logo without one (Decided). It still opens in the browser. An iPhone takes
   no SVG or ICO, so with only such images of the owner's it draws an icon of its own.
 - **Tooltips** are the app's own everywhere, in 15 pixels, as the browser's are small, and missing on a phone and from the keyboard (Decided). They
-  show under the mouse and on the keyboard's focus. Text that is cut short in the list or on a device's page, also in a field or menu, always has
-  one with all of it (Decided), which a tap shows too, unless it is on a button, link, menu or field. A field's shows while it has the focus, until
-  somebody types. A tap also shows that of a randomised MAC's icon.
+  show under the mouse and on the keyboard's focus. The link to the repository and the tab that collapses the sidebar have none, and the title only
+  while it is cut short or hidden (Decided). Text that is cut short, also in a field or menu or by zooming in, always has one with all of it
+  (Decided), which a tap shows too, unless it is on a button, link, menu or field. A field's shows while it has the focus, until somebody types. A
+  tap also shows that of a randomised MAC's icon.
 - **Scrollbars** are thin, in the app's colours, and only there if something scrolls (Decided). The page's own covers a part of its empty
   edge, so that nothing moves when it appears and no gap is left without it (Decided).
 - **Back to top:** a button at the bottom right, once a page is scrolled, scrolls quickly to its top (Decided).

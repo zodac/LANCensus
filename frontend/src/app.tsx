@@ -26,7 +26,7 @@ const REPOSITORY = "https://github.com/zodac/LANCensus"
 function Version(): JSX.Element {
     return (
         <div class="version">
-            <a href={REPOSITORY} target="_blank" rel="noreferrer" data-tip="View the source on GitHub">
+            <a href={REPOSITORY} target="_blank" rel="noreferrer">
                 <GitHubLogo /><span class="word">LANCensus<Show when={state.status}>{status => <> v{status().version}</>}</Show></span>
             </a>
             <Show when={state.status?.newerVersion}>
@@ -55,7 +55,7 @@ function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
                 props.onLeave()
             }
         }}>
-            <Link to="/" class="brand" tip={appTitle}><img src="/logo" alt="" width="32" height="32" /><span class="word">{appTitle}</span></Link>
+            <Link to="/" class="brand" cut><img src="/logo" alt="" width="32" height="32" /><span class="word">{appTitle}</span></Link>
             <div class="network" data-tip={hint(`${String(counts().online)} online, ${String(counts().offline)} offline`)}>
                 <div class="split"><span class="word">Network</span><span>{counts().online}/{counts().total}</span></div>
                 <progress max={Math.max(counts().total, 1)} value={counts().online} aria-label="Devices online" />
