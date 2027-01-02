@@ -27,7 +27,7 @@ It opens with a short animation, except where the browser asks for reduced motio
    address. The status can't be changed. The empty name field shows what the device is called without one. The empty vendor field shows the scanned
    one. So does the one of the DNS name, which is above the IP, or beside the box's label if there is none yet. The boxes are all as high as the one
    with the most lines, and none is kept free, but on a phone, with one on each line, each is only as high as it needs (Decided). A green "Saved"
-   beside **Delete** fades after 10 seconds (Decided). A viewer sees none of the pencils or missing labels.
+   beside **Delete**, or for the notes beside their title, fades after 10 seconds (Decided). A viewer sees none of the pencils or missing labels.
 4. **Delete**, a red trash can (Decided), asks without a dialog (Decided): **Confirm**, in the same red, and **Cancel** take its place and that of
    "Saved". **Cancel** covers all of **Delete**, so that a double click deletes nothing. **Confirm** then returns to the list. On a phone they are
    above the name, which can wrap.

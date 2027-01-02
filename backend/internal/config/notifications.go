@@ -51,7 +51,7 @@ func ValidAddress(text string) bool {
 }
 
 // AppriseForm is what is wrong with an address that ValidAppriseAddress refuses. It never repeats the address, which can hold a password.
-const AppriseForm = "must look like http://apprise.example.com:8000/notify/key"
+const AppriseForm = "must look like https://apprise.example.com:8000/notify/key"
 
 // apprisePath is that of Apprise's own notify address, below any path that a reverse proxy gives it. A character that would have to be encoded isn't
 // in any key, and could hide another path.

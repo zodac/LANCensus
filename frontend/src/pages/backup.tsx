@@ -1,7 +1,7 @@
 import { createSignal, Show, type JSX } from "solid-js"
 import { post } from "../api"
 import { count, exact } from "../format"
-import { FormDialog, Problem } from "../parts"
+import { FormDialog, createAction } from "../parts"
 import { refresh } from "../state"
 
 interface BackupFile {
@@ -53,21 +53,15 @@ function RestoreDialog(props: { file: BackupFile, onDone(done: Restored): void, 
 export function Backup(): JSX.Element {
     let picker: HTMLInputElement | undefined
     const [file, setFile] = createSignal<BackupFile>()
-    const [message, setMessage] = createSignal("")
-    const [problem, setProblem] = createSignal("")
-    const choose = async (chosen: File | undefined): Promise<void> => {
-        setMessage("")
-        setProblem("")
+    const { run, Outcome } = createAction()
+    const choose = async (chosen: File | undefined): Promise<string> => {
         if (picker) {
             picker.value = "" // so that the same file can be chosen again
         }
         if (chosen) {
-            try {
-                setFile(await read(chosen))
-            } catch (error) {
-                setProblem((error as Error).message)
-            }
+            setFile(await read(chosen))
         }
+        return ""
     }
     return (
         <section class="panel">
@@ -75,15 +69,14 @@ export function Backup(): JSX.Element {
             <div class="tool">
                 <a class="button" href="/api/backup" download="">Export</a>
                 <button type="button" onClick={() => picker?.click()}>Import</button>
-                <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="Backup file" onChange={event => void choose(event.currentTarget.files?.[0])} />
-                <span class="quiet" role="status">{message()}</span>
-                <Problem text={problem()} />
+                <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="Backup file" onChange={event => { const chosen = event.currentTarget.files?.[0]; void run(async () => await choose(chosen)) }} />
+                <Outcome />
             </div>
             <Show when={file()}>
                 {found => (
                     <RestoreDialog
                         file={found()} onClose={() => setFile(undefined)}
-                        onDone={done => setMessage(`Imported: ${count(done.added, "device")} added, ${String(done.updated)} updated.`)}
+                        onDone={done => void run(() => Promise.resolve(`Imported: ${count(done.added, "device")} added, ${String(done.updated)} updated.`))}
                     />
                 )}
             </Show>

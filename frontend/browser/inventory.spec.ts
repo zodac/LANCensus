@@ -236,7 +236,6 @@ test("the fields can be chosen and put in order", async ({ page }) => {
     await expect(rows).toHaveText(["Description", "Tags", "Location", "Notes"])
     await expect(page.getByRole("button", { name: /Move Description/ })).toHaveCount(0)
     await expect(up).toHaveAttribute("aria-disabled", "true")
-    await page.locator("form").filter({ has: rows }).getByRole("button", { name: "Save" }).click()
     await expect.poll(() => sent).toEqual({ fields: ["description", "tags", "location"] })
 })
 
@@ -244,7 +243,7 @@ test("very many fields scroll in a box of their own", async ({ page }) => {
     await withInventory(page, true)
     const available = Array.from({ length: 500 }, (_, index) => ({ key: `custom:${String(index)}`, name: `Field ${String(index)}` }))
     await page.route("**/api/inventory/fields", async route => {
-        await route.fulfill({ json: { available, fields: ["custom:0"], problem: "Homebox is unavailable, so some custom fields may be out of date" } })
+        await route.fulfill(route.request().method() === "PATCH" ? { status: 204 } : { json: { available, fields: ["custom:0"], problem: "Homebox is unavailable, so some custom fields may be out of date" } })
     })
     for (const width of [1280, 390]) {
         await page.setViewportSize({ width, height: 800 })
@@ -258,7 +257,6 @@ test("very many fields scroll in a box of their own", async ({ page }) => {
         await last.check()
         await expect(last).toBeFocused()
         await expect(last).toBeInViewport() // though it moved up to the others that are chosen
-        await expect(page.locator("form").filter({ has: list }).getByRole("button", { name: "Save" })).toBeEnabled()
     }
 })
 

@@ -1,4 +1,4 @@
-// A text of a device that is edited where it is shown.
+// A text that is edited where it is shown, such as a device's name or a setting.
 import { createSignal, Show, type JSX } from "solid-js"
 import type { Device } from "../api"
 import { Icon } from "../icons"
@@ -14,7 +14,13 @@ export interface PartProps {
 
 type TextKey = "name" | "vendorName" | "dnsName" | "notes"
 
-interface TextField {
+// What is edited, as it is when somebody starts
+export interface Source {
+    text: string
+    save(text: string): Promise<boolean>
+}
+
+export interface TextField {
     editing(): boolean
     text(): string
     busy(): boolean
@@ -23,30 +29,34 @@ interface TextField {
     type(text: string): void
     save(): void
     cancel(): void
-    input(element: HTMLInputElement | HTMLTextAreaElement): void
+    input(element: TypedIn): void
     pencil(element: HTMLButtonElement): void
 }
 
-// A text of the device that becomes a field when it is clicked, and is saved when somebody leaves the field. A refresh doesn't touch what is being
-// typed. It stays open if it can't be saved.
-export function createTextField(props: PartProps, key: TextKey): TextField {
+type TypedIn = HTMLInputElement | HTMLTextAreaElement
+
+// A text that becomes a field when it is clicked, and is saved when somebody leaves the field. A refresh doesn't touch what is being typed. It stays
+// open if it can't be saved.
+export function createField(source: () => Source, clean = (text: string): string => text.trim()): TextField {
     const [draft, setDraft] = createSignal<string>()
     const [busy, setBusy] = createSignal(false)
-    let began = { id: 0, text: "" }
-    let input: HTMLInputElement | HTMLTextAreaElement | undefined
+    let began: Source | undefined
+    let input: TypedIn | undefined
     let pencil: HTMLButtonElement | undefined
     const start = (): void => {
         if (!mayEdit() || draft() !== undefined) {
             return
         }
-        began = { id: props.device.id, text: props.device[key] }
+        began = source()
         setDraft(began.text)
         input?.focus()
-        input?.setSelectionRange(began.text.length, began.text.length)
+        if (input?.type !== "number") { // which has no cursor to place
+            input?.setSelectionRange(began.text.length, began.text.length)
+        }
     }
     // The focus only goes back to the pencil if it isn't somewhere else already, and without a ring or tooltip until the next key, as nobody chose it
     const stop = (): void => {
-        const focused = document.activeElement === input
+        const focused = (input?.closest(".several") ?? input)?.contains(document.activeElement) === true
         setDraft(undefined)
         if (focused) {
             pencil?.classList.add("unmarked")
@@ -55,13 +65,13 @@ export function createTextField(props: PartProps, key: TextKey): TextField {
     }
     const finish = async (): Promise<void> => {
         const typed = draft()
-        if (typed === undefined || busy()) {
+        if (typed === undefined || began === undefined || busy()) {
             return
         }
-        const text = key === "notes" ? typed : typed.trim()
+        const text = clean(typed)
         if (text !== began.text) {
             setBusy(true)
-            const saved = await props.save(began.id, { [key]: text })
+            const saved = await began.save(text)
             setBusy(false)
             if (!saved) {
                 return
@@ -92,10 +102,18 @@ export function createTextField(props: PartProps, key: TextKey): TextField {
     }
 }
 
+// A text of the device that the page shows at that moment.
+export function createTextField(props: PartProps, key: TextKey): TextField {
+    const source = (): Source => {
+        const id = props.device.id
+        return { text: props.device[key], save: async text => await props.save(id, { [key]: text }) }
+    }
+    return key === "notes" ? createField(source, text => text) : createField(source)
+}
+
 // Starts editing the text that it is next to, and is the button to save it meanwhile.
 export function Pencil(props: { of: string, field: TextField }): JSX.Element {
     const label = (): string => `${props.field.editing() ? "Save" : "Edit"} ${props.of}`
-    const mark = (event: Event & { currentTarget: HTMLButtonElement }): void => { event.currentTarget.classList.remove("unmarked") }
     // The field would lose the focus and be saved, and the click would then edit it again
     const press = (event: MouseEvent): void => {
         if (props.field.editing()) {
@@ -116,7 +134,7 @@ export function Pencil(props: { of: string, field: TextField }): JSX.Element {
         <Show when={mayEdit()}>
             <button
                 ref={element => { props.field.pencil(element) }} type="button" class="plain pencil"
-                aria-label={label()} data-tip={label()} onMouseDown={press} onClick={click} onKeyDown={mark} onBlur={mark}
+                aria-label={label()} data-tip={label()} onMouseDown={press} onClick={click}
             >
                 <Icon name={props.field.editing() ? "save" : "pencil"} />
             </button>
@@ -124,9 +142,24 @@ export function Pencil(props: { of: string, field: TextField }): JSX.Element {
     )
 }
 
+// Another window or tab takes the focus too, but the field is then still the page's active element
+export function hasLeft(event: FocusEvent & { currentTarget: HTMLElement }): boolean {
+    return !event.currentTarget.contains(document.activeElement) && !event.currentTarget.contains(event.relatedTarget as Node | null)
+}
+
+interface InPlaceProps {
+    label: string
+    field: TextField
+    placeholder: string
+    small?: boolean
+    lines?: boolean
+    digits?: boolean // a phone shows only those
+    longest?: number
+}
+
 // Text that is typed where it is shown. The same text, invisible, takes the place that it has without editing, so that nothing around it moves, and
 // a click elsewhere still hits what it was aimed at.
-export function InPlace(props: { label: string, field: TextField, placeholder: string, small?: boolean, lines?: boolean }): JSX.Element {
+export function InPlace(props: InPlaceProps): JSX.Element {
     const press = (event: KeyboardEvent): void => {
         if (event.isComposing) {
             return
@@ -138,9 +171,8 @@ export function InPlace(props: { label: string, field: TextField, placeholder: s
             props.field.save()
         }
     }
-    // Another window or tab takes the focus too, but the field is then still the page's active element
-    const leave = (event: FocusEvent): void => {
-        if (document.activeElement !== event.currentTarget) {
+    const leave = (event: FocusEvent & { currentTarget: HTMLElement }): void => {
+        if (hasLeft(event)) {
             props.field.save()
         }
     }
@@ -152,7 +184,8 @@ export function InPlace(props: { label: string, field: TextField, placeholder: s
             <Show
                 when={props.lines} fallback={(
                     <input
-                        ref={element => { props.field.input(element) }} data-cut aria-label={props.label} placeholder={props.placeholder} maxlength="200" autocomplete="off"
+                        ref={element => { props.field.input(element) }} data-cut aria-label={props.label} placeholder={props.placeholder} maxlength={props.longest ?? 200} autocomplete="off"
+                        inputmode={props.digits === true ? "numeric" : undefined}
                         value={props.field.text()} readOnly={props.field.busy()} onInput={event => { props.field.type(event.currentTarget.value) }} onKeyDown={press} onBlur={leave}
                     />
                 )}

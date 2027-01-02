@@ -125,8 +125,13 @@ export function Problem(props: { text: string }): JSX.Element {
     return <Show when={props.text !== ""}><p class="problem" role="alert">{props.text}</p></Show>
 }
 
+// Whether something was saved is beside the title, where it moves nothing that somebody is about to click.
+export function PanelTitle(props: { title: string, outcome: JSX.Element }): JSX.Element {
+    return <div class="panel-title"><h2>{props.title}</h2>{props.outcome}</div>
+}
+
 // A section of the Settings page, whose content waits for the server's answer. "initial" in it: a later answer never replaces what is being typed.
-export function LoadedPanel<T extends object>(props: { title: string, path: string, children(found: T): JSX.Element }): JSX.Element {
+export function LoadedPanel<T extends object>(props: { title: string, path: string, outcome?: JSX.Element, children(found: T): JSX.Element }): JSX.Element {
     const [found, setFound] = createSignal<T>()
     const [problem, setProblem] = createSignal("")
     onMount(() => {
@@ -134,7 +139,7 @@ export function LoadedPanel<T extends object>(props: { title: string, path: stri
     })
     return (
         <section class="panel">
-            <h2>{props.title}</h2>
+            <PanelTitle title={props.title} outcome={props.outcome} />
             <Problem text={problem()} />
             <Show when={found()}>{answer => props.children(answer())}</Show>
         </section>

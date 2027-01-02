@@ -1,24 +1,26 @@
 // Which of the inventory's fields are shown on a device's page, and in which order.
-import { createSignal, For, Show, type JSX } from "solid-js"
+import { For, Show, type JSX } from "solid-js"
 import { change, type InventoryFields } from "../api"
 import { Icon } from "../icons"
-import { Collapsible, createAction, LoadedPanel, Problem } from "../parts"
+import { Collapsible, LoadedPanel, Problem } from "../parts"
+import { createChosen, createSaver, type Saver } from "../saving"
 import { tool, WIDE } from "./inventory"
 
 function wideFirst(keys: string[]): string[] {
     return keys.includes(WIDE) ? [WIDE, ...keys.filter(key => key !== WIDE)] : keys
 }
 
-function FieldsForm(props: { initial: InventoryFields }): JSX.Element {
-    const [saved, setSaved] = createSignal(wideFirst(props.initial.fields))
-    const [chosen, setChosen] = createSignal(wideFirst(props.initial.fields))
-    const changed = (): boolean => chosen().join("\n") !== saved().join("\n")
+function Fields(props: { initial: InventoryFields, saver: Saver }): JSX.Element {
+    const [chosen, setChosen] = createChosen(
+        wideFirst(props.initial.fields),
+        async send => await props.saver.save(send),
+        async fields => { await change("PATCH", "/api/inventory/fields", { fields }) },
+    )
     // Those that are shown come first, in their order
     const order = (): InventoryFields["available"] => [
         ...chosen().flatMap(key => props.initial.available.filter(field => field.key === key)),
         ...props.initial.available.filter(({ key }) => !chosen().includes(key)),
     ]
-    const { busy, run, Outcome } = createAction()
     const choose = (box: HTMLInputElement, key: string): void => {
         setChosen(box.checked ? wideFirst([...chosen(), key]) : chosen().filter(one => one !== key))
         box.focus() // which moving it took away
@@ -32,17 +34,8 @@ function FieldsForm(props: { initial: InventoryFields }): JSX.Element {
         }
     }
     const movable = (): string[] => chosen().filter(key => key !== WIDE)
-    const save = (event: SubmitEvent): void => {
-        event.preventDefault()
-        const fields = chosen()
-        void run(async () => {
-            await change("PATCH", "/api/inventory/fields", { fields })
-            setSaved(fields)
-            return "Saved"
-        })
-    }
     return (
-        <form onSubmit={save}>
+        <>
             <Problem text={props.initial.problem} />
             <Collapsible title="Fields" chosen={chosen().length} total={props.initial.available.length}>
                 <p class="quiet">Shown on a device's page, in this order</p>
@@ -72,15 +65,16 @@ function FieldsForm(props: { initial: InventoryFields }): JSX.Element {
                     </For>
                 </ul>
             </Collapsible>
-            <div class="tool">
-                <button type="submit" class="main" disabled={busy() || !changed()}>Save</button>
-                <Outcome />
-            </div>
-        </form>
+        </>
     )
 }
 
 // Which fields everybody sees on the page of a device that is linked to an item.
 export function InventorySettings(): JSX.Element {
-    return <LoadedPanel<InventoryFields> title={tool()} path="/api/inventory/fields">{found => <FieldsForm initial={found} />}</LoadedPanel>
+    const saver = createSaver()
+    return (
+        <LoadedPanel<InventoryFields> title={tool()} path="/api/inventory/fields" outcome={<saver.Outcome />}>
+            {found => <Fields initial={found} saver={saver} />}
+        </LoadedPanel>
+    )
 }

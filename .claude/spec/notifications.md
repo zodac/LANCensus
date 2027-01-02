@@ -30,8 +30,9 @@
   not in time. The other services would otherwise repeat the message. So a service that fails for a moment misses it, and the log says so.
 - An `offline` message that certainly reached nobody is sent again after an hour, or at the next start, if the device is still offline (Decided).
   Until then `returned` waits too. Other messages are lost after the last try.
-- A test button on the Settings page reports whether Apprise accepted the message. It tries the address and tag in the form, without saving them.
-  If it fails, the page only says so, and the log says why (Decided): the reason tells which services the server can reach.
+- A test button on the Settings page reports whether Apprise accepted the message. It tries the address and tag as they are on the page,
+  also while one is being edited. If it fails, the page only says so, and the log says why (Decided): the reason tells which services the server can
+  reach.
 - **The address can be changed in the app** (Decided), and is stored in the database, as it is. It must end with `/notify/` and a key, below any path,
   without a query, encoded characters or `..`, and redirects aren't followed (Decided). An administrator, who is anybody without a sign-in, could
   otherwise make the server send requests to its other services. An address that was saved before this rule is still used, but has to be changed with

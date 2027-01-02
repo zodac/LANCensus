@@ -51,15 +51,6 @@
     gap: 0 8px;
 }
 
-/* Both words are in the same place, so that the button is always as wide as the longer one */
-.either {
-    display: inline-grid;
-}
-
-.either > span {
-    grid-area: 1 / 1;
-}
-
 .unseen {
     visibility: hidden;
 }
@@ -69,8 +60,145 @@
     min-width: 100px;
 }
 
+/* The key and its buttons are joined, and share their borders */
+.key-field {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.key-field input {
+    min-width: 0;
+    border-radius: 8px 0 0 8px;
+}
+
+/* As wide with Confirm and Cancel as with the icons, so that nothing moves */
+.key-buttons {
+    display: flex;
+    flex: none;
+    width: 152px;
+}
+
+.key-buttons button {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    min-width: 0;
+    min-height: 36px;
+    height: auto;
+    margin: 0 0 0 -1px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 0;
+}
+
+.key-buttons button:last-child {
+    border-radius: 0 8px 8px 0;
+}
+
+.key-buttons button:hover,
+.key-buttons button:focus-visible {
+    z-index: 1;
+    border-color: var(--quiet);
+}
+
+.key-buttons .copy:not(.copied) {
+    color: inherit;
+}
+
+.key-buttons .icon {
+    width: 16px;
+    height: 16px;
+}
+
+.api-key + .api-key {
+    margin-top: 20px;
+}
+
 .panel p {
     margin-top: 6px;
+}
+
+/* As high without an outcome beside it */
+.panel-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+}
+
+.panel-title p {
+    margin-top: 0;
+}
+
+/* The address can be long, and needs all the room that the other two don't */
+.notification-settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.notification-settings > :first-child {
+    grid-column: 1 / -1;
+}
+
+@media (width >= 768px) {
+    .notification-settings {
+        grid-template-columns: minmax(0, 1fr) 130px 150px;
+    }
+
+    .notification-settings > :first-child {
+        grid-column: auto;
+    }
+}
+
+.notification-settings .off {
+    opacity: 0.6;
+}
+
+.scanning {
+    grid-template-columns: repeat(auto-fit, minmax(0, 300px));
+    margin-block: 12px;
+}
+
+@media (width < 480px) {
+    .scanning {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* A number and its unit, which are as high as the text was */
+.several {
+    display: flex;
+    gap: 8px;
+    margin: -1px -6px;
+}
+
+.several input,
+.several select {
+    min-width: 0;
+    min-height: 0;
+    height: 23px;
+    padding: 0 6px;
+    border: 0;
+    border-bottom: 1px dashed var(--quiet);
+    border-radius: 4px 4px 0 0;
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+    font-weight: inherit;
+}
+
+.several select {
+    flex: none;
+}
+
+.several input[type="number"] {
+    width: 80px;
+}
+
+.several input:focus,
+.several select:focus {
+    border-bottom: 2px solid var(--accent);
+    background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+    outline: 0 solid transparent;
+    outline-offset: 0;
 }
 
 /* A section that opens and closes as smoothly as the sidebar. All below its summary is in one element. A browser that can't animate it just shows it */
@@ -122,7 +250,16 @@
     font-size: 13px;
 }
 
-/* In a form, where it is as far from what is below it as a field */
-form .collapsible > div {
+/* In the settings. As far below the title as it is below the boxes of the notifications */
+.panel-title ~ .collapsible {
+    margin-top: 16px;
+}
+
+.panel > fieldset.fields:last-child {
+    margin-bottom: 0;
+}
+
+.fields .collapsible > div,
+.panel-title ~ .collapsible > div {
     padding-top: 8px;
 }

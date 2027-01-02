@@ -1,8 +1,8 @@
 // The keys that scripts use the API with. There is at most one that only reads and one that may do everything, and only administrators see them.
 import { createSignal, createUniqueId, Show, type JSX } from "solid-js"
 import { change, post } from "../api"
-import { copyText } from "../clipboard"
-import { createAction, FormDialog, LoadedPanel } from "../parts"
+import { Icon } from "../icons"
+import { CopyButton, createAction, LoadedPanel } from "../parts"
 
 const path = "/api/api-keys"
 
@@ -19,13 +19,50 @@ interface KeyProps {
     initial: string
 }
 
+type Question = "Regenerate" | "Delete"
+
+const consequences: Record<Question, string> = {
+    Regenerate: "Regenerate this key? The current one stops working at once, and scripts that use it need the new one.",
+    Delete: "Delete this key? It stops working at once.",
+}
+
+// A button can be where another one was, so the second click of a double click there mustn't count.
+function once(action: () => void): (event: MouseEvent) => void {
+    return event => {
+        if (event.detail < 2) {
+            action()
+        }
+    }
+}
+
+interface IconButtonProps {
+    label: string
+    icon: string
+    danger?: boolean
+    disabled?: boolean
+    ref?(button: HTMLButtonElement): void
+    onClick(): void
+}
+
+function IconButton(props: IconButtonProps): JSX.Element {
+    return (
+        <button
+            ref={button => props.ref?.(button)} type="button" classList={{ danger: props.danger === true }} aria-label={props.label} data-tip={props.label}
+            disabled={props.disabled === true} onClick={event => { once(() => { props.onClick() })(event) }}
+        >
+            <Icon name={props.icon} />
+        </button>
+    )
+}
+
 function KeyForm(props: KeyProps): JSX.Element {
     const label = createUniqueId()
-    const can = createUniqueId()
+    const below = createUniqueId()
     const [key, setKey] = createSignal(props.initial)
     const [shown, setShown] = createSignal(false)
-    const [asking, setAsking] = createSignal<"Regenerate" | "Delete">()
+    const [asking, setAsking] = createSignal<Question>()
     const { busy, run, Outcome } = createAction()
+    const buttons: Partial<Record<Question | "Generate" | "Cancel", HTMLButtonElement>> = {}
     const own = (): string => `${path}/${props.access}`
     const replace = async (): Promise<void> => {
         setKey((await post<{ key: string }>(own(), {})).key)
@@ -34,52 +71,74 @@ function KeyForm(props: KeyProps): JSX.Element {
         await replace()
         return `${props.name} key generated`
     }
-    // A failure shows in the dialog, and the outcome on the page
-    const regenerate = async (): Promise<void> => {
-        await replace()
-        const done = `${props.name} key regenerated`
-        await run(() => Promise.resolve(done))
+    // Each button takes the place of another, so the focus has to be moved along
+    const ask = (question: Question): void => {
+        setAsking(question)
+        buttons.Cancel?.focus()
     }
-    const remove = async (): Promise<void> => {
+    const cancel = (question: Question): void => {
+        setAsking(undefined)
+        buttons[question]?.focus()
+    }
+    // It goes on asking if that fails
+    const confirm = async (question: Question): Promise<string> => {
+        if (question === "Regenerate") {
+            await replace()
+            setAsking(undefined)
+            return `${props.name} key regenerated`
+        }
         await change("DELETE", own())
-        setKey("")
+        setAsking(undefined)
         setShown(false)
-        const done = `${props.name} key deleted`
-        await run(() => Promise.resolve(done))
+        setKey("")
+        return `${props.name} key deleted`
     }
-    const copy = async (): Promise<string> => {
-        await copyText(key())
-        return `${props.name} key copied to clipboard`
+    // The buttons are disabled meanwhile, which takes the focus away
+    const runAndFocus = async (action: () => Promise<string>): Promise<void> => {
+        await run(action)
+        const next = key() === "" ? buttons.Generate : buttons.Regenerate
+        const focused = asking() ? buttons.Cancel : next
+        focused?.focus()
     }
     return (
-        <div role="group" aria-labelledby={label} aria-describedby={can}>
+        <div class="api-key" role="group" aria-labelledby={label} aria-describedby={below}>
             <div class="tool">
                 <span id={label} class="key-name">{props.name}</span>
-                <Show when={key() !== ""} fallback={<button type="button" class="main" disabled={busy()} onClick={() => void run(generate)}>Generate</button>}>
-                    <input class="mono" aria-label={`${props.name} key`} size="28" readonly autocomplete="off" spellcheck={false} value={shown() ? key() : "•".repeat(key().length)} />
-                    <button type="button" class="either" onClick={() => setShown(now => !now)}>
-                        <span classList={{ unseen: shown() }}>Show</span><span classList={{ unseen: !shown() }}>Hide</span>
-                    </button>
-                    <button type="button" disabled={busy()} onClick={() => void run(copy)}>Copy</button>
-                    <button type="button" class="danger" disabled={busy()} onClick={() => setAsking("Regenerate")}>Regenerate</button>
-                    <button type="button" class="danger" disabled={busy()} onClick={() => setAsking("Delete")}>Delete</button>
+                <Show when={key() !== ""} fallback={<button ref={buttons.Generate} type="button" class="main" disabled={busy()} onClick={() => void runAndFocus(generate)}>Generate</button>}>
+                    <div class="key-field">
+                        <input
+                            class="mono" data-cut={shown() ? "" : undefined} aria-label={`${props.name} key`} size="28" readonly autocomplete="off" spellcheck={false} value={shown() ? key() : "•".repeat(key().length)}
+                        />
+                        {/* Confirm and Cancel are where the icons were */}
+                        <div class="key-buttons">
+                            <Show
+                                when={asking()} fallback={(
+                                    <>
+                                        <CopyButton of={`${props.name} key`} text={key()} />
+                                        <IconButton label={shown() ? "Hide" : "Show"} icon={shown() ? "eye-off" : "eye"} onClick={() => setShown(now => !now)} />
+                                        <IconButton ref={button => { buttons.Regenerate = button }} label="Regenerate" icon="refresh-cw" danger disabled={busy()} onClick={() => { ask("Regenerate") }} />
+                                        <IconButton ref={button => { buttons.Delete = button }} label="Delete" icon="trash-2" danger disabled={busy()} onClick={() => { ask("Delete") }} />
+                                    </>
+                                )}
+                            >
+                                {question => (
+                                    <>
+                                        <button
+                                            type="button" class="danger" aria-describedby={below} disabled={busy()}
+                                            onClick={once(() => { const asked = question(); void runAndFocus(async () => await confirm(asked)) })}
+                                        >
+                                            Confirm
+                                        </button>
+                                        <button ref={buttons.Cancel} type="button" disabled={busy()} onClick={once(() => { cancel(question()) })}>Cancel</button>
+                                    </>
+                                )}
+                            </Show>
+                        </div>
+                    </div>
                 </Show>
                 <Outcome />
             </div>
-            <p id={can} class="quiet">{props.can}</p>
-            <Show when={asking()}>
-                {what => (
-                    <FormDialog
-                        title={`${what()} the ${props.name.toLowerCase()} key?`}
-                        submit={what()}
-                        danger
-                        onSubmit={what() === "Delete" ? remove : regenerate}
-                        onClose={() => setAsking(undefined)}
-                    >
-                        <p>The current key stops working at once.{what() === "Regenerate" ? " Scripts that use it need the new one." : ""}</p>
-                    </FormDialog>
-                )}
-            </Show>
+            <p id={below} class="quiet"><Show when={asking()} fallback={props.can}>{question => consequences[question()]}</Show></p>
         </div>
     )
 }

@@ -49,17 +49,21 @@ for that is left out (Decided): it would ask for the session's cookie, which no 
 
 ## Settings page
 
-- It has a form for the notifications, with the test; one for the scan interval, as a number with a unit or as a cron schedule, above the scan targets
-  with the state of the last scan; a port scan of all devices, with its progress and **Stop**, which goes on without the page;
-  with `INVENTORY_TOOL`, which [inventory](inventory.md) fields to show; **Export** and **Import** for a backup; and, with a sign-in, the two API
-  keys: masked, with **Show**, **Copy**, and a red **Regenerate** and **Delete**, which ask first (Decided). Nothing else is explained than what each
+- It has the notifications, with the test; the scan interval, as a number with a unit or as a cron schedule, above the scan targets with the state of
+  the last scan, whose time is in a box beside the interval (Decided); a port scan of all devices, with its progress and **Stop**, which goes on
+  without the page; with `INVENTORY_TOOL`, which [inventory](inventory.md) fields to show; **Export** and **Import** for a backup; and, with a
+  sign-in, the two API keys: masked, and joined with an icon each to copy, show or hide, regenerate and delete (Decided). The last two are red, and
+  ask with **Confirm** and **Cancel** in place of the icons, with what it means in the line below (Decided). Nothing else is explained than what each
   key can do, and no environment variable is named (Decided). A message that something worked, such as "Saved", fades after 10 seconds, and a failure
-  stays (Decided). Without an Apprise address the other notification settings are disabled. Each **Save** is disabled until something differs from
-  what is saved (Decided). Only an administrator sees this page.
+  stays (Decided). Without an Apprise address the other notification settings are disabled. Only an administrator sees this page.
+- It has no **Save** buttons (Decided): the address, hours, tag and interval are boxes that are [edited in place](device-page.md) as on a device's
+  page, and a checkbox or a moved field is saved at once, and undone if that fails. The address's box has all the width that the hours and the tag
+  don't need (Decided). The interval's number and unit are saved together, once somebody leaves both (Decided), so that no interval that nobody meant
+  starts on the way. The outcome is beside the section's title, where it moves nothing that somebody is about to click.
 - The notification events and the inventory's fields can be many, so each list is collapsed until somebody opens it (Decided), with how many are chosen
   beside its title. It opens as the inventory's panel does. The fields scroll in a box of their own once they are higher than 480 pixels, or 60% of a
   low window. At most 500 custom ones are offered.
-- It never shows an address or secret of PostgreSQL or OIDC. It shows the Apprise address, as it is typed there.
+- It never shows an address or secret of PostgreSQL or OIDC. It shows the Apprise address, as it was typed there.
 - There is no About page (Decided): the sidebar has the version and the link to the repository, and the README has the credits.
 
 ## Times
@@ -82,5 +86,5 @@ The page fades to the other theme (Decided), except where the browser asks for r
 - The font is Chivo, with Chivo Mono for addresses, so the app looks the same on every device. Every zero has a slash, to tell it from an O.
   Both are built in: all Latin letters in weights 400 to 700, about 85 KB. Other scripts use the system's font. `generate_fonts.sh` makes the
   files, as the ready-made web versions have no slashed zero.
-- Everything works from the keyboard with a visible focus outline, and text meets WCAG AA contrast. A tap shows no highlight of the browser's own
-  (Decided).
+- Everything works from the keyboard with a visible focus outline (what was clicked has none until a key other than Shift and the like), and text
+  meets WCAG AA contrast. A tap shows no highlight of the browser's own (Decided).

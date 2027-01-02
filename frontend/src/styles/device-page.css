@@ -99,10 +99,6 @@
     height: 14px;
 }
 
-.pencil.unmarked:focus-visible {
-    outline: none;
-}
-
 .pencil[aria-label^="Save"] {
     color: var(--accent);
 }

@@ -1522,7 +1522,7 @@
                 "properties": {
                   "url": {
                     "type": "string",
-                    "description": "Apprise's notify address, such as http://apprise.example.com:8000/notify/key. Empty: notifications are off"
+                    "description": "Apprise's notify address, such as https://apprise.example.com:8000/notify/key. Empty: notifications are off"
                   },
                   "tag": {
                     "type": "string",

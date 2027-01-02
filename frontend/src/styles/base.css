@@ -136,6 +136,7 @@ a:hover {
     outline-offset: 2px;
 }
 
+.unmarked:focus-visible, /* see focus.ts */
 main:focus {
     outline: none;
 }

@@ -131,15 +131,18 @@ function NameTitle(props: PartProps): JSX.Element {
     )
 }
 
-function Notes(props: PartProps): JSX.Element {
+function Notes(props: PartProps & { saving: Action }): JSX.Element {
     const field = createTextField(props, "notes")
     const empty = (): boolean => props.device.notes.trim() === ""
     return (
         <Show when={mayEdit() || !empty()}>
             <section class="panel">
-                <div class="with-pencil">
-                    <h2>Notes</h2>
-                    <Pencil of="notes" field={field} />
+                <div class="panel-title">
+                    <div class="with-pencil">
+                        <h2>Notes</h2>
+                        <Pencil of="notes" field={field} />
+                    </div>
+                    <props.saving.Outcome />
                 </div>
                 <div class="notes">
                     <Show when={field.editing()} fallback={<span classList={{ editable: mayEdit(), quiet: empty() }} onClick={() => { field.clicked() }}>{empty() ? "Add notes" : props.device.notes}</span>}>
@@ -289,28 +292,17 @@ function Addresses(props: { device: Device, onSplit(mac: Mac): void }): JSX.Elem
 }
 
 function Wake(props: { device: Device }): JSX.Element {
-    const [busy, setBusy] = createSignal(false)
-    const [sent, setSent] = createSignal(false)
-    const [problem, setProblem] = createSignal("")
-    const wake = async (): Promise<void> => {
-        setBusy(true)
-        setSent(false)
-        setProblem("")
-        try {
-            await change("POST", `${deviceApi(props.device.id)}/wake`)
-            setSent(true)
-        } catch (error) {
-            setProblem(messageOf(error))
-        }
-        setBusy(false)
+    const { busy, run, Outcome } = createAction()
+    const wake = async (): Promise<string> => {
+        await change("POST", `${deviceApi(props.device.id)}/wake`)
+        return "Sent. A device that supports it takes a moment to start."
     }
     return (
         <div>
             <h3>Wake on LAN</h3>
             <div class="tool">
-                <button type="button" disabled={busy()} onClick={() => void wake()}>Wake up</button>
-                <span class="quiet" role="status">{sent() ? "Sent. A device that supports it takes a moment to start." : ""}</span>
-                <Problem text={problem()} />
+                <button type="button" disabled={busy()} onClick={() => void run(wake)}>Wake up</button>
+                <Outcome />
             </div>
         </div>
     )
@@ -332,6 +324,7 @@ function SplitDialog(props: { device: Device, mac: Mac, onClose(): void }): JSX.
 export function DevicePage(props: { id: number }): JSX.Element {
     const device = createMemo(() => state.devices.find(one => one.id === props.id))
     const saving = createAction()
+    const savingNotes = createAction() // which are further down, with an outcome of their own
     const [splitting, setSplitting] = createSignal<Mac>()
     const [uptime, setUptime] = createSignal<{ id: number, value: Uptime }>()
     const uptimeOf = (id: number): Uptime | undefined => uptime()?.id === id ? uptime()?.value : undefined
@@ -342,9 +335,9 @@ export function DevicePage(props: { id: number }): JSX.Element {
             get<{ uptime: Uptime }>(deviceApi(id)).then(found => setUptime({ id, value: found.uptime }), () => undefined)
         }
     }))
-    const save: Save = async (id, changed) => {
+    const saveBy = (action: Action): Save => async (id, changed) => {
         let saved = false
-        await saving.run(async () => {
+        await action.run(async () => {
             await change("PATCH", deviceApi(id), changed)
             await refresh("devices")
             saved = true
@@ -356,7 +349,7 @@ export function DevicePage(props: { id: number }): JSX.Element {
         <Show when={device()} fallback={<p>This device doesn't exist any more. <Link to="/">Go to the devices</Link></p>}>
             {found => (
                 <div class="device-page">
-                    <Header device={found()} uptime={uptimeOf(found().id)} saving={saving} save={save} />
+                    <Header device={found()} uptime={uptimeOf(found().id)} saving={saving} save={saveBy(saving)} />
                     <UptimePanel uptime={uptimeOf(found().id)} />
                     <Show when={hasSeveralAddresses(found())}>
                         <Addresses device={found()} onSplit={setSplitting} />
@@ -371,7 +364,7 @@ export function DevicePage(props: { id: number }): JSX.Element {
                         </section>
                     </Show>
                     {/* An inventory's item has notes of its own. The device's are kept, and are back once it is unlinked */}
-                    <Show when={!isLinked(found())}><Notes device={found()} save={save} /></Show>
+                    <Show when={!isLinked(found())}><Notes device={found()} saving={savingNotes} save={saveBy(savingNotes)} /></Show>
                     <Show when={state.status?.inventory && (mayEdit() || isLinked(found()))}><InventoryPanel device={found()} /></Show>
                     <Show when={splitting()}>{mac => <SplitDialog device={found()} mac={mac()} onClose={() => setSplitting(undefined)} />}</Show>
                 </div>
