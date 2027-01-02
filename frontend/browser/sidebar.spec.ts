@@ -1,36 +1,48 @@
 // The sidebar's width, and how it collapses, in a real browser.
-import { expect, test, type Locator } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { watchForProblems } from "./app"
 
 watchForProblems()
 
-test("the sidebar can be made wider and narrower, and stays so", async ({ page }) => {
-    const width = async (): Promise<number | undefined> => (await page.locator("#sidebar").boundingBox())?.width
-    const drag = async (from: number, to: number): Promise<void> => {
-        await page.mouse.move(from, 300)
-        await page.mouse.down()
-        await page.mouse.move(to, 320, { steps: 4 })
-        await page.mouse.up()
-    }
+// Before the app reads it, which is once the page is parsed
+async function openWith(page: Page, title: string): Promise<void> {
+    await page.addInitScript(text => {
+        document.addEventListener("readystatechange", () => {
+            if (document.readyState === "interactive") {
+                document.title = text
+            }
+        })
+    }, title)
     await page.goto("/")
-    await expect.poll(width).toBe(180)
-    // Everything fits, also with a newer version
-    expect(await page.locator("#sidebar").evaluate(bar => bar.scrollWidth - bar.clientWidth)).toBe(0)
-    expect(await page.locator(".version").evaluate(line => line.scrollWidth - line.clientWidth)).toBe(0)
-    await drag(180, 300)
-    await expect.poll(width).toBe(300)
+    await expect(page.locator(".brand")).toHaveText(title)
+}
+
+const widthOf = async (page: Page): Promise<number> => (await page.locator("#sidebar").boundingBox())?.width ?? 0
+// How much of its longest row is cut off
+const cut = async (page: Page): Promise<number> => await page.locator("#sidebar").evaluate(bar =>
+    Math.max(...[bar, ...bar.querySelectorAll(".word, .version")].map(part => part.scrollWidth - part.clientWidth)))
+
+test("the sidebar is as wide as its longest row, which a title can be", async ({ page }) => {
+    await openWith(page, "A")
+    await expect(page.locator(".version")).toContainText(" v")
+    // Without a long title that is the version
+    const room = async (): Promise<number> => await page.locator(".version").evaluate(line =>
+        line.getBoundingClientRect().right - (line.firstElementChild?.getBoundingClientRect().right ?? 0))
+    await expect.poll(async () => Math.floor(await room())).toBe(16)
+    expect(await cut(page)).toBe(0)
+    const narrowest = await widthOf(page)
+    expect(narrowest).toBeLessThan(180)
     await page.reload()
-    await expect.poll(width).toBe(300)
-    await drag(300, 20)
-    await expect.poll(width).toBe(180)
-    const splitter = page.getByRole("separator", { name: "Sidebar width" })
-    await splitter.focus()
-    await page.keyboard.press("ArrowRight")
-    await expect.poll(width).toBe(196)
-    await splitter.dblclick({ position: { x: 5, y: 100 } }) // the middle has the tab that collapses it
-    await expect.poll(width).toBe(180)
-    await page.setViewportSize({ width: 390, height: 640 })
-    await expect(splitter).toBeHidden()
+    expect(await widthOf(page)).toBe(narrowest) // at once
+
+    await openWith(page, "The Smiths' Home Network")
+    await expect.poll(async () => await widthOf(page)).toBeGreaterThan(200)
+    await expect.poll(async () => await cut(page)).toBe(0)
+    expect(await widthOf(page)).toBeLessThan(400)
+
+    await openWith(page, "A very long title ".repeat(10).trim())
+    await expect.poll(async () => await widthOf(page)).toBe(400)
+    expect(await cut(page)).toBeGreaterThan(0)
 })
 
 test("the sidebar collapses to its icons, and stays so", async ({ page }) => {
@@ -50,7 +62,13 @@ test("the sidebar collapses to its icons, and stays so", async ({ page }) => {
     const before = await heights()
     // Also while its width changes, when the words are wider than it: no scrollbar below them (the browser of the tests hides those)
     await expect(sidebar).toHaveCSS("overflow-x", "hidden")
-    expect((await collapse.boundingBox())?.x).toBe(179)
+    await expect.poll(async () => await cut(page)).toBe(0) // also with a newer version
+    await expect.poll(async () => { // the arrow is at the end of the longest row
+        const arrow = await sidebar.locator(".update").boundingBox()
+        return Math.floor((await width() ?? 0) - (arrow?.x ?? 0) - (arrow?.width ?? 0))
+    }).toBe(17)
+    const open = await width() ?? 0
+    expect((await collapse.boundingBox())?.x).toBe(open - 1)
     await collapse.click()
     await expect.poll(width).toBe(64)
     await expect.poll(turned).toBe("-180deg") // from 0, which is anticlockwise
@@ -58,7 +76,6 @@ test("the sidebar collapses to its icons, and stays so", async ({ page }) => {
     expect(await heights()).toEqual(before)
     await page.reload()
     await expect.poll(width).toBe(64)
-    await expect(page.getByRole("separator", { name: "Sidebar width" })).toHaveCount(0)
     expect(await sidebar.evaluate(bar => bar.scrollWidth - bar.clientWidth)).toBe(0)
     const box = async (part: Locator): Promise<DOMRect> => part.evaluate(element => element.getBoundingClientRect().toJSON() as DOMRect)
     const update = await box(page.getByRole("link", { name: "Update available: v99.0.0" }))
@@ -81,6 +98,6 @@ test("the sidebar collapses to its icons, and stays so", async ({ page }) => {
 
     await page.setViewportSize({ width: 1280, height: 800 })
     await expand.click()
-    await expect.poll(width).toBe(180)
+    await expect.poll(width).toBe(open)
     await expect.poll(turned).toMatch(/^(none|0deg)$/)
 })

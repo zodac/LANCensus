@@ -349,7 +349,7 @@ test("a scrollbar moves nothing, and leaves no gap when there is none", async ({
     const scrollbar = async (): Promise<number> => await page.evaluate(() => innerWidth - document.documentElement.clientWidth)
     const before = await places()
     expect(await scrollbar()).toBe(0)
-    expect((await page.locator(".top-bar").boundingBox())?.width).toBe(1280 - 180)
+    expect((await page.locator(".top-bar").boundingBox())?.width).toBe(1280 - ((await page.locator("#sidebar").boundingBox())?.width ?? 0))
     await page.setViewportSize({ width: 1280, height: 400 })
     await expect.poll(scrollbar).toBeGreaterThan(0)
     expect(await places()).toEqual(before)

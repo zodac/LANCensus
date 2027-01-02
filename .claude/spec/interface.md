@@ -5,12 +5,12 @@
 - **Sidebar**, on the left: logo and title, a bar showing how many devices are online, then **Devices**, **Labels** (device types, owners and rooms),
   and **Settings**. The logo and title lead to the devices. **API** is at the bottom (Decided), above the version with GitHub's logo, which leads to
   the repository. After it, only for administrators, an arrow leads to a newer release, if the [update check](notifications.md#update-check) found
-  one. The sidebar is at first as narrow as it can be (Decided). Its edge can be dragged, or moved with the arrow keys, to make it wider. A small tab
-  on that edge, halfway down, collapses it to its icons, and its arrow turns around (Decided): the names are then tooltips, the network is only the
-  count above its bar, and the arrow of a newer release is still beside GitHub's logo. Nothing in it moves up or down (Decided), so a long title is
-  cut short. Its width changes gradually (Decided). The browser remembers both. On a phone it is hidden behind a menu button instead, which stays
-  above the open sidebar, beside the logo, to close it again. Its icon turns by a quarter, clockwise to open and back to close (Decided), except where
-  the browser asks for reduced motion.
+  one. The sidebar is only as wide as its longest row, and can't be resized (Decided). A long `APP_TITLE` makes it wider, up to 400 pixels or a third
+  of the window, and is cut short beyond that. A small tab on its edge, halfway down, collapses it to its icons, and its arrow turns around (Decided):
+  the names are then tooltips, the network is only the count above its bar, and the arrow of a newer release is still beside GitHub's logo. Nothing in
+  it moves up or down (Decided). Its width changes gradually then (Decided). The browser remembers the width and whether it is collapsed. On a phone
+  it is hidden behind a menu button instead, which stays above the open sidebar, beside the logo, to close it again. Its icon turns by a quarter,
+  clockwise to open and back to close (Decided), except where the browser asks for reduced motion.
 - **Top bar:** devices online out of the total, a "new" count, **Scan now**, a button for dark or light mode, and the signed-in user with a sign-out
   menu, which **Escape** closes. On a narrow phone **Scan now** is only its icon. Beside it, what a scan that was asked for found, such as "30
   devices answered, 1 new", fades after 10 seconds. On a phone it takes the place of the counts meanwhile, so that nothing moves (Decided). A failed

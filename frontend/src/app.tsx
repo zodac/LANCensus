@@ -2,6 +2,7 @@ import { createEffect, createMemo, createRoot, createSignal, For, Match, on, onC
 import { countDevices, displayName, type Counts } from "./devices"
 import { count, exact, minutesAndSeconds } from "./format"
 import { GitHubLogo, Icon } from "./icons"
+import { CollapseButton, sidebarCollapsed, sidebarToggled } from "./collapse-button"
 import { ApiDocs } from "./pages/api-docs"
 import { DeviceList } from "./pages/device-list"
 import { DevicePage } from "./pages/device"
@@ -10,9 +11,9 @@ import { Settings } from "./pages/settings"
 import { CloseButton, createAction } from "./parts"
 import { deviceId, Link, navigate, path } from "./router"
 import { signedOut } from "./api"
+import { fitSidebar, sidebarWidth } from "./sidebar-width"
 import { SignIn } from "./pages/sign-in"
 import { ToTop } from "./pages/to-top"
-import { CollapseButton, sidebarCollapsed, sidebarWidth, Splitter } from "./splitter"
 import { animateOpening, isDark, switchTheme } from "./theme"
 import {
     actionProblem, anyFilters, appTitle, begin, changeView, mayEdit, me, nextTry, refreshProblem, scanning, scanNow, setActionProblem, setQuery, signOut, state,
@@ -45,8 +46,11 @@ function Version(): JSX.Element {
 function Sidebar(props: { open: boolean, onLeave(): void }): JSX.Element {
     // Without their words, the links need a tooltip
     const hint = (text: string): string | undefined => sidebarCollapsed() ? text : undefined
+    let sidebar: HTMLElement | undefined
+    // Its rows have the version, the counts, and the links that this user has
+    fitSidebar(() => sidebar, () => state.status !== undefined && state.loaded && counts().total >= 0)
     return (
-        <nav id="sidebar" class="sidebar" classList={{ open: props.open }} aria-label="Main" onClick={event => {
+        <nav ref={sidebar} id="sidebar" class="sidebar" classList={{ open: props.open }} aria-label="Main" onClick={event => {
             if ((event.target as Element).closest("a")) {
                 props.onLeave()
             }
@@ -223,13 +227,12 @@ function Pages(): JSX.Element {
     }, { defer: true }))
 
     return (
-        <div class="layout" classList={{ collapsed: sidebarCollapsed() }} style={{ "--sidebar": `${String(sidebarWidth())}px` }} onKeyDown={event => {
+        <div class="layout" classList={{ collapsed: sidebarCollapsed(), toggled: sidebarToggled() }} style={{ "--sidebar": sidebarWidth() === undefined ? undefined : `${String(sidebarWidth())}px` }} onKeyDown={event => {
             if (event.key === "Escape") {
                 setMenuOpen(false)
             }
         }}>
             <Sidebar open={menuOpen()} onLeave={() => setMenuOpen(false)} />
-            <Show when={!sidebarCollapsed()}><Splitter /></Show>
             <CollapseButton />
             <Show when={menuOpen()}><div class="backdrop" onClick={() => setMenuOpen(false)} /></Show>
             <div class="content">

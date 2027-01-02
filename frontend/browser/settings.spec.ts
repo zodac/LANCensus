@@ -150,8 +150,8 @@ test("each API key says what it can do", async ({ page }) => {
     await pretendToBe(page, { name: "Zoë", role: "admin" })
     await page.route("**/api/api-keys", async route => { await route.fulfill({ json: { readOnly: "", readWrite: "" } }) })
     await page.goto("/settings")
-    await expect(page.getByRole("group", { name: "Viewer" })).toHaveAccessibleDescription(/^Looks at the devices/)
-    await expect(page.getByRole("group", { name: "Administrator" })).toHaveAccessibleDescription(/^Does everything/)
+    await expect(page.getByRole("group", { name: "Viewer" })).toHaveAccessibleDescription(/^Can read device info/)
+    await expect(page.getByRole("group", { name: "Administrator" })).toHaveAccessibleDescription(/^Can do anything/)
 })
 
 test("an API key is masked, and can be shown, copied, regenerated and deleted", async ({ page }) => {

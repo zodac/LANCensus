@@ -1,8 +1,8 @@
 /* Layout */
 
-/* The sidebar is never so wide that a small window has no room for the page */
 .layout {
-    --sidebar-shown: min(var(--sidebar), 33vw);
+    /* As wide as its longest row (sidebar-width.ts), but the page keeps its room, so a very long title is cut short */
+    --sidebar-shown: min(var(--sidebar, 180px), 33vw, 400px);
 
     display: grid;
     grid-template-columns: var(--sidebar-shown) minmax(0, 1fr);
@@ -19,37 +19,6 @@
     overflow: hidden auto; /* never sideways, or a scrollbar moves everything while the width changes */
     border-right: 1px solid var(--border);
     background: var(--panel);
-}
-
-/* As wide as a finger can find, with a thin line that shows on the sidebar's border */
-.splitter {
-    position: fixed;
-    z-index: 1;
-    top: 0;
-    bottom: 0;
-    left: calc(var(--sidebar-shown) - 6px);
-    width: 11px;
-    cursor: col-resize;
-    touch-action: none;
-    user-select: none;
-}
-
-.splitter::after {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 4px;
-    width: 3px;
-    background: var(--accent);
-    content: "";
-    opacity: 0;
-    transition: opacity 0.15s;
-}
-
-.splitter:hover::after,
-.splitter:active::after,
-.splitter:focus-visible::after {
-    opacity: 1;
 }
 
 .brand {
@@ -111,6 +80,13 @@
 
 .network .split.word {
     justify-content: space-between;
+    gap: 8px;
+}
+
+/* As wide as the sidebar, without a say in how wide that is */
+.network progress {
+    width: 0;
+    min-width: 100%;
 }
 
 progress {
@@ -256,8 +232,8 @@ button.collapse-button {
         --sidebar-shown: 64px;
     }
 
-    /* Not while its edge is dragged, which it would trail behind */
-    .layout:not(:has(.splitter:active)) {
+    /* Only once the button was used, so that the page doesn't move gradually while it loads */
+    .layout.toggled {
         transition: --sidebar-shown 0.2s ease-out;
     }
 

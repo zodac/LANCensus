@@ -89,8 +89,8 @@ export function ApiKeys(): JSX.Element {
         <LoadedPanel<Keys> title="API Keys" path={path}>
             {found => (
                 <>
-                    <KeyForm access="read-only" name="Viewer" can="Looks at the devices, and downloads backups. Can't change anything, start a scan or open documents." initial={found.readOnly} />
-                    <KeyForm access="read-write" name="Administrator" can="Does everything that an administrator can, except manage these keys." initial={found.readWrite} />
+                    <KeyForm access="read-only" name="Viewer" can="Can read device info, and can download backups. Cannot modify devices, start a scan, or open documents." initial={found.readOnly} />
+                    <KeyForm access="read-write" name="Administrator" can="Can do anything an administrator can, except modify API keys." initial={found.readWrite} />
                 </>
             )}
         </LoadedPanel>

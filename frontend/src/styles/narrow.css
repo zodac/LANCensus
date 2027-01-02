@@ -5,7 +5,6 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .splitter,
     button.collapse-button {
         display: none;
     }
@@ -273,12 +272,11 @@
 
 @media (prefers-reduced-motion: reduce) {
     .fading,
-    .layout:not(:has(.splitter:active)),
+    .layout.toggled,
     .sidebar,
     .sidebar .word,
     .network,
     .network .split .word,
-    .splitter::after,
     .collapse-button .icon,
     .menu-button .icon,
     .collapsible summary .icon,

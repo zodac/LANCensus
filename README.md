@@ -236,8 +236,8 @@ The application's Swagger API is available for administrators.
 If password or OIDC [sign-in](#sign-in) has been configured, scripts need an API key to use the API. You can generate two under **Settings > API
 Keys**:
 
-- **Viewer:** reads devices, and downloads a [backup](#automated-export)
-- **Administrator:** does everything that an administrator can, except manage the API keys
+- **Viewer:** can read device info, and can download [backups](#automated-export). Cannot modify devices, start a scan, or open documents.
+- **Administrator:** can do anything an administrator can, except modify API keys.
 
 Send the key with each request:
 
